@@ -1,0 +1,75 @@
+[tools]
+"github:laravel/cli-releases" = "latest"
+go = "latest"
+node = "lts"
+
+[env]
+APP_NAME = "Hectic"
+APP_ENV = "local"
+APP_DEBUG = "true"
+APP_URL = "http://localhost:8000"
+SERVER_HOST = "127.0.0.1"
+SERVER_PORT = "8000"
+SESSION_SECURE_COOKIE = "false"
+SESSION_DRIVER = "database"
+CACHE_STORE = "database"
+QUEUE_CONNECTION = "database"
+
+DATABASE_URL = "postgres://hectic@127.0.0.1:5432/hectic"
+POSTGRES_PORT = "5432"
+POSTGRES_USER = "hectic"
+POSTGRES_DB = "hectic"
+
+OIDC_ISSUER = "http://localhost:8180/hectic"
+OIDC_REDIRECT_URI = "http://localhost:8000/auth/oidc/callback"
+OIDC_CLIENT_ID = "hectic"
+OIDC_CLIENT_SECRET = "hectic-local-only"
+OIDC_AUTO_PROVISION = "true"
+MOCK_SSO_HOST = "127.0.0.1"
+MOCK_SSO_PORT = "8180"
+
+OTEL_SERVICE_NAME = "hectic"
+
+[tasks.up]
+description = "Run the database, mock SSO provider and app together"
+run = "mise run dev:db ::: dev:sso ::: dev"
+
+[tasks."dev:db"]
+description = "Run Postgres for development, creating it on first run"
+tools = { postgres = "18" }
+env = { PGDATA = "{{config_root}}/storage/postgres" }
+run = '''
+set -eu
+if [ ! -f "$PGDATA/PG_VERSION" ]; then
+  initdb --username "$POSTGRES_USER" --auth trust --encoding UTF8 --no-instructions
+  pg_ctl start --wait --silent --options "-c listen_addresses= -k $PGDATA"
+  createdb --host "$PGDATA" --username "$POSTGRES_USER" "$POSTGRES_DB"
+  pg_ctl stop --wait --silent
+fi
+exec postgres -c listen_addresses=127.0.0.1 -p "$POSTGRES_PORT" -k "$PGDATA"
+'''
+
+[tasks."dev:tracing"]
+description = "Run Jaeger; set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 to send traces"
+tools = { "github:jaegertracing/jaeger" = "2" }
+run = "exec jaeger"
+
+[tasks."dev:sso"]
+description = "Run the development-only mock SSO provider"
+run = 'exec go run ./dev/mocksso/cmd'
+
+[tasks.dev]
+description = "Run the app in development"
+shell = "bash -c"
+run = '''
+set -eu
+for _ in $(seq 60); do
+  (exec 3<>"/dev/tcp/127.0.0.1/$POSTGRES_PORT") 2>/dev/null && break
+  echo "waiting for Postgres on port $POSTGRES_PORT"
+  sleep 1
+done
+[ -f .env ] || echo 'APP_KEY=' > .env
+grep -q '^APP_KEY=.' .env || go run . key:generate
+go run . migrate
+exec npm run dev
+'''

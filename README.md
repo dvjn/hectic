@@ -1,0 +1,4 @@
+# Hectic
+
+> hackable project manager
+
