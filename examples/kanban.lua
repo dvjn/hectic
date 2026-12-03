@@ -1,0 +1,343 @@
+-- ════════════════════════════════════════════════════════════════════════
+--  KANBAN · a software team in continuous flow: no sprints, a WIP limit
+-- ════════════════════════════════════════════════════════════════════════
+--
+--  Work
+--    story                a feature
+--     └─ task             a concrete step
+--    bug                  a defect · has a severity
+--     └─ task
+--
+--  Flow of work
+--    ┌─────────────────┐    ┌─────────────────────┐    ┌───────────────┐
+--    │ To Do           │ ─► │ In Progress   max 3 │ ─► │ Done          │
+--    │ todo            │    │ doing · review      │    │ done · wontdo │
+--    └─────────────────┘    └─────────────────────┘    └───────────────┘
+--    • the backlog view orders To Do by hand: the top is pulled next
+--    • pull, don't push: a card starts only when In Progress has room
+--
+--  Flow: stories, tasks
+--    ┌──────┐     ┌───────┐     ┌────────┐ ──[ Approve ]──► ┌──────┐
+--    │ todo │ ──► │ doing │ ──► │ review │                  │ done │
+--    └──┬───┘ ◄── └───┬───┘ ◄── └───┬────┘                  └──────┘
+--       │             │   [ Send Back ]  needs a comment
+--       └─────────────┴──────┬──────┘
+--                            ▼
+--                      ┌──────────┐
+--                      │ won't do │  asks for a reason
+--                      └──────────┘
+--
+--  Flow: bugs
+--    ┌─────┐ [Confirm] ┌───────────┐ [Start Fix] ┌────────┐ [Resolve] ┌───────┐
+--    │ new │ ────────► │ confirmed │ ──────────► │ fixing │ ────────► │ fixed │
+--    └──┬──┘           └───────────┘             └────────┘           └───────┘
+--       │ [Reject]  needs a comment
+--       ▼
+--    ┌─────────┐
+--    │ invalid │
+--    └─────────┘
+--
+--  Rules
+--    • at most 3 stories and tasks in progress: finish before starting
+--    • nothing finishes while it has unfinished children
+--    • critical bugs need an assignee before fixing starts
+--    • starting a task starts its story or bug
+--    • 14 days untouched in review → sent back to doing
+--    • "[web] Fix login" → area = web, when area is left empty
+--
+--  Shows
+--    • two workflows, named transitions as buttons, forms on moves
+--    • field presets, select options, computed fields
+--    • guards and `requires`
+--    • hooks: fill in, reject, cascade · a scheduled job · a command
+--    • views: a backlog feeding a WIP-limited board, a bug backlog,
+--      and "my work" for whoever is looking
+--
+-- ════════════════════════════════════════════════════════════════════════
+
+local h = require("hectic")
+local f = require("hectic.fields") -- field presets
+
+-- Max cards in progress. Used by the board column and the rule.
+local WIP_LIMIT = 3
+local IN_PROGRESS = { "doing", "review" }
+
+-- Statuses by meaning, across both workflows. Hectic gives statuses none.
+--              stories, tasks           bugs
+--    open      todo · doing · review    new · confirmed · fixing
+--    finished  done · wontdo            fixed · invalid
+local OPEN = { "todo", "doing", "review", "new", "confirmed", "fixing" }
+local FINISHED = { "done", "wontdo", "fixed", "invalid" }
+
+-- ── Helpers ──────────────────────────────────────────────────────────────
+
+-- Guard: block finishing while children are unfinished.
+--  • used by both workflows
+--  • return h.reject(msg) → blocked · return nothing → allowed
+local function no_open_children(task)
+  local open = task:children { status = OPEN }
+  if #open > 0 then
+    return h.reject(("%d open child tasks"):format(#open))
+  end
+end
+
+-- "[Web] Fix login" → "web" · "Fix login" → nil
+local function area_from_title(task)
+  local prefix = task.title:match("^%[(%w+)%]")
+  if prefix then
+    return prefix:lower()
+  end
+end
+
+return h.project {
+  key = "SHOP", -- task keys: SHOP-1, SHOP-2, …
+  name = "Online Shop",
+
+  -- ── Types ──────────────────────────────────────────────────────────────
+  --  • `children`  types allowed directly underneath
+  --  • `workflow`  bugs use `triage`; the rest use `default`
+  types = {
+    story = { label = "Story", icon = "book", children = { "task" } },
+    bug = { label = "Bug", icon = "bug", children = { "task" }, workflow = "triage" },
+    task = { label = "Task", icon = "check" },
+  },
+
+  -- ── Fields ─────────────────────────────────────────────────────────────
+  --  built in on every task: title · description · tags
+  --
+  --    field            kind      on            notes
+  --    assignee         preset    all           who's doing it
+  --    estimate         preset    story, task   1 · 2 · 3 · 5 · 8
+  --    due              preset    all           "overdue" tag once passed
+  --    area             select    all           filled from title if empty
+  --    severity         select    bug           required from creation
+  --    reason           text      all           asked for by "won't do"
+  --    days_in_status   computed  all
+  --    progress         computed  all           0–1, empty without children
+  --
+  --  • every field needs a `label`: what the UI shows
+  --  • presets (f.*): ready-made fields with their own label and hooks
+  --  • select options: { key, label } · key for code, label for people,
+  --    list order = sort order
+  --  • computed: recalculated whenever read, never stored, not queryable
+  fields = {
+    assignee = f.assignee {},
+    estimate = f.estimate { scale = { 1, 2, 3, 5, 8 }, types = { "story", "task" } },
+    due = f.due { overdue_tag = "overdue", done = { "done", "wontdo", "fixed", "invalid" } },
+    area = h.select {
+      label = "Area",
+      options = {
+        { "api", label = "API" },
+        { "web", label = "Web" },
+        { "infra", label = "Infrastructure" },
+      },
+    },
+    severity = h.select {
+      label = "Severity",
+      types = { "bug" },
+      required = true,
+      options = {
+        { "low", label = "Low" },
+        { "high", label = "High" },
+        { "critical", label = "Critical" },
+      },
+    },
+    reason = h.text { label = "Close Reason" },
+
+    days_in_status = h.computed {
+      label = "Days in Status",
+      value = function(task)
+        return (h.now() - task.status_changed_at):days()
+      end,
+    },
+
+    progress = h.computed {
+      label = "Progress",
+      value = function(task)
+        local kids = task:children()
+        if #kids == 0 then
+          return nil
+        end
+        return #task:children { status = FINISHED } / #kids
+      end,
+    },
+  },
+
+  -- ── Workflows ──────────────────────────────────────────────────────────
+  --  statuses     { name, label } · list order = column order
+  --  transitions  unnamed → a plain move: drag the card, or pick the status
+  --               named   → also a button: { "name", label = … }
+  --               ask     → a form on the move · requires → must be filled
+  workflows = {
+    -- stories and tasks
+    default = h.workflow {
+      initial = "todo",
+      statuses = {
+        { "todo", label = "To Do" },
+        { "doing", label = "Doing" },
+        { "review", label = "Review" },
+        { "done", label = "Done" },
+        { "wontdo", label = "Won't Do" },
+      },
+      transitions = {
+        { from = "todo", to = "doing" },
+        { from = "doing", to = "todo" },
+        { "submit", label = "Submit for Review", from = "doing", to = "review" },
+        { "approve", label = "Approve", from = "review", to = "done", guard = no_open_children },
+        {
+          "send_back",
+          label = "Send Back",
+          from = "review",
+          to = "doing",
+          ask = { "comment" },
+          requires = { "comment" },
+        },
+        { from = "*", to = "wontdo", ask = { "reason", "comment" }, requires = { "reason" } },
+      },
+    },
+
+    -- bugs: every move is a button
+    triage = h.workflow {
+      initial = "new",
+      statuses = {
+        { "new", label = "New" },
+        { "confirmed", label = "Confirmed" },
+        { "fixing", label = "Fixing" },
+        { "fixed", label = "Fixed" },
+        { "invalid", label = "Invalid" },
+      },
+      transitions = {
+        { "confirm", label = "Confirm", from = "new", to = "confirmed", ask = { "severity" } },
+        { "reject", label = "Reject", from = "new", to = "invalid", ask = { "comment" }, requires = { "comment" } },
+        { "start_fix", label = "Start Fix", from = "confirmed", to = "fixing", ask = { "assignee" } },
+        { "resolve", label = "Resolve", from = "fixing", to = "fixed", guard = no_open_children },
+      },
+    },
+  },
+
+  -- ── Views ──────────────────────────────────────────────────────────────
+  --    view      layout    shows
+  --    backlog   backlog   stories not started, ordered by hand
+  --    board     board     stories and tasks · a lane per assignee
+  --    bugs      backlog   bugs waiting for triage or a fix
+  --    mine      list      the viewer's unfinished work, soonest due first
+  --
+  --  board columns
+  --    ┌────────┐   ┌─────────────────┐   ┌──────────────┐
+  --    │ To Do  │   │ In Progress   3 │   │ Done         │
+  --    │ todo   │   │ doing · review  │   │ done · wontdo│
+  --    └────────┘   └─────────────────┘   └──────────────┘
+  --    drop sets:   doing                 done
+  --  • a column can hold several statuses; `drop` picks the one a dropped
+  --    card moves to
+  --  • `limit` shows on the heading; the hook below enforces it
+  views = {
+    backlog = h.view {
+      label = "Backlog",
+      layout = "backlog",
+      query = { type = "story", status = "todo" },
+      show = { "estimate", "area", "tags" },
+    },
+
+    board = h.view {
+      label = "Board",
+      layout = "board",
+      query = { type = { "story", "task" } },
+      columns = {
+        { label = "To Do", where = { status = "todo" } },
+        { label = "In Progress", where = { status = IN_PROGRESS }, drop = { status = "doing" }, limit = WIP_LIMIT },
+        { label = "Done", where = { status = FINISHED }, drop = { status = "done" } },
+      },
+      swimlanes = "assignee",
+      show = { "assignee", "estimate", "tags" },
+    },
+
+    bugs = h.view {
+      label = "Bugs",
+      layout = "backlog",
+      query = { type = "bug", status = { "new", "confirmed" } },
+      show = { "severity", "area", "tags" },
+    },
+
+    -- h.me() = whoever is looking → one view, everyone's own work
+    mine = h.view {
+      label = "My Work",
+      layout = "list",
+      query = { assignee = h.me(), status = OPEN },
+      show = { "status", "due", "progress" },
+      sort = { "due", "-updated_at" },
+    },
+  },
+  home = "board",
+
+  -- ── Automations ────────────────────────────────────────────────────────
+  --  before   runs on the proposed change, before saving
+  --           • edit the task, or return h.reject(msg) to cancel
+  --  after    runs once the change is saved
+  --           • can't undo it; changes other tasks instead
+  --           • those changes run hooks too → cascades work
+  --  events   object.action: task.create · task.transition · …
+  --  filter   { types = …, to = … } → the hook runs only for those
+  automations = {
+    -- WIP limit: pull, don't push
+    --  • only a fresh start counts: todo → doing
+    --  • Send Back keeps work in progress → not a new start
+    --  • a story started by its task (hook below) → not a new card
+    h.before("task.transition", { types = { "story", "task" }, from = "todo", to = "doing" }, function(_, change)
+      if change.source.kind == "hook" then
+        return
+      end
+      if #h.tasks { type = { "story", "task" }, status = IN_PROGRESS } >= WIP_LIMIT then
+        return h.reject(("Finish something first: %d cards in progress"):format(WIP_LIMIT))
+      end
+    end),
+
+    -- area from title, when left empty
+    h.before("task.create", function(task)
+      task.fields.area = task.fields.area or area_from_title(task)
+    end),
+
+    -- critical bugs need an owner before fixing starts
+    h.before("task.transition", { types = { "bug" }, to = "fixing" }, function(bug)
+      if bug.fields.severity == "critical" and not bug.fields.assignee then
+        return h.reject("Critical bugs need an assignee before work starts")
+      end
+    end),
+
+    -- starting a task starts its story or bug
+    --    task   SHOP-12  todo ─► doing        ◄ you move it
+    --    story  SHOP-7   todo ─► doing        ◄ hook: "Started via SHOP-12"
+    --    bug    SHOP-9   confirmed ─► fixing  ◄ hook, the same way
+    --  • a bug still `new` isn't confirmed yet → left alone
+    h.after("task.transition", { types = { "task" }, to = IN_PROGRESS }, function(task)
+      local parent = task.parent
+      local next_status = parent and ({ todo = "doing", confirmed = "fixing" })[parent.status]
+      if next_status then
+        parent:transition(next_status, { comment = ("Started via %s"):format(task.key) })
+      end
+    end),
+
+    -- nightly 03:00: stale reviews → sent back
+    --  • stale = in review, untouched for 14 days
+    --  • `via` picks the named transition; its comment is required
+    h.schedule("daily 03:00", function()
+      for _, task in ipairs(h.tasks { status = "review", updated_at = h.lt(h.now() - h.days(14)) }) do
+        task:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
+      end
+    end),
+
+    -- palette command on stories
+    --    input:  a list, one item per subtask
+    --    result: one task per item, under the story
+    h.command {
+      name = "Split into Subtasks",
+      types = { "story" },
+      input = h.list { label = "Subtasks", min = 1 },
+      run = function(story, subtasks)
+        for _, title in ipairs(subtasks) do
+          h.create { type = "task", parent = story, title = title }
+        end
+      end,
+    },
+  },
+}
