@@ -1,0 +1,617 @@
+-- ════════════════════════════════════════════════════════════════════════
+--  SHAPE UP · fixed six-week cycles of shaped, bet-on work
+--             as in Basecamp's book "Shape Up" (Ryan Singer)
+-- ════════════════════════════════════════════════════════════════════════
+--
+--  Work
+--    pitch                one piece of work, from raw idea to shipped
+--     ├─ scope            a part that can be finished on its own · on the hill
+--     │   └─ task         a step inside a scope
+--     └─ task             a step not yet grouped into a scope
+--    chore                cool-down work: a bug, a cleanup, an experiment
+--
+--  Words
+--    appetite         how much time a problem is worth, set before designing
+--                     · small batch = 1–2 weeks · big batch = the whole cycle
+--                     · fixed time, variable scope: the work bends, not the time
+--    pitch            a shaped idea: problem · appetite · solution
+--                     · rabbit holes · no-gos
+--    betting table    meets in cool-down; picks pitches for the next cycle
+--    bet              a pitch picked for one cycle, handed whole to a team
+--    hill             uphill = figuring out how · downhill = known work left
+--    imagined task    planned before the work · discovered: found by doing it
+--                     · the team writes both; the list grows all cycle
+--    ~ title          a nice-to-have: built if time allows, cut if not
+--    baseline         what customers have today; ship when it beats that
+--    circuit breaker  no extensions by default: unshipped work stops
+--
+--  Time
+--    ├──── Cycle 1 ────┼ Cool-down 1 ┼──── Cycle 2 ────┼ Cool-down 2 ┼ …
+--    │     6 weeks     │   2 weeks   │     6 weeks     │   2 weeks   │
+--    ▲                 ▲             ▲
+--    cycle starts      cycle ends    next cycle starts
+--    bets → building   breaker       unbet pitches let go
+--                      cool-down ends → extensions run out
+--    • two kinds of cycle: `cycle` and `cooldown`, each with its own dates
+--    • created by hand, at the betting table: only one cycle ahead, so
+--      nothing here creates them
+--    • cool-down: no scheduled work · chores, shaping, the betting table
+--
+--  Flow: pitch · shaping and betting
+--    ┌──────────┐     ┌─────────┐     ┌─────────┐     ┌─────┐
+--    │ raw idea │ ──► │ shaping │ ──► │ pitched │ ──► │ bet │ ──► building
+--    └────┬─────┘ ◄── └────┬────┘ ◄── └────┬────┘ ◄── └─────┘
+--         │                │               │
+--         └────────────────┼───────────────┘
+--                          ▼
+--                      ┌────────┐
+--                      │ let go │ ──► shaping · pitched   (lobby again)
+--                      └────────┘
+--    • raw idea → shaping: needs an appetite
+--    • shaping → pitched: needs all five parts of the pitch
+--    • pitched → bet: needs the next cycle
+--
+--  Flow: pitch · building
+--    ┌──────────┐     ┌─────────┐
+--    │ building │ ──► │ shipped │ ◄─────────┐
+--    └────┬─────┘     └─────────┘           │
+--         ├──────────────────────┐          │
+--         ▼                      ▼          │
+--  ┌─────────────┐         ┌──────────┐     │
+--  │ not shipped │ ◄────── │ extended │ ────┘
+--  └──────┬──────┘         └──────────┘
+--         ▼
+--      shaping    reshape before any new bet
+--    • shipped: every must-have done, better than what customers have now
+--    • extended: rare; only downhill must-haves left; ends with cool-down
+--    • not shipped: the circuit breaker, at the cycle's end
+--
+--  Flow: scope · the hill
+--    ┌────────┐     ┌──────────┐     ┌──────┐
+--    │ uphill │ ──► │ downhill │ ──► │ done │
+--    └───┬────┘ ◄── └────┬─────┘     └──────┘
+--        │               │
+--        └───────┬───────┘
+--                ▼
+--             ┌─────┐
+--             │ cut │  ~ scopes only
+--             └─────┘
+--    • uphill: figuring out how · downhill: only known work left
+--    • back uphill when a new unknown turns up
+--
+--  The hill · each scope is a dot the team drags along it
+--                        top · 50
+--                     ╭──────●──────╮
+--              ╭──────╯             ╰──────╮
+--       ╭──────╯   uphill     downhill     ╰──────╮
+--       0                                       100
+--       figuring out how            making it happen
+--    • `position` 0–100 is the dot; the status follows it
+--      · drag past 50 → downhill · back under 50 → uphill
+--    • move the status instead → the dot jumps to match
+--    • every move is in history → the hill can be replayed over time
+--
+--  Flow: task                         Flow: chore
+--    ┌──────┐     ┌──────┐             ┌──────┐     ┌───────┐     ┌──────┐
+--    │ todo │ ──► │ done │             │ todo │ ──► │ doing │ ──► │ done │
+--    └──┬───┘ ◄── └──────┘             └──┬───┘ ◄── └───┬───┘     └──────┘
+--       ▼                                 └──────┬──────┘
+--    ┌─────┐                                     ▼
+--    │ cut │  ~ tasks only                  ┌─────────┐
+--    └─────┘                                │ dropped │
+--                                           └─────────┘
+--
+--  Rules
+--    • shaping starts with an appetite, before any solution
+--    • a pitch reaches the table only with all five parts written
+--    • bets go on the next cycle only: one cycle ahead, never further
+--    • no backlog: pitches not bet on are let go when the cycle starts
+--    • nothing joins a running cycle
+--    • tasks are found by building: none before the bet starts
+--    • only ~ items can be cut; marking ~ is the scope hammering
+--    • scope done / pitch shipped → its leftover ~ items are cut
+--    • circuit breaker: still building at cycle end → not shipped
+--    • extension: only all-downhill must-haves, only into the cool-down
+--    • chores start in cool-down, unless it's a crisis
+--    • nobody assigns chores: people pick their own
+--
+--  Shows
+--    • four types, four workflows, cut and dropped work kept apart from done
+--    • two kinds of cycle, linked to tasks by two `h.cycle` fields
+--    • `requires` on fields; guards on a cycle's state
+--    • hooks filtered by type, status, field and cycle kind
+--    • `after` hooks that cascade cuts, and hooks on cycle start and end
+--    • time-based and summary computed fields
+--    • a field and a status kept in step by two hooks
+--    • views: the hill as a board, the betting table, ideas, cool-down
+--
+-- ════════════════════════════════════════════════════════════════════════
+
+local h = require("hectic")
+local f = require("hectic.fields") -- field presets
+
+-- ── Helpers ──────────────────────────────────────────────────────────────
+
+-- Open children of a pitch or scope: scopes on the hill, tasks to do.
+local OPEN = { "todo", "uphill", "downhill" }
+
+-- Nice-to-have?
+--  • "~ Remember last filter"      → yes
+--  • any task under a "~ …" scope   → yes
+--  • everything else is a must-have
+local function nice_to_have(task)
+  if task.title:match("^~") then
+    return true
+  end
+  local parent = task.parent
+  return parent ~= nil and parent.type == "scope" and parent.title:match("^~") ~= nil
+end
+
+-- Open must-have children of a pitch or scope.
+local function open_must_haves(task)
+  local found = {}
+  for _, child in ipairs(task:children { status = OPEN }) do
+    if not nice_to_have(child) then
+      table.insert(found, child)
+    end
+  end
+  return found
+end
+
+-- The pitch a scope or task belongs to: its parent, or its scope's parent.
+local function pitch_of(task)
+  local parent = task.parent
+  if parent and parent.type == "scope" then
+    return parent.parent
+  end
+  return parent
+end
+
+-- Can a pitch be bet on `cycle`? Rejection or nil.
+--  • state: upcoming · running · past, from the cycle's dates
+--  • not one already running or past
+--  • not one after the next: bet one cycle ahead
+local function next_cycle_only(cycle)
+  if cycle.state ~= "upcoming" then
+    return h.reject(("%s has started: nothing joins a running cycle"):format(cycle.name))
+  end
+  if cycle.previous and cycle.previous.state == "upcoming" then
+    return h.reject("Bet on the next cycle only: one cycle ahead, never further")
+  end
+end
+
+-- Guard: pitched → bet.
+--  • a missing cycle is left to `requires`
+local function bet_on_next_cycle(pitch)
+  if pitch.fields.cycle then
+    return next_cycle_only(pitch.fields.cycle)
+  end
+end
+
+-- Guard: scope → done, pitch → shipped.
+--  • every must-have done; ~ items may stay open, they get cut after
+local function must_haves_done(task)
+  local open = open_must_haves(task)
+  if #open > 0 then
+    return h.reject(("%d must-haves open: finish them, or mark them ~"):format(#open))
+  end
+end
+
+-- Guard: → cut. Decide it's a nice-to-have first, then cut it.
+local function only_nice_to_haves(task)
+  if not nice_to_have(task) then
+    return h.reject("Only ~ items can be cut: mark it ~ first")
+  end
+end
+
+-- Guard: building → extended (the book's two conditions).
+--  • what's left is must-have: ~ items get cut on the way
+--  • what's left is downhill: no unsolved problems, no open questions
+--  • unscoped tasks have no place on the hill → scope them first
+local function all_downhill(pitch)
+  for _, item in ipairs(open_must_haves(pitch)) do
+    if item.type ~= "scope" or item.status ~= "downhill" then
+      return h.reject(("%s is not downhill: unsolved work goes back to shaping"):format(item.key))
+    end
+  end
+end
+
+-- Guard: chore todo → doing.
+--  • only while the chore's cool-down is running
+--  • a crisis (data lost, app down, many see the wrong thing) can't wait
+local function in_cooldown(chore)
+  if chore.fields.crisis then
+    return
+  end
+  local cooldown = chore.fields.cooldown
+  if not cooldown or cooldown.state ~= "running" then
+    return h.reject("Chores wait for cool-down; fill in `crisis` if it truly can't")
+  end
+end
+
+-- Before a chore is created or reassigned: people pick their own.
+--  • actor nil = a job or hook → not a person assigning
+local function chores_self_assigned(chore, change)
+  local assignee = chore.fields.assignee
+  if assignee and change.actor and assignee ~= change.actor then
+    return h.reject("Cool-down work isn't assigned: people pick their own")
+  end
+end
+
+-- After a scope closes or a pitch ships: cut its leftover ~ items.
+local function cut_leftovers(task, change)
+  local why = ("Nice-to-have left when %s became %s"):format(task.key, change.to)
+  for _, child in ipairs(task:children { status = OPEN }) do
+    if nice_to_have(child) then
+      child:transition("cut", { comment = why })
+    end
+  end
+end
+
+return h.project {
+  key = "CRM",
+  name = "Sales CRM",
+
+  -- ── Types ──────────────────────────────────────────────────────────────
+  --  • one type for the whole life of a pitch: raw idea → shipped
+  --    (a type is fixed at creation; the status says how far it got)
+  --  • tasks sit under a pitch until the team groups them into scopes
+  --  • chores are top level: they belong to no bet
+  types = {
+    pitch = { label = "Pitch", icon = "presentation", children = { "scope", "task" }, workflow = "pitch" },
+    scope = { label = "Scope", icon = "mountain", children = { "task" }, workflow = "hill" },
+    task = { label = "Task", icon = "check" },
+    chore = { label = "Cool-Down Work", icon = "wrench", workflow = "chore" },
+  },
+
+  -- ── Fields ─────────────────────────────────────────────────────────────
+  --    field          kind      on     asked for at
+  --    appetite       select    pitch  raw idea → shaping
+  --    problem        text      pitch  shaping → pitched
+  --    solution       text      pitch  shaping → pitched
+  --    rabbit_holes   list      pitch  shaping → pitched
+  --    no_gos         list      pitch  shaping → pitched · 1 or more
+  --    cycle          cycle     pitch  the cycle it's bet on
+  --    cooldown       cycle     chore  the cool-down it's done in
+  --    crisis         text      chore  (optional) lets it start mid-cycle
+  --    assignee       preset    all    who's doing it
+  --    days_left      computed  pitch  building or extended
+  --    position       number    scope  0–100 on the hill · 50 = the top
+  --    hill           computed  pitch  once it has scopes
+  --
+  --  the pitch's five parts
+  --    problem        one real story of what's broken today, and for whom
+  --    appetite       small = 1–2 weeks · big = the whole cycle
+  --    solution       rough: places, what's on them, how they connect
+  --                   (breadboards, fat-marker sketches); not a spec
+  --    rabbit_holes   risky details, settled up front ("None found" counts)
+  --    no_gos         what's out, so the team can say no to it · at least one
+  fields = {
+    appetite = h.select {
+      label = "Appetite",
+      types = { "pitch" },
+      options = {
+        { "small", label = "Small Batch" },
+        { "big", label = "Big Batch" },
+      },
+    },
+    problem = h.text { label = "Problem", multiline = true, types = { "pitch" } },
+    solution = h.text { label = "Solution", multiline = true, types = { "pitch" } },
+    rabbit_holes = h.list { label = "Rabbit Holes", types = { "pitch" } },
+    no_gos = h.list { label = "No-Gos", min = 1, types = { "pitch" } },
+    cycle = h.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
+    cooldown = h.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+    crisis = h.text { label = "Crisis: Why It Can't Wait", types = { "chore" } },
+    assignee = f.assignee {},
+    position = h.number { label = "Hill Position", min = 0, max = 100, integer = true, types = { "scope" } },
+
+    -- days after today before the circuit breaker
+    --  • building  → until the cycle's last day
+    --  • extended  → until the cool-down after it ends (none yet → empty)
+    --  • reads the clock → recalculated every time it's shown
+    days_left = h.computed {
+      label = "Days Left",
+      value = function(task)
+        local cycle = task.type == "pitch" and task.fields.cycle
+        if not cycle then
+          return nil
+        end
+        if task.status == "building" then
+          return (cycle.ends_on - h.today()):days()
+        elseif task.status == "extended" then
+          local cooldown = h.cycles({ kind = "cooldown", starts_on = h.gt(cycle.ends_on) })[1]
+          return cooldown and (cooldown.ends_on - h.today()):days()
+        end
+      end,
+    },
+
+    -- the hill at a glance → "2 uphill · 3 downhill · 4 done"
+    --  • progress is read from scopes on the hill, never from task counts:
+    --    the task list keeps growing as work is discovered
+    hill = h.computed {
+      label = "Hill",
+      value = function(task)
+        if task.type ~= "pitch" or #task:children { type = "scope" } == 0 then
+          return nil
+        end
+        local function count(status)
+          return #task:children { type = "scope", status = status }
+        end
+        return ("%d uphill · %d downhill · %d done"):format(count("uphill"), count("downhill"), count("done"))
+      end,
+    },
+  },
+
+  -- ── Cycles ─────────────────────────────────────────────────────────────
+  --    kind       length    names                  holds
+  --    cycle      6 weeks   Cycle 1, Cycle 2, …    bets (pitches)
+  --    cooldown   2 weeks   Cool-down 1, …         chores
+  --
+  --  • not tasks: their own dates, no keys, never in task lists
+  --  • created by hand at the betting table, never by a hook:
+  --    the table bets one cycle at a time, so it opens one at a time
+  --      - 6 weeks: long enough to build something whole,
+  --        short enough to feel the deadline from the start
+  --  • cycles of one kind never overlap; a cycle and a cool-down could
+  --  • tasks join them through fields: `cycle` and `cooldown` above
+  --  • cycle.start  at the start of its first day
+  --  • cycle.end    at the end of its last day
+  cycles = {
+    cycle = h.cycle_kind { label = "Cycle" },
+    cooldown = h.cycle_kind { label = "Cool-Down" },
+  },
+
+  -- ── Workflows ──────────────────────────────────────────────────────────
+  workflows = {
+    -- pitches: shaping → betting → building
+    pitch = h.workflow {
+      initial = "idea",
+      statuses = {
+        { "idea", label = "Raw Idea" },
+        { "shaping", label = "Shaping" },
+        { "pitched", label = "Pitched" },
+        { "bet", label = "Bet" },
+        { "building", label = "Building" },
+        { "extended", label = "Extended" },
+        { "shipped", label = "Shipped" },
+        { "let_go", label = "Let Go" },
+        { "not_shipped", label = "Not Shipped" },
+      },
+      transitions = {
+        -- shaping: appetite first, then the rest of the pitch
+        { from = "idea", to = "shaping", requires = { "appetite" } },
+        { from = "shaping", to = "idea" },
+        {
+          from = "shaping",
+          to = "pitched",
+          requires = { "problem", "appetite", "solution", "rabbit_holes", "no_gos" },
+        },
+        { from = "pitched", to = "shaping" },
+
+        -- betting: on a cycle, the next one
+        { from = "pitched", to = "bet", requires = { "cycle" }, guard = bet_on_next_cycle },
+        { from = "bet", to = "pitched" }, -- the table changed its mind
+        { from = "bet", to = "building" }, -- normally done by cycle.start
+
+        -- building: ship, extend (rarely), or hit the breaker
+        { from = { "building", "extended" }, to = "shipped", guard = must_haves_done },
+        { from = "building", to = "extended", guard = all_downhill },
+        { from = { "building", "extended" }, to = "not_shipped" },
+
+        -- "interesting, maybe some day": no commitment, no list kept
+        { from = { "idea", "shaping", "pitched" }, to = "let_go" },
+        -- anyone can lobby for it again, at a later table
+        { from = "let_go", to = { "shaping", "pitched" } },
+        -- unshipped work was shaped wrong: reshape, never re-bet as is
+        { from = "not_shipped", to = "shaping" },
+      },
+    },
+
+    -- scopes: the hill
+    hill = h.workflow {
+      initial = "uphill",
+      statuses = {
+        { "uphill", label = "Uphill: Figuring It Out" },
+        { "downhill", label = "Downhill: Making It Happen" },
+        { "done", label = "Done" },
+        { "cut", label = "Cut" },
+      },
+      transitions = {
+        { from = "uphill", to = "downhill" },
+        { from = "downhill", to = "uphill" }, -- a new unknown turned up
+        { from = "downhill", to = "done", guard = must_haves_done },
+        { from = { "uphill", "downhill" }, to = "cut", guard = only_nice_to_haves },
+      },
+    },
+
+    -- tasks: a checklist
+    default = h.workflow {
+      initial = "todo",
+      statuses = {
+        { "todo", label = "To Do" },
+        { "done", label = "Done" },
+        { "cut", label = "Cut" },
+      },
+      transitions = {
+        { from = "todo", to = "done" },
+        { from = "done", to = "todo" },
+        { from = "todo", to = "cut", guard = only_nice_to_haves },
+      },
+    },
+
+    -- chores: cool-down work
+    --  • "many bugs don't even need to be fixed" → dropped is fine
+    --  • a bug too big for cool-down is shaped and pitched instead
+    chore = h.workflow {
+      initial = "todo",
+      statuses = {
+        { "todo", label = "To Do" },
+        { "doing", label = "Doing" },
+        { "done", label = "Done" },
+        { "dropped", label = "Dropped" },
+      },
+      transitions = {
+        { from = "todo", to = "doing", guard = in_cooldown },
+        { from = "doing", to = { "todo", "done" } },
+        { from = { "todo", "doing" }, to = "dropped" },
+      },
+    },
+  },
+
+  -- ── Views ──────────────────────────────────────────────────────────────
+  --    view            layout   shows
+  --    hill            board    scopes · a column per hill status · a lane per pitch
+  --    betting_table   list     pitches ready to bet on, by appetite
+  --    ideas           list     raw ideas, newest first
+  --    cool_down       board    cool-down work · a lane per person
+  --
+  --  • no backlog view: Shape Up keeps none (see the Rules above)
+  views = {
+    hill = h.view {
+      label = "Hill",
+      layout = "board",
+      query = { type = "scope", status = { "uphill", "downhill", "done" } },
+      columns = "status",
+      swimlanes = "parent",
+      show = { "position", "assignee" },
+    },
+
+    betting_table = h.view {
+      label = "Betting Table",
+      layout = "list",
+      query = { type = "pitch", status = "pitched" },
+      show = { "appetite", "no_gos" },
+      sort = { "appetite", "created_at" },
+    },
+
+    ideas = h.view {
+      label = "Ideas",
+      layout = "list",
+      query = { type = "pitch", status = "idea" },
+      sort = { "-created_at" },
+    },
+
+    cool_down = h.view {
+      label = "Cool-Down",
+      layout = "board",
+      query = { type = "chore" },
+      columns = "status",
+      swimlanes = "assignee",
+    },
+  },
+  home = "hill",
+
+  -- ── Automations ────────────────────────────────────────────────────────
+  automations = {
+    -- Tasks come from building
+    --  • assign projects, not tasks: the team writes its own tasks
+    --  • none before the bet is building: shapers don't plan tasks
+    --  • the list grows as work is discovered; that's expected, not creep
+    h.before("task.create", { types = { "scope", "task" } }, function(task)
+      local pitch = pitch_of(task)
+      if pitch and pitch.status ~= "building" and pitch.status ~= "extended" then
+        return h.reject("Tasks are found by building: add them once the bet is building")
+      end
+    end),
+
+    -- A pitch's cycle is set only by betting
+    --  • only while bet, only to the next cycle
+    --  • blocks joining a running cycle and quiet carry-overs
+    --  • clearing it is always allowed
+    h.before("task.update", { types = { "pitch" }, fields = { "cycle" } }, function(pitch)
+      local cycle = pitch.fields.cycle
+      if not cycle then
+        return
+      end
+      if pitch.status ~= "bet" then
+        return h.reject("A pitch joins a cycle only by being bet on")
+      end
+      return next_cycle_only(cycle)
+    end),
+
+    -- Nobody assigns cool-down work
+    h.before("task.create", { types = { "chore" } }, chores_self_assigned),
+    h.before("task.update", { types = { "chore" }, fields = { "assignee" } }, chores_self_assigned),
+
+    -- Back to shaping → off the cycle
+    --  • bet → pitched, not shipped → shaping
+    --  • the history keeps which cycle it was on
+    h.after("task.transition", { types = { "pitch" }, to = { "pitched", "shaping" } }, function(pitch)
+      if pitch.fields.cycle then
+        pitch:update { fields = { cycle = h.none } }
+      end
+    end),
+
+    -- Hill: the dot moved → the status follows
+    --    0 ──────── 49 │ 50 ──────── 100
+    --       uphill     │    downhill
+    --  • unset position counts as 0: the foot of the hill
+    h.after("task.update", { types = { "scope" }, fields = { "position" } }, function(scope)
+      local position = scope.fields.position or 0
+      if position >= 50 and scope.status == "uphill" then
+        scope:transition("downhill", { comment = "Over the top of the hill" })
+      elseif position < 50 and scope.status == "downhill" then
+        scope:transition("uphill", { comment = "Back uphill: a new unknown" })
+      end
+    end),
+
+    -- Hill: the status moved → the dot follows
+    --  • `before`: the position is set in the same change as the status
+    --  • already on the right side → left where the team put it
+    h.before("task.transition", { types = { "scope" } }, function(scope, change)
+      local position = scope.fields.position or 0
+      if change.to == "downhill" and position < 50 then
+        scope.fields.position = 50
+      elseif change.to == "uphill" and position >= 50 then
+        scope.fields.position = 49
+      elseif change.to == "done" then
+        scope.fields.position = 100
+      end
+    end),
+
+    -- Scope hammering, after the fact
+    --    pitch: → shipped / extended
+    --     └► open ~ scopes and tasks → cut
+    --         └► (scope cut) its open tasks → cut
+    --    scope: → done
+    --     └► open ~ tasks → cut
+    h.after("task.transition", { types = { "pitch" }, to = { "shipped", "extended" } }, cut_leftovers),
+    h.after("task.transition", { types = { "scope" }, to = { "done", "cut" } }, cut_leftovers),
+
+    -- Cycle start: the betting table's decisions take effect
+    --  • cycle events fire for both kinds → { kind = … } picks one
+    --  • this cycle's bets → building
+    --  • no backlog: pitches not bet on → let go
+    --    (re-pitching is how an idea comes back; important ones do)
+    h.after("cycle.start", { kind = "cycle" }, function(cycle)
+      for _, pitch in ipairs(cycle:tasks { type = "pitch", status = "bet" }) do
+        pitch:transition("building")
+      end
+      for _, pitch in ipairs(h.tasks { type = "pitch", status = "pitched" }) do
+        pitch:transition("let_go", {
+          comment = ("Not bet on for %s. No backlog: pitch it again if it still matters"):format(cycle.name),
+        })
+      end
+    end),
+
+    -- Cycle end: the circuit breaker
+    --  • still building → not shipped; no extension by default
+    --  • not finishing means the shaping missed something → reshape
+    --  • extended pitches were decided before this and keep going
+    h.after("cycle.end", { kind = "cycle" }, function(cycle)
+      for _, pitch in ipairs(cycle:tasks { type = "pitch", status = "building" }) do
+        pitch:transition("not_shipped", {
+          comment = ("Circuit breaker: not shipped in %s. Reshape before betting again"):format(cycle.name),
+        })
+      end
+    end),
+
+    -- Cool-down end: extensions are out of time
+    --  • an extension lasts one cool-down, never into the next cycle
+    h.after("cycle.end", { kind = "cooldown" }, function(cooldown)
+      for _, pitch in ipairs(h.tasks { type = "pitch", status = "extended" }) do
+        pitch:transition("not_shipped", { comment = ("Extension ran out with %s"):format(cooldown.name) })
+      end
+    end),
+  },
+}

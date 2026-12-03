@@ -1,0 +1,46 @@
+# Project
+
+## `h.project{...}`
+
+The value a configuration returns.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `key` | string | yes | Uppercase letters, 2–10 long. Prefixes task keys: `APP-12`. |
+| `name` | string | yes | Display name. |
+| `types` | table | yes | Work types, by name. See below. |
+| `fields` | table | no | Custom fields, by name. See [Fields](fields.md). |
+| `workflows` | table | yes | Workflows, by name. Must include `default`. See [Workflows](workflows.md). |
+| `cycles` | table | no | Kinds of cycle, by name. See [Cycles](cycles.md). |
+| `automations` | list | no | Hooks, jobs and commands. See [Automations](automations.md). |
+| `views` | table | no | Lists, boards and backlogs, by name. See [Views](views.md). |
+| `home` | view name | no | The view the project opens on. |
+
+Names (of types, fields, workflows, statuses and select options) are lowercase `snake_case`.
+
+## Types
+
+Every task has exactly one type, fixed at creation.
+
+```lua
+types = {
+  epic = { label = "Epic", icon = "mountain", children = { "story", "bug" } },
+  story = { label = "Story", icon = "book", children = { "task" } },
+  bug = { label = "Bug", icon = "bug", children = { "task" }, workflow = "triage" },
+  task = { label = "Task", icon = "check" },
+},
+```
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `icon` | string | `"circle"` | Icon name from the UI's icon set. |
+| `label` | string | required | Display name. |
+| `children` | list of type names | `{}` | Types allowed as direct children. |
+| `workflow` | workflow name | `"default"` | The workflow tasks of this type follow. |
+
+### Hierarchy
+
+- A task's parent must be of a type that lists the task's type in `children`.
+- A type that no type lists in `children` is top level: its tasks have no parent.
+- A type may be listed by several parents, as `task` is under `story` and `bug` above.
+- Cycles in the hierarchy are an error: a type cannot be its own ancestor.
