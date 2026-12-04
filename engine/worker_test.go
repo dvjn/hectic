@@ -27,11 +27,11 @@ func TestWorkerCallsMatchFreshCalls(t *testing.T) {
 	}
 	guard := cfg.Project.Workflow("default").Transition("approve").Guard
 	for range 3 {
-		fresh, err := cfg.Call(context.Background(), host, guard, map[string]any{"key": "SHOP-1"})
+		fresh, err := cfg.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		kept, err := worker.Call(context.Background(), host, guard, map[string]any{"key": "SHOP-1"})
+		kept, err := worker.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}

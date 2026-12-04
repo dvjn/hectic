@@ -131,7 +131,7 @@ func TestFieldsDecode(t *testing.T) {
 	check("due", p.Field("due").Kind == engine.DateKind)
 	steps := p.Field("steps")
 	check("steps", steps.Kind == engine.List && *steps.Min == 1 && *steps.Max == 5)
-	check("owner", p.Field("owner").Kind == engine.User && p.Field("owner").Multiple)
+	check("owner", p.Field("owner").Kind == engine.UserKind && p.Field("owner").Multiple)
 	check("epic", p.Field("epic").Kind == engine.TaskKind && fmt.Sprint(p.Field("epic").To) == "[story]")
 	check("sprint", p.Field("sprint").Kind == engine.Cycle && p.Field("sprint").CycleKind == "sprint")
 	check("age", p.Field("age").Kind == engine.Computed && p.Field("age").Value != "")
@@ -327,10 +327,10 @@ func TestPresets(t *testing.T) {
     h.after("task.create", function() end),
   },`)
 	p := load(t, src).Project
-	if a := p.Field("assignee"); a.Kind != engine.User || a.Label != "Assignee" {
+	if a := p.Field("assignee"); a.Kind != engine.UserKind || a.Label != "Assignee" {
 		t.Fatalf("assignee %+v", a)
 	}
-	if r := p.Field("reviewer"); r.Kind != engine.User || r.Label != "Reviewer" || !r.Multiple {
+	if r := p.Field("reviewer"); r.Kind != engine.UserKind || r.Label != "Reviewer" || !r.Multiple {
 		t.Fatalf("reviewer %+v", r)
 	}
 	if d := p.Field("due"); d.Kind != engine.DateKind || d.Label != "Due" {

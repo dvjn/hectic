@@ -259,7 +259,7 @@ func BenchmarkWorkersCall(b *testing.B) {
 			defer ws.Close()
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
-					if _, err := ws.Call(context.Background(), host, guard, map[string]any{"key": "X-1"}); err != nil {
+					if _, err := ws.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "X-1"}); err != nil {
 						b.Fatal(err)
 					}
 				}

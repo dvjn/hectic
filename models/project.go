@@ -6,13 +6,15 @@ import "time"
 // config, whose versions are its ProjectConfigs; ConfigVersion is the one in
 // effect.
 type Project struct {
-	ID            int64     `json:"id"`
-	WorkspaceID   int64     `json:"workspace_id"`
-	Key           string    `json:"key"`
-	Name          string    `json:"name"`
-	ConfigVersion int       `json:"config_version"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            int64  `json:"id"`
+	WorkspaceID   int64  `json:"workspace_id"`
+	Key           string `json:"key"`
+	Name          string `json:"name"`
+	ConfigVersion int    `json:"config_version"`
+	// NextTaskNumber is the number the project's next task gets.
+	NextTaskNumber int       `json:"next_task_number" db:",default"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	Workspace *Workspace      `json:"workspace,omitzero" model:"belongs_to"`
 	Configs   []ProjectConfig `json:"configs,omitzero" model:"has_many"`

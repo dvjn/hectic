@@ -59,6 +59,10 @@ func describe(v any) string {
 		return "a function"
 	case date.Date:
 		return "a date"
+	case TaskRef:
+		return "a task"
+	case User:
+		return "a user"
 	case None:
 		return "q.none"
 	case Me:
@@ -591,7 +595,7 @@ const (
 	commandInput
 )
 
-var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, User, TaskKind, Cycle, Computed}
+var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, UserKind, TaskKind, Cycle, Computed}
 
 func (d *decoder) field(p *Project, path string, line int, name string, v any, place fieldPlace) *Field {
 	m, _ := v.(map[string]any)
@@ -672,7 +676,7 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 		if o.has("options") && len(f.Options) == 0 && len(o.list("options", false)) == 0 {
 			o.errf("options", "must have at least one option")
 		}
-	case User:
+	case UserKind:
 		f.Multiple = o.boolean("multiple")
 	case TaskKind:
 		f.Multiple = o.boolean("multiple")

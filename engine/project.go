@@ -58,7 +58,7 @@ const (
 	Select   FieldKind = "select"
 	DateKind FieldKind = "date"
 	List     FieldKind = "list"
-	User     FieldKind = "user"
+	UserKind FieldKind = "user"
 	TaskKind FieldKind = "task"
 	Cycle    FieldKind = "cycle"
 	Computed FieldKind = "computed"
