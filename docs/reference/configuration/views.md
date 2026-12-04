@@ -54,7 +54,7 @@ Each view keeps its own order. Moving a task in one backlog or board does not mo
 columns = "status",
 ```
 
-One column for each value: each status in workflow order, each option of a select field, each person, or each tag. Works for `status`, `tags`, and `h.select`, `h.user`, `h.task` and `h.cycle` fields. An `h.cycle` field gives one column per cycle of its kind that isn't past.
+One column for each value: each status in workflow order, each option of a select field, each person, each tag, or each parent task. Works for `status`, `tags`, `parent`, and `f.select`, `f.user`, `f.task` and `f.cycle` fields. An `f.cycle` field gives one column per cycle of its kind that isn't past.
 
 Dropping a card in a column sets that value: a transition for `status`, an update for the rest. The move goes through hooks, guards and `requires` like any other change, and is refused the same way.
 
@@ -85,8 +85,8 @@ A change made from a board records it in `change.source`, so a hook can apply on
 
 ```lua
 h.before("task.transition", { to = "doing" }, function(task, change)
-  if change.source.view == "board" and #h.tasks { status = "doing" } >= 3 then
-    return h.reject("The board allows 3 cards in doing")
+  if change.source.view == "board" and tasks.count { status = "doing" } >= 3 then
+    return false, "The board allows 3 cards in doing"
   end
 end),
 ```
@@ -95,15 +95,15 @@ end),
 
 ## The Viewer
 
-`h.me()` in a view's query stands for whoever is looking at it, so one view can show each person their own work:
+`q.me()` in a view's query stands for whoever is looking at it, so one view can show each person their own work:
 
 ```lua
 mine = h.view {
   label = "My Work",
   layout = "list",
-  query = { assignee = h.me(), status = { "todo", "doing", "review" } },
+  query = { assignee = q.me(), status = { "todo", "doing", "review" } },
   sort = { "-updated_at" },
 },
 ```
 
-`h.me()` works only in view queries.
+`q.me()` works only in view queries.

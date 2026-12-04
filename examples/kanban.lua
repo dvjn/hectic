@@ -55,8 +55,11 @@
 --
 -- ════════════════════════════════════════════════════════════════════════
 
-local h = require("hectic")
-local f = require("hectic.fields") -- field presets
+local h = require("hectic") -- project, workflows, views, hooks
+local f = require("hectic.fields") -- field kinds and presets
+local q = require("hectic.query") -- query operators
+local time = require("hectic.time")
+local tasks = require("hectic.tasks") -- data; not while the config loads
 
 -- Max cards in progress. Used by the board column and the rule.
 local WIP_LIMIT = 3
@@ -73,11 +76,11 @@ local FINISHED = { "done", "wontdo", "fixed", "invalid" }
 
 -- Guard: block finishing while children are unfinished.
 --  • used by both workflows
---  • return h.reject(msg) → blocked · return nothing → allowed
+--  • return false, msg → blocked · return nothing → allowed
 local function no_open_children(task)
-  local open = task:children { status = OPEN }
-  if #open > 0 then
-    return h.reject(("%d open child tasks"):format(#open))
+  local open = tasks.count { parent = task, status = OPEN }
+  if open > 0 then
+    return false, ("%d open child tasks"):format(open)
   end
 end
 
@@ -124,7 +127,7 @@ return h.project {
     assignee = f.assignee {},
     estimate = f.estimate { scale = { 1, 2, 3, 5, 8 }, types = { "story", "task" } },
     due = f.due { overdue_tag = "overdue", done = { "done", "wontdo", "fixed", "invalid" } },
-    area = h.select {
+    area = f.select {
       label = "Area",
       options = {
         { "api", label = "API" },
@@ -132,7 +135,7 @@ return h.project {
         { "infra", label = "Infrastructure" },
       },
     },
-    severity = h.select {
+    severity = f.select {
       label = "Severity",
       types = { "bug" },
       required = true,
@@ -142,23 +145,23 @@ return h.project {
         { "critical", label = "Critical" },
       },
     },
-    reason = h.text { label = "Close Reason" },
+    reason = f.text { label = "Close Reason" },
 
-    days_in_status = h.computed {
+    days_in_status = f.computed {
       label = "Days in Status",
       value = function(task)
-        return (h.now() - task.status_changed_at):days()
+        return (q.now() - task.status_changed_at):days()
       end,
     },
 
-    progress = h.computed {
+    progress = f.computed {
       label = "Progress",
       value = function(task)
-        local kids = task:children()
-        if #kids == 0 then
+        local total = tasks.count { parent = task }
+        if total == 0 then
           return nil
         end
-        return #task:children { status = FINISHED } / #kids
+        return tasks.count { parent = task, status = FINISHED } / total
       end,
     },
   },
@@ -259,11 +262,11 @@ return h.project {
       show = { "severity", "area", "tags" },
     },
 
-    -- h.me() = whoever is looking → one view, everyone's own work
+    -- q.me() = whoever is looking → one view, everyone's own work
     mine = h.view {
       label = "My Work",
       layout = "list",
-      query = { assignee = h.me(), status = OPEN },
+      query = { assignee = q.me(), status = OPEN },
       show = { "status", "due", "progress" },
       sort = { "due", "-updated_at" },
     },
@@ -272,7 +275,7 @@ return h.project {
 
   -- ── Automations ────────────────────────────────────────────────────────
   --  before   runs on the proposed change, before saving
-  --           • edit the task, or return h.reject(msg) to cancel
+  --           • edit the task, or return false, msg to cancel
   --  after    runs once the change is saved
   --           • can't undo it; changes other tasks instead
   --           • those changes run hooks too → cascades work
@@ -287,8 +290,8 @@ return h.project {
       if change.source.kind == "hook" then
         return
       end
-      if #h.tasks { type = { "story", "task" }, status = IN_PROGRESS } >= WIP_LIMIT then
-        return h.reject(("Finish something first: %d cards in progress"):format(WIP_LIMIT))
+      if tasks.count { type = { "story", "task" }, status = IN_PROGRESS } >= WIP_LIMIT then
+        return false, ("Finish something first: %d cards in progress"):format(WIP_LIMIT)
       end
     end),
 
@@ -300,7 +303,7 @@ return h.project {
     -- critical bugs need an owner before fixing starts
     h.before("task.transition", { types = { "bug" }, to = "fixing" }, function(bug)
       if bug.fields.severity == "critical" and not bug.fields.assignee then
-        return h.reject("Critical bugs need an assignee before work starts")
+        return false, "Critical bugs need an assignee before work starts"
       end
     end),
 
@@ -321,7 +324,7 @@ return h.project {
     --  • stale = in review, untouched for 14 days
     --  • `via` picks the named transition; its comment is required
     h.schedule("daily 03:00", function()
-      for _, task in ipairs(h.tasks { status = "review", updated_at = h.lt(h.now() - h.days(14)) }) do
+      for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
         task:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
       end
     end),
@@ -332,10 +335,10 @@ return h.project {
     h.command {
       name = "Split into Subtasks",
       types = { "story" },
-      input = h.list { label = "Subtasks", min = 1 },
+      input = f.list { label = "Subtasks", min = 1 },
       run = function(story, subtasks)
         for _, title in ipairs(subtasks) do
-          h.create { type = "task", parent = story, title = title }
+          tasks.create { type = "task", parent = story, title = title }
         end
       end,
     },

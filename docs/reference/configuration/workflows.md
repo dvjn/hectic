@@ -112,14 +112,14 @@ Unnamed transitions are plain status moves, made by dragging a card or from the 
 
 ```lua
 local function no_open_children(task, change)
-  local open = task:children { status = OPEN }
-  if #open > 0 then
-    return h.reject(("%d open child tasks"):format(#open))
+  local open = tasks.count { parent = task, status = OPEN }
+  if open > 0 then
+    return false, ("%d open child tasks"):format(open)
   end
 end
 ```
 
-A guard receives the proposed task and the change (see [Automations](automations.md#the-change-object)). It returns `h.reject(message)` to block the move, or nothing to allow it. Guards cannot edit the task.
+A guard receives the proposed task and the change (see [Automations](automations.md#the-change-object)). It returns `false, message` to block the move, or nothing or `true` to allow it, so it can return its condition directly: `return open == 0, "open child tasks"`. Guards cannot edit the task.
 
 ### `ask`
 

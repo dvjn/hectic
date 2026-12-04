@@ -4,9 +4,11 @@
 
 | Kind | Made by | Meaning |
 | --- | --- | --- |
-| time | `h.now()`, task timestamps | A point in time. |
-| date | `h.today()`, `h.date` fields | A calendar day with no time of day. |
-| duration | `h.hours(n)`, `h.days(n)`, `h.weeks(n)` | A length of time. `n` may be negative or fractional. |
+| time | `q.now()`, task timestamps | A point in time. |
+| date | `q.today()`, `f.date` fields | A calendar day with no time of day. |
+| duration | `time.hours(n)`, `time.days(n)`, `time.weeks(n)` | A length of time. `n` may be negative or fractional. |
+
+`q.now()` and `q.today()` are the moment and the day a function or query runs. Inside hooks, guards, computed fields, commands and jobs they are a time and a date like any other. In a query declared while the config loads, such as a view's, they stand for whenever the query runs, so `{ due = q.lt(q.today()) }` always means overdue. There they can only be shifted with durations: `q.now() - time.days(14)`.
 
 Arithmetic:
 
@@ -22,17 +24,6 @@ A duration reads as a number with `d:hours()`, `d:days()` and `d:weeks()`, each 
 
 A date's day of the week is `d:weekday()`: `"monday"` to `"sunday"`.
 
-Calling `h.now()` or `h.today()` makes a computed field time-based; see [Fields](fields.md#when-values-are-recalculated).
-
 ## Users
 
-`h.user(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Tasks and cycles compare the same way.
-
-## `h.none`
-
-Stands for "no value" where Lua's `nil` cannot: a table cannot hold `nil`, so `{ assignee = nil }` is the same as `{}`.
-
-- In queries, matches tasks with no value: `h.tasks { assignee = h.none }`.
-- In `task:update` and `h.create`, clears a value: `task:update { fields = { sprint = h.none } }`.
-
-Reading an unset value from a task still gives `nil`.
+`users.get(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Tasks and cycles compare the same way.

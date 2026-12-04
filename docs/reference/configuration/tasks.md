@@ -47,28 +47,34 @@ task:update { tags = { "urgent" }, fields = { area = "web" } }
 task:update({ fields = { sprint = cycle.next } }, { comment = "Carried over" })
 ```
 
-`h.none` clears a value. `opts` takes `comment`. Fails the same way `task:transition` does.
+`q.none` clears a value: `task:update { fields = { sprint = q.none } }`. `opts` takes `comment`. Fails the same way `task:transition` does.
 
 ## Functions
 
-### `h.tasks(query)`
+### `tasks.find(query)`
 
 The project's tasks matching the query, as a list. See [Queries](queries.md).
 
-### `h.create{...}`
+### `tasks.count(query)`
+
+The number of the project's tasks matching the query. It counts without loading the tasks, so use it whenever only the number matters, rather than `#tasks.find(query)` or `#task:children(query)`. Count a task's children with `parent`:
+
+```lua
+if tasks.count { parent = task, status = OPEN } > 0 then
+  return false, "Finish the subtasks first"
+end
+```
+
+### `tasks.create{...}`
 
 Creates a task and returns it.
 
 ```lua
-h.create { type = "task", parent = task, title = line }
+tasks.create { type = "task", parent = task, title = line }
 ```
 
 Takes `type` and `title`, which are required, plus any writable attribute and `fields`. The task starts in its workflow's `initial` status.
 
-### `h.reject(message)`
-
-Returns a rejection, for a `before` hook or a guard to return.
-
 ## Cycles
 
-Tasks link to cycles through `h.cycle` fields. Cycles, `h.cycles` and `h.create_cycle` are described in [Cycles](cycles.md).
+Tasks link to cycles through `f.cycle` fields. Cycles, `cycles.find` and `cycles.create` are described in [Cycles](cycles.md).
