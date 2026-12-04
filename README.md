@@ -6,6 +6,7 @@ A project manager you configure in Lua.
 
 ```lua
 local h = require("hectic")
+local tasks = require("hectic.tasks")
 
 return h.project {
   key = "APP",
@@ -27,8 +28,8 @@ return h.project {
   },
   automations = {
     h.before("task.transition", { to = "doing" }, function()
-      if #h.tasks { status = "doing" } >= 3 then
-        return h.reject("Finish something first: 3 cards in progress")
+      if tasks.count { status = "doing" } >= 3 then
+        return false, "Finish something first: 3 cards in progress"
       end
     end),
   },
@@ -39,6 +40,8 @@ return h.project {
 ```
 
 ## Features
+
+The snippets below assume the usual imports; see [Modules](docs/reference/configuration/README.md#modules).
 
 ### Work types
 
@@ -75,13 +78,13 @@ cycles = {
   cycle = h.cycle_kind { label = "Cycle" },
   cooldown = h.cycle_kind {
     label = "Cool-Down",
-    fields = { notes = h.text { label = "Notes", multiline = true } },
+    fields = { notes = f.text { label = "Notes", multiline = true } },
   },
 },
 
 fields = {
-  cycle = h.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
-  cooldown = h.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+  cycle = f.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
+  cooldown = f.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
 },
 ```
 
@@ -90,8 +93,9 @@ fields = {
 Ask anything about your work from code.
 
 ```lua
-local overdue = h.tasks { status = { "todo", "doing" }, due = h.lt(h.today()) }
-local this_sprint = h.tasks { sprint = { state = "running" } }
+local overdue = tasks.find { status = { "todo", "doing" }, due = q.lt(q.today()) }
+local this_sprint = tasks.find { sprint = { state = "running" } }
+local in_progress = tasks.count { status = "doing" }
 ```
 
 ### Computed fields
@@ -99,12 +103,12 @@ local this_sprint = h.tasks { sprint = { state = "running" } }
 Fields that work themselves out from the task.
 
 ```lua
-progress = h.computed {
+progress = f.computed {
   label = "Progress",
   value = function(task)
-    local kids = task:children()
-    if #kids > 0 then
-      return #task:children { status = "done" } / #kids
+    local total = tasks.count { parent = task }
+    if total > 0 then
+      return tasks.count { parent = task, status = "done" } / total
     end
   end,
 },
@@ -117,7 +121,7 @@ React to anything that happens to a task, and decide what happens next.
 ```lua
 h.before("task.transition", { types = { "bug" }, to = "fixing" }, function(bug)
   if bug.fields.severity == "critical" and not bug.fields.assignee then
-    return h.reject("Critical bugs need an assignee before work starts")
+    return false, "Critical bugs need an assignee before work starts"
   end
 end),
 
@@ -134,7 +138,7 @@ Work that happens on its own over time.
 
 ```lua
 h.schedule("daily 03:00", function()
-  for _, task in ipairs(h.tasks { status = "review", updated_at = h.lt(h.now() - h.days(14)) }) do
+  for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
     task:transition("doing", { comment = "Stale in review for 14 days" })
   end
 end),

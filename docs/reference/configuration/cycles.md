@@ -14,7 +14,7 @@ cycles = {
       return ("Sprint %d"):format(n)
     end,
     fields = {
-      goal = h.text { label = "Goal", multiline = true },
+      goal = f.text { label = "Goal", multiline = true },
     },
   },
 },
@@ -45,11 +45,11 @@ cycles = {
 
 ## Linking Tasks to Cycles
 
-Tasks point to cycles through `h.cycle{...}` fields:
+Tasks point to cycles through `f.cycle{...}` fields:
 
 ```lua
 fields = {
-  sprint = h.cycle { label = "Sprint", kind = "sprint", types = { "story", "bug" } },
+  sprint = f.cycle { label = "Sprint", kind = "sprint", types = { "story", "bug" } },
 },
 ```
 
@@ -61,20 +61,20 @@ It also takes the [options every stored field takes](fields.md#options-every-sto
 
 ```lua
 fields = {
-  cycle = h.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
-  cooldown = h.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+  cycle = f.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
+  cooldown = f.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
 },
 ```
 
-Set and clear them like any field: `task:update { fields = { sprint = next_sprint } }`, `task:update { fields = { sprint = h.none } }`.
+Set and clear them like any field: `task:update { fields = { sprint = next_sprint } }`, `task:update { fields = { sprint = q.none } }`.
 
 ## Creating Cycles
 
 ```lua
-h.create_cycle { kind = "sprint", starts_on = "2027-01-04", ends_on = "2027-01-15" }
+cycles.create { kind = "sprint", starts_on = "2027-01-04", ends_on = "2027-01-15" }
 ```
 
-`h.create_cycle{...}` creates a cycle and returns it.
+`cycles.create{...}` creates a cycle and returns it.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -91,17 +91,19 @@ A regular cadence is an automation. This one opens the next two-week sprint when
 
 ```lua
 h.after("cycle.end", { kind = "sprint" }, function(cycle)
-  h.create_cycle { kind = "sprint", starts_on = cycle.ends_on + h.days(3), ends_on = cycle.ends_on + h.days(14) }
+  cycles.create { kind = "sprint", starts_on = cycle.ends_on + time.days(3), ends_on = cycle.ends_on + time.days(14) }
 end),
 ```
 
 ## Finding Cycles
 
-`h.cycles(query)` returns the project's cycles matching a query, ordered by start date:
+`cycles.find(query)` returns the project's cycles matching a query, ordered by start date:
 
 ```lua
-local running = h.cycles { kind = "sprint", state = "running" }[1]
+local running = cycles.find { kind = "sprint", state = "running" }[1]
 ```
+
+`cycles.count(query)` returns only the number of matching cycles.
 
 The query takes `kind`, `number`, `name`, `starts_on`, `ends_on`, `state`, and the kind's fields, with the same values as task queries. See [Queries](queries.md).
 
@@ -120,13 +122,13 @@ Every cycle has a `state`, worked out from its dates and today's date:
 
 ## Querying Tasks by Cycle
 
-A `h.cycle` field takes a cycle, `h.none`, or a query on the cycle:
+An `f.cycle` field takes a cycle, `q.none`, or a query on the cycle:
 
 ```lua
-h.tasks { sprint = cycle }                     -- in this sprint
-h.tasks { sprint = h.none }                    -- in no sprint
-h.tasks { sprint = { state = "running" } }     -- in the running sprint
-h.tasks { sprint = { state = { "running", "upcoming" } } }
+tasks.find { sprint = cycle }                     -- in this sprint
+tasks.find { sprint = q.none }                    -- in no sprint
+tasks.find { sprint = { state = "running" } }     -- in the running sprint
+tasks.find { sprint = { state = { "running", "upcoming" } } }
 ```
 
 A view on the current sprint uses the `running` form, so it moves on by itself when the next sprint starts.
@@ -148,7 +150,7 @@ The events fire for cycles of every kind; the `kind` filter picks one:
 ```lua
 h.before("cycle.create", { kind = "sprint" }, function(sprint)
   if sprint.starts_on:weekday() ~= "monday" then
-    return h.reject("Sprints start on a Monday")
+    return false, "Sprints start on a Monday"
   end
 end),
 
@@ -179,15 +181,15 @@ Two cycle values are `==` when they are the same cycle.
 
 ### `cycle:tasks(query)`
 
-The tasks linked to the cycle through any `h.cycle` field, matching an optional query.
+The tasks linked to the cycle through any `f.cycle` field, matching an optional query.
 
 ### `cycle:update(attrs)`
 
-Sets dates and fields: `cycle:update { fields = { goal = "Checkout works on mobile" } }`. Changing dates renumbers cycles and is refused if it makes two cycles of a kind overlap.
+Sets dates and fields: `cycle:update { fields = { goal = "Checkout works on mobile" } }`. `q.none` clears a field. Changing dates renumbers cycles and is refused if it makes two cycles of a kind overlap.
 
 ## Goals
 
 Hectic has no built-in goals. Two common shapes, both in configuration:
 
 - A goal for one cycle, such as a sprint goal: a field on the cycle kind, as `goal` above.
-- Goals that span cycles, such as quarterly objectives: a work type, with its own workflow and fields. Tasks point to them with a [`h.task`](fields.md#htask) field, and a computed field rolls up their progress.
+- Goals that span cycles, such as quarterly objectives: a work type, with its own workflow and fields. Tasks point to them with a [`f.task`](fields.md#ftask) field, and a computed field rolls up their progress.

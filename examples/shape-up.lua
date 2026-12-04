@@ -117,7 +117,7 @@
 --
 --  Shows
 --    • four types, four workflows, cut and dropped work kept apart from done
---    • two kinds of cycle, linked to tasks by two `h.cycle` fields
+--    • two kinds of cycle, linked to tasks by two `f.cycle` fields
 --    • `requires` on fields; guards on a cycle's state
 --    • hooks filtered by type, status, field and cycle kind
 --    • `after` hooks that cascade cuts, and hooks on cycle start and end
@@ -127,8 +127,11 @@
 --
 -- ════════════════════════════════════════════════════════════════════════
 
-local h = require("hectic")
-local f = require("hectic.fields") -- field presets
+local h = require("hectic") -- project, workflows, views, hooks
+local f = require("hectic.fields") -- field kinds and presets
+local q = require("hectic.query") -- query operators
+local tasks = require("hectic.tasks") -- data; not while the config loads
+local cycles = require("hectic.cycles") -- data; not while the config loads
 
 -- ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -173,10 +176,10 @@ end
 --  • not one after the next: bet one cycle ahead
 local function next_cycle_only(cycle)
   if cycle.state ~= "upcoming" then
-    return h.reject(("%s has started: nothing joins a running cycle"):format(cycle.name))
+    return false, ("%s has started: nothing joins a running cycle"):format(cycle.name)
   end
   if cycle.previous and cycle.previous.state == "upcoming" then
-    return h.reject("Bet on the next cycle only: one cycle ahead, never further")
+    return false, "Bet on the next cycle only: one cycle ahead, never further"
   end
 end
 
@@ -193,14 +196,14 @@ end
 local function must_haves_done(task)
   local open = open_must_haves(task)
   if #open > 0 then
-    return h.reject(("%d must-haves open: finish them, or mark them ~"):format(#open))
+    return false, ("%d must-haves open: finish them, or mark them ~"):format(#open)
   end
 end
 
 -- Guard: → cut. Decide it's a nice-to-have first, then cut it.
 local function only_nice_to_haves(task)
   if not nice_to_have(task) then
-    return h.reject("Only ~ items can be cut: mark it ~ first")
+    return false, "Only ~ items can be cut: mark it ~ first"
   end
 end
 
@@ -211,7 +214,7 @@ end
 local function all_downhill(pitch)
   for _, item in ipairs(open_must_haves(pitch)) do
     if item.type ~= "scope" or item.status ~= "downhill" then
-      return h.reject(("%s is not downhill: unsolved work goes back to shaping"):format(item.key))
+      return false, ("%s is not downhill: unsolved work goes back to shaping"):format(item.key)
     end
   end
 end
@@ -225,7 +228,7 @@ local function in_cooldown(chore)
   end
   local cooldown = chore.fields.cooldown
   if not cooldown or cooldown.state ~= "running" then
-    return h.reject("Chores wait for cool-down; fill in `crisis` if it truly can't")
+    return false, "Chores wait for cool-down; fill in `crisis` if it truly can't"
   end
 end
 
@@ -234,7 +237,7 @@ end
 local function chores_self_assigned(chore, change)
   local assignee = chore.fields.assignee
   if assignee and change.actor and assignee ~= change.actor then
-    return h.reject("Cool-down work isn't assigned: people pick their own")
+    return false, "Cool-down work isn't assigned: people pick their own"
   end
 end
 
@@ -287,7 +290,7 @@ return h.project {
   --    rabbit_holes   risky details, settled up front ("None found" counts)
   --    no_gos         what's out, so the team can say no to it · at least one
   fields = {
-    appetite = h.select {
+    appetite = f.select {
       label = "Appetite",
       types = { "pitch" },
       options = {
@@ -295,21 +298,21 @@ return h.project {
         { "big", label = "Big Batch" },
       },
     },
-    problem = h.text { label = "Problem", multiline = true, types = { "pitch" } },
-    solution = h.text { label = "Solution", multiline = true, types = { "pitch" } },
-    rabbit_holes = h.list { label = "Rabbit Holes", types = { "pitch" } },
-    no_gos = h.list { label = "No-Gos", min = 1, types = { "pitch" } },
-    cycle = h.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
-    cooldown = h.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
-    crisis = h.text { label = "Crisis: Why It Can't Wait", types = { "chore" } },
+    problem = f.text { label = "Problem", multiline = true, types = { "pitch" } },
+    solution = f.text { label = "Solution", multiline = true, types = { "pitch" } },
+    rabbit_holes = f.list { label = "Rabbit Holes", types = { "pitch" } },
+    no_gos = f.list { label = "No-Gos", min = 1, types = { "pitch" } },
+    cycle = f.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
+    cooldown = f.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+    crisis = f.text { label = "Crisis: Why It Can't Wait", types = { "chore" } },
     assignee = f.assignee {},
-    position = h.number { label = "Hill Position", min = 0, max = 100, integer = true, types = { "scope" } },
+    position = f.number { label = "Hill Position", min = 0, max = 100, integer = true, types = { "scope" } },
 
     -- days after today before the circuit breaker
     --  • building  → until the cycle's last day
     --  • extended  → until the cool-down after it ends (none yet → empty)
     --  • reads the clock → recalculated every time it's shown
-    days_left = h.computed {
+    days_left = f.computed {
       label = "Days Left",
       value = function(task)
         local cycle = task.type == "pitch" and task.fields.cycle
@@ -317,10 +320,10 @@ return h.project {
           return nil
         end
         if task.status == "building" then
-          return (cycle.ends_on - h.today()):days()
+          return (cycle.ends_on - q.today()):days()
         elseif task.status == "extended" then
-          local cooldown = h.cycles({ kind = "cooldown", starts_on = h.gt(cycle.ends_on) })[1]
-          return cooldown and (cooldown.ends_on - h.today()):days()
+          local cooldown = cycles.find({ kind = "cooldown", starts_on = q.gt(cycle.ends_on) })[1]
+          return cooldown and (cooldown.ends_on - q.today()):days()
         end
       end,
     },
@@ -328,16 +331,16 @@ return h.project {
     -- the hill at a glance → "2 uphill · 3 downhill · 4 done"
     --  • progress is read from scopes on the hill, never from task counts:
     --    the task list keeps growing as work is discovered
-    hill = h.computed {
+    hill = f.computed {
       label = "Hill",
       value = function(task)
-        if task.type ~= "pitch" or #task:children { type = "scope" } == 0 then
+        if task.type ~= "pitch" or tasks.count { parent = task, type = "scope" } == 0 then
           return nil
         end
-        local function count(status)
-          return #task:children { type = "scope", status = status }
+        local function scopes(status)
+          return tasks.count { parent = task, type = "scope", status = status }
         end
-        return ("%d uphill · %d downhill · %d done"):format(count("uphill"), count("downhill"), count("done"))
+        return ("%d uphill · %d downhill · %d done"):format(scopes("uphill"), scopes("downhill"), scopes("done"))
       end,
     },
   },
@@ -510,7 +513,7 @@ return h.project {
     h.before("task.create", { types = { "scope", "task" } }, function(task)
       local pitch = pitch_of(task)
       if pitch and pitch.status ~= "building" and pitch.status ~= "extended" then
-        return h.reject("Tasks are found by building: add them once the bet is building")
+        return false, "Tasks are found by building: add them once the bet is building"
       end
     end),
 
@@ -524,7 +527,7 @@ return h.project {
         return
       end
       if pitch.status ~= "bet" then
-        return h.reject("A pitch joins a cycle only by being bet on")
+        return false, "A pitch joins a cycle only by being bet on"
       end
       return next_cycle_only(cycle)
     end),
@@ -538,7 +541,7 @@ return h.project {
     --  • the history keeps which cycle it was on
     h.after("task.transition", { types = { "pitch" }, to = { "pitched", "shaping" } }, function(pitch)
       if pitch.fields.cycle then
-        pitch:update { fields = { cycle = h.none } }
+        pitch:update { fields = { cycle = q.none } }
       end
     end),
 
@@ -587,7 +590,7 @@ return h.project {
       for _, pitch in ipairs(cycle:tasks { type = "pitch", status = "bet" }) do
         pitch:transition("building")
       end
-      for _, pitch in ipairs(h.tasks { type = "pitch", status = "pitched" }) do
+      for _, pitch in ipairs(tasks.find { type = "pitch", status = "pitched" }) do
         pitch:transition("let_go", {
           comment = ("Not bet on for %s. No backlog: pitch it again if it still matters"):format(cycle.name),
         })
@@ -609,7 +612,7 @@ return h.project {
     -- Cool-down end: extensions are out of time
     --  • an extension lasts one cool-down, never into the next cycle
     h.after("cycle.end", { kind = "cooldown" }, function(cooldown)
-      for _, pitch in ipairs(h.tasks { type = "pitch", status = "extended" }) do
+      for _, pitch in ipairs(tasks.find { type = "pitch", status = "extended" }) do
         pitch:transition("not_shipped", { comment = ("Extension ran out with %s"):format(cooldown.name) })
       end
     end),

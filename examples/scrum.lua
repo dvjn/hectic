@@ -29,7 +29,7 @@
 --  Shows
 --    • a kind of cycle with a field of its own: the sprint goal
 --    • a field linking tasks to a sprint
---    • a repeating cadence built from a hook and `h.create_cycle`
+--    • a repeating cadence built from a hook and `cycles.create`
 --    • a `task.update` hook filtered to one field
 --    • a `cycle.end` hook changing many tasks at once
 --    • named transitions: buttons, with a form that asks for a comment
@@ -38,7 +38,11 @@
 --
 -- ════════════════════════════════════════════════════════════════════════
 
-local h = require("hectic")
+local h = require("hectic") -- project, workflows, views, hooks
+local f = require("hectic.fields") -- field kinds
+local q = require("hectic.query") -- query operators
+local time = require("hectic.time")
+local cycles = require("hectic.cycles") -- data; not while the config loads
 
 return h.project {
   key = "MOBILE",
@@ -72,7 +76,7 @@ return h.project {
         return ("Sprint %d"):format(n)
       end,
       fields = {
-        goal = h.text { label = "Goal", multiline = true },
+        goal = f.text { label = "Goal", multiline = true },
       },
     },
   },
@@ -82,8 +86,8 @@ return h.project {
   --    points   number   story, bug    the estimate
   --    sprint   cycle    all           the sprint it's planned into
   fields = {
-    points = h.number { label = "Points", min = 0, types = { "story", "bug" } },
-    sprint = h.cycle { label = "Sprint", kind = "sprint" },
+    points = f.number { label = "Points", min = 0, types = { "story", "bug" } },
+    sprint = f.cycle { label = "Sprint", kind = "sprint" },
   },
 
   -- ── Workflow ───────────────────────────────────────────────────────────
@@ -154,7 +158,7 @@ return h.project {
     backlog = h.view {
       label = "Backlog",
       layout = "backlog",
-      query = { type = { "story", "bug" }, sprint = h.none, status = "todo" },
+      query = { type = { "story", "bug" }, sprint = q.none, status = "todo" },
       show = { "points", "tags" },
     },
   },
@@ -175,10 +179,10 @@ return h.project {
         return -- taken out of a sprint
       end
       if change.actor and not sprint.fields.goal then
-        return h.reject(("Set a goal for %s before planning into it"):format(sprint.name))
+        return false, ("Set a goal for %s before planning into it"):format(sprint.name)
       end
       if task.type ~= "task" and not task.fields.points then
-        return h.reject("Estimate before planning into a sprint")
+        return false, "Estimate before planning into a sprint"
       end
     end),
 
@@ -194,10 +198,10 @@ return h.project {
     --  • the new sprint starts without a goal → planning waits for one
     h.after("cycle.end", { kind = "sprint" }, function(sprint)
       local next_sprint = sprint.next
-        or h.create_cycle {
+        or cycles.create {
           kind = "sprint",
-          starts_on = sprint.ends_on + h.days(3),
-          ends_on = sprint.ends_on + h.days(14),
+          starts_on = sprint.ends_on + time.days(3),
+          ends_on = sprint.ends_on + time.days(14),
         }
 
       for _, task in ipairs(sprint:tasks { status = { "todo", "doing", "review" } }) do

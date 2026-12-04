@@ -57,18 +57,19 @@ All keys given must match. A key that doesn't apply to the event is an error.
 Run on the proposed change, before it is saved.
 
 - The object is the proposed one. Assigning to it edits the change: `task.fields.area = "web"`, `table.insert(task.tags, "urgent")`.
-- Returning `h.reject(message)` cancels the whole change. The message is shown to whoever made it.
+- Returning `false, message` cancels the whole change. The message is shown to whoever made it. Returning `false` alone cancels it with a message naming the hook and its line.
+- Returning nothing or `true` lets the change go ahead, and any message after `true` is ignored. A guard can therefore return its condition directly: `return open == 0, "open child tasks"`.
 - Each hook sees the edits made by the hooks listed before it.
 - An error in a `before` hook rejects the change, with the error as the message.
 - On `delete`, the object is the one about to be deleted, and only rejecting has an effect.
 
-`before` hooks cannot call `task:transition`, `task:update`, `cycle:update`, `h.create` or `h.create_cycle`. Their only effect is on the proposed change.
+`before` hooks cannot call `task:transition`, `task:update`, `cycle:update`, `tasks.create` or `cycles.create`. Their only effect is on the proposed change.
 
 ### `after` Hooks
 
 Run once the change is saved, for side effects only.
 
-- The object is the saved one and is read-only. To change it, or anything else, call `task:transition`, `task:update`, `cycle:update`, `h.create` or `h.create_cycle`.
+- The object is the saved one and is read-only. To change it, or anything else, call `task:transition`, `task:update`, `cycle:update`, `tasks.create` or `cycles.create`.
 - On `delete`, the object is a read-only copy of what was deleted.
 - An error in an `after` hook does not undo the saved change. It is recorded in the object's history.
 
@@ -99,7 +100,7 @@ A change made from an `after` hook, a job or a command is a full change: it goes
 
 ```lua
 h.schedule("daily 03:00", function()
-  for _, task in ipairs(h.tasks { status = "review", updated_at = h.lt(h.now() - h.days(14)) }) do
+  for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
     task:transition("doing", { comment = "Stale in review for 14 days" })
   end
 end),
@@ -120,10 +121,10 @@ Each change a job makes starts its own chain, with no actor.
 h.command {
   name = "Split into Subtasks",
   types = { "story" },
-  input = h.text { label = "One Subtask per Line", multiline = true },
+  input = f.text { label = "One Subtask per Line", multiline = true },
   run = function(task, input)
     for line in input:gmatch("[^\n]+") do
-      h.create { type = "task", parent = task, title = line }
+      tasks.create { type = "task", parent = task, title = line }
     end
   end,
 },
