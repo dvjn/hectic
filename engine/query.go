@@ -75,7 +75,7 @@ func fieldSpec(f *Field) keySpec {
 		return keySpec{kind: vOption, field: f}
 	case DateKind:
 		return keySpec{kind: vDate}
-	case User:
+	case UserKind:
 		return keySpec{kind: vUser}
 	case TaskKind:
 		return keySpec{kind: vTask}
@@ -298,8 +298,19 @@ func checkValue(p *Project, spec keySpec, v any, ctx queryContext) error {
 		if _, ok := v.(string); ok && spec.kind != vCycle {
 			return nil
 		}
-		if m, ok := v.(map[string]any); ok && m["$kind"] == nil {
-			return nil
+		switch v.(type) {
+		case User:
+			if spec.kind == vUser {
+				return nil
+			}
+		case TaskRef:
+			if spec.kind == vTask {
+				return nil
+			}
+		case map[string]any:
+			if spec.kind == vCycle && v.(map[string]any)["$kind"] == nil {
+				return nil
+			}
 		}
 		return fmt.Errorf("must be %s, got %s", want, describe(v))
 	}

@@ -60,7 +60,7 @@ func BenchmarkCall(b *testing.B) {
 		if guard == "" {
 			continue
 		}
-		task := map[string]any{"key": "X-1", "type": "task", "status": "todo", "tags": []any{}, "fields": map[string]any{}}
+		task := engine.Task{ID: 1, Key: "X-1", Type: "task", Status: "todo"}
 		change := map[string]any{"from": "todo", "to": "done"}
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {

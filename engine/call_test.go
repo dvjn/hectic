@@ -61,7 +61,7 @@ func TestGuardResults(t *testing.T) {
 
 func TestArgumentsReachTheFunction(t *testing.T) {
 	res, err := callGuard(t, `return task.key, task.fields.points, change.to, change.comment`, nil,
-		map[string]any{"key": "APP-1", "fields": map[string]any{"points": 3}},
+		engine.Task{ID: 1, Key: "APP-1", Fields: map[string]any{"points": 3}},
 		map[string]any{"from": "todo", "to": "done"})
 	if err != nil {
 		t.Fatal(err)
@@ -99,15 +99,15 @@ func TestValuesCrossBothWays(t *testing.T) {
 func TestDataCallsReachTheHost(t *testing.T) {
 	fake := &fakeHost{replies: map[string]any{
 		"tasks.count":   2,
-		"tasks.find":    []any{map[string]any{"key": "APP-2", "fields": map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
-		"tasks.create":  map[string]any{"key": "APP-3"},
+		"tasks.find":    []engine.Task{{ID: 2, Key: "APP-2", Fields: map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
+		"tasks.create":  engine.Task{ID: 3, Key: "APP-3"},
 		"cycles.find":   []any{},
 		"cycles.count":  0,
 		"cycles.create": map[string]any{"name": "Sprint 4"},
-		"users.get":     map[string]any{"handle": "dvjn", "name": "D"},
+		"users.get":     engine.User{ID: 7, Handle: "dvjn", Name: "D"},
 	}}
 	res, err := callGuard(t, `
-        local open = tasks.count { parent = { key = "APP-1" }, status = { "todo" } }
+        local open = tasks.count { parent = "APP-1", status = { "todo" } }
         local overdue = tasks.find { due = q.lt(q.today()), owner = q.none }
         local created = tasks.create { type = "task", title = "Split" }
         local running = cycles.find { state = "running" }
@@ -136,7 +136,7 @@ func TestDataCallsReachTheHost(t *testing.T) {
 	if _, ok := find[1].Values[0].(engine.None); !ok || find[1].Key != "owner" {
 		t.Fatalf("owner condition %+v", find[1])
 	}
-	if fmt.Sprint(fake.calls[0].args[0]) != "[{parent in [map[key:APP-1]] []} {status in [todo] []}]" {
+	if fmt.Sprint(fake.calls[0].args[0]) != "[{parent in [APP-1] []} {status in [todo] []}]" {
 		t.Fatalf("count query %v", fake.calls[0].args[0])
 	}
 	if fmt.Sprint(fake.calls[3].args[0]) != "[{state in [running] []}]" {
@@ -285,7 +285,7 @@ func TestComputedFieldThroughTheHost(t *testing.T) {
 			}
 			return tt.total, nil
 		}
-		res, err := cfg.Call(context.Background(), host, cfg.Project.Field("progress").Value, map[string]any{"key": "APP-1"})
+		res, err := cfg.Call(context.Background(), host, cfg.Project.Field("progress").Value, engine.Task{ID: 1, Key: "APP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +351,7 @@ func TestExampleGuardsRun(t *testing.T) {
 			}
 			return tt.open, nil
 		}
-		res, err := cfg.Call(context.Background(), host, approve.Guard, map[string]any{"key": "SHOP-1"})
+		res, err := cfg.Call(context.Background(), host, approve.Guard, engine.Task{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -426,5 +426,48 @@ func TestNilArgumentsKeepTheirPlace(t *testing.T) {
 	res, err := callGuard(t, `return task == nil, change.to`, nil, nil, map[string]any{"to": "done"})
 	if err != nil || fmt.Sprint(res) != "[true done]" {
 		t.Fatalf("got %v %v", res, err)
+	}
+}
+
+func TestTasksLoadWhatTheyWereNotSent(t *testing.T) {
+	fake := &fakeHost{replies: map[string]any{
+		"tasks.get":  engine.Task{ID: 9, Key: "APP-9", Title: "Story", Type: "story", Status: "doing"},
+		"tasks.find": []engine.Task{{ID: 10, Key: "APP-10", Title: "Child"}},
+	}}
+	res, err := callGuard(t, `
+        local parent = task.parent
+        local key = parent.key
+        local title, status = parent.title, parent.status
+        local kids = task:children { status = "todo" }
+        return key, title, status, parent == task.parent, task == parent, kids[1].title, tostring(task), task.description`, fake.host(),
+		engine.Task{ID: 5, Key: "APP-5", Title: "Sub", Parent: &engine.TaskRef{ID: 9, Key: "APP-9"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(res) != "[APP-9 Story doing true false Child APP-5 <nil>]" {
+		t.Fatalf("got %v", res)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].name != "tasks.get" || fmt.Sprint(fake.calls[0].args) != "[9]" {
+		t.Fatalf("the parent must load once, on its first unsent attribute: %v", fake.calls)
+	}
+	if fmt.Sprint(fake.calls[1].args[0]) != "[{parent in [{5 APP-5}] []} {status in [todo] []}]" {
+		t.Fatalf("children query %v", fake.calls[1].args[0])
+	}
+}
+
+func TestTasksAndUsersAreValues(t *testing.T) {
+	fake := &fakeHost{replies: map[string]any{"users.get": engine.User{ID: 7, Handle: "dvjn", Name: "D"}}}
+	res, err := callGuard(t, `
+        local me = users.get("dvjn")
+        local renamed = pcall(function() task.title = "x" end)
+        local edited = pcall(function() task.fields.points = 1 end)
+        local tagged = pcall(function() table.insert(task.tags, "x") end)
+        return me == task.fields.owner, me.name, tostring(me), renamed, edited, tagged`, fake.host(),
+		engine.Task{ID: 1, Key: "APP-1", Tags: []string{"a"}, Fields: map[string]any{"owner": engine.User{ID: 7}, "points": 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(res) != "[true D dvjn false false false]" {
+		t.Fatalf("got %v", res)
 	}
 }

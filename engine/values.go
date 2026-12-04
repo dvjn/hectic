@@ -41,6 +41,37 @@ func (r Relative) String() string {
 	return s
 }
 
+// Task is a task as functions see it. Field values are what Go reads back
+// from Lua: strings, float64, bool, date.Date, time.Time, []string, User,
+// TaskRef, and lists of users or tasks as []any.
+type Task struct {
+	ID              int64
+	Key             string
+	Title           string
+	Description     string // empty: none
+	Type            string
+	Status          string
+	Tags            []string
+	Parent          *TaskRef
+	Fields          map[string]any
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	StatusChangedAt time.Time
+}
+
+// TaskRef names a task without its attributes. Lua loads them through the
+// backend's "tasks.get" the first time one is read.
+type TaskRef struct {
+	ID  int64
+	Key string
+}
+
+type User struct {
+	ID     int64
+	Handle string
+	Name   string
+}
+
 type None struct{}
 
 type Me struct{}
@@ -84,6 +115,16 @@ func fromWire(v any) (any, error) {
 				case "$duration":
 					n, _ := inner.(float64)
 					return time.Duration(n * float64(time.Second)), nil
+				case "$task":
+					m, _ := inner.(map[string]any)
+					id, _ := m["id"].(float64)
+					key, _ := m["key"].(string)
+					return TaskRef{ID: int64(id), Key: key}, nil
+				case "$user":
+					m, _ := inner.(map[string]any)
+					id, _ := m["id"].(float64)
+					handle, _ := m["handle"].(string)
+					return User{ID: int64(id), Handle: handle}, nil
 				case "$relative":
 					m, _ := inner.(map[string]any)
 					base, _ := m["base"].(string)
@@ -124,6 +165,23 @@ func toWire(v any) any {
 		return map[string]any{"$duration": x.Seconds()}
 	case Relative:
 		return map[string]any{"$relative": map[string]any{"base": x.Base, "offset": x.Offset.Seconds()}}
+	case Task:
+		return x.wire()
+	case *Task:
+		if x == nil {
+			return nil
+		}
+		return x.wire()
+	case TaskRef:
+		return map[string]any{"$task": map[string]any{"id": x.ID, "key": x.Key}}
+	case User:
+		return map[string]any{"$user": map[string]any{"id": x.ID, "handle": x.Handle, "name": x.Name}}
+	case []Task:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = x[i].wire()
+		}
+		return out
 	case []any:
 		out := make([]any, len(x))
 		for i := range x {
@@ -144,6 +202,32 @@ func toWire(v any) any {
 		return out
 	}
 	return v
+}
+
+func (t Task) wire() map[string]any {
+	attrs := map[string]any{
+		"full":              true,
+		"id":                t.ID,
+		"key":               t.Key,
+		"title":             t.Title,
+		"type":              t.Type,
+		"status":            t.Status,
+		"tags":              toWire(append([]string{}, t.Tags...)),
+		"fields":            toWire(t.Fields),
+		"created_at":        toWire(t.CreatedAt),
+		"updated_at":        toWire(t.UpdatedAt),
+		"status_changed_at": toWire(t.StatusChangedAt),
+	}
+	if t.Fields == nil {
+		attrs["fields"] = map[string]any{}
+	}
+	if t.Description != "" {
+		attrs["description"] = t.Description
+	}
+	if t.Parent != nil {
+		attrs["parent"] = toWire(*t.Parent)
+	}
+	return map[string]any{"$task": attrs}
 }
 
 func sortedKeys(m map[string]any) []string {

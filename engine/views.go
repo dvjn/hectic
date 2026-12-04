@@ -69,7 +69,7 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 				d.addf(line, path, "no attribute or field named %q", by)
 				return nil
 			}
-			if !slices.Contains([]FieldKind{Select, User, TaskKind, Cycle}, f.Kind) {
+			if !slices.Contains([]FieldKind{Select, UserKind, TaskKind, Cycle}, f.Kind) {
 				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user, task or cycle field", by, f.Kind)
 				return nil
 			}

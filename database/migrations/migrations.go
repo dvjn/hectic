@@ -9,4 +9,5 @@ var All = []db.Migration{
 	{Name: "2026_12_04_000000_add_handle_to_users_table", Run: addHandleToUsersTable},
 	{Name: "2026_12_04_000001_create_workspaces_table", Run: createWorkspacesTable},
 	{Name: "2026_12_04_000002_create_projects_table", Run: createProjectsTable},
+	{Name: "2026_12_04_000003_create_tasks_table", Run: createTasksTable},
 }
