@@ -1,0 +1,274 @@
+package engine
+
+// Project is a loaded and checked configuration. Collections declared by name
+// in Lua are sorted by name here; lists keep their order.
+type Project struct {
+	Key        string
+	Name       string
+	Types      []*Type
+	Fields     []*Field
+	Workflows  []*Workflow
+	CycleKinds []*CycleKind
+	Hooks      []*Hook
+	Jobs       []*Job
+	Commands   []*Command
+	Views      []*View
+	Home       string
+	Line       int
+}
+
+type Type struct {
+	Name     string
+	Label    string
+	Icon     string
+	Children []string
+	Workflow string
+}
+
+type Workflow struct {
+	Name        string
+	Initial     string
+	Statuses    []Status
+	Transitions []*Transition
+	Line        int
+}
+
+type Status struct {
+	Name  string
+	Label string
+}
+
+// Transition allows moves from any of From to any of To. A nil From or To
+// means any status ("*").
+type Transition struct {
+	Name     string
+	Label    string
+	From     []string
+	To       []string
+	Ask      []string
+	Requires []string
+	Guard    Handler
+}
+
+type FieldKind string
+
+const (
+	Text     FieldKind = "text"
+	Number   FieldKind = "number"
+	Select   FieldKind = "select"
+	DateKind FieldKind = "date"
+	List     FieldKind = "list"
+	User     FieldKind = "user"
+	TaskKind FieldKind = "task"
+	Cycle    FieldKind = "cycle"
+	Computed FieldKind = "computed"
+)
+
+type Field struct {
+	Name     string
+	Kind     FieldKind
+	Label    string
+	Types    []string // nil: every type
+	Required bool
+	Line     int
+
+	Multiline bool     // text
+	Min, Max  *float64 // number; list item counts
+	Integer   bool     // number
+	Options   []Option // select
+	Multiple  bool     // user, task
+	To        []string // task: the types it can point to
+	CycleKind string   // cycle
+	Value     Handler  // computed
+}
+
+type Option struct {
+	Name  string
+	Label string
+}
+
+type CycleKind struct {
+	Name   string
+	Label  string
+	NameFn Handler
+	Fields []*Field
+	Line   int
+}
+
+type Hook struct {
+	Phase  string // "before" or "after"
+	Event  string
+	Filter HookFilter
+	Fn     Handler
+	Line   int
+}
+
+type HookFilter struct {
+	Types       []string
+	From        []string
+	To          []string
+	Transitions []string
+	Fields      []string
+	Kinds       []string
+}
+
+type Job struct {
+	When Schedule
+	Fn   Handler
+	Line int
+}
+
+type Command struct {
+	Name  string
+	Types []string
+	Input *Field
+	Run   Handler
+	Line  int
+}
+
+type Layout string
+
+const (
+	ListLayout    Layout = "list"
+	BoardLayout   Layout = "board"
+	BacklogLayout Layout = "backlog"
+)
+
+type View struct {
+	Name      string
+	Label     string
+	Layout    Layout
+	Query     Query
+	Show      []string
+	Sort      []string
+	Columns   *Grouping
+	Swimlanes *Grouping
+	Line      int
+}
+
+// Grouping is a board's columns or swimlanes: by an attribute or field, or
+// declared one by one.
+type Grouping struct {
+	By      string
+	Columns []Column
+}
+
+type Column struct {
+	Label string
+	Where Query
+	Drop  *Drop // nil: cards can't be dropped here
+	Limit *float64
+}
+
+type Drop struct {
+	Status string
+	Attrs  map[string]any
+	Fields map[string]any
+}
+
+func (p *Project) Type(name string) *Type {
+	for _, t := range p.Types {
+		if t.Name == name {
+			return t
+		}
+	}
+	return nil
+}
+
+func (p *Project) Field(name string) *Field {
+	for _, f := range p.Fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+func (p *Project) Workflow(name string) *Workflow {
+	for _, w := range p.Workflows {
+		if w.Name == name {
+			return w
+		}
+	}
+	return nil
+}
+
+func (p *Project) CycleKind(name string) *CycleKind {
+	for _, k := range p.CycleKinds {
+		if k.Name == name {
+			return k
+		}
+	}
+	return nil
+}
+
+func (p *Project) View(name string) *View {
+	for _, v := range p.Views {
+		if v.Name == name {
+			return v
+		}
+	}
+	return nil
+}
+
+func (p *Project) WorkflowFor(typ string) *Workflow {
+	if t := p.Type(typ); t != nil {
+		return p.Workflow(t.Workflow)
+	}
+	return nil
+}
+
+func (w *Workflow) Status(name string) (Status, bool) {
+	for _, s := range w.Statuses {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Status{}, false
+}
+
+func (w *Workflow) Transition(name string) *Transition {
+	for _, t := range w.Transitions {
+		if t.Name == name {
+			return t
+		}
+	}
+	return nil
+}
+
+// Match finds the transition a move from one status to another goes through:
+// the named one when name is given, else the first that matches. A move to
+// the current status is not a transition.
+func (w *Workflow) Match(from, to, name string) *Transition {
+	if from == to {
+		return nil
+	}
+	if _, ok := w.Status(to); !ok {
+		return nil
+	}
+	for _, t := range w.Transitions {
+		if name != "" && t.Name != name {
+			continue
+		}
+		if t.allows(from, to) {
+			return t
+		}
+	}
+	return nil
+}
+
+func (t *Transition) allows(from, to string) bool {
+	return anyOrContains(t.From, from) && anyOrContains(t.To, to)
+}
+
+func anyOrContains(list []string, s string) bool {
+	if list == nil {
+		return true
+	}
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

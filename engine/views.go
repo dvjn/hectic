@@ -1,0 +1,186 @@
+package engine
+
+import (
+	"slices"
+	"strings"
+)
+
+var showable = []string{"key", "title", "description", "type", "status", "tags", "parent", "created_at", "updated_at", "status_changed_at"}
+
+func (d *decoder) view(p *Project, path string, line int, name string, v any) *View {
+	o := d.decl(path, line, v, "view")
+	if o == nil {
+		return nil
+	}
+	view := &View{Name: name, Line: o.line}
+	view.Label = o.str("label", true)
+	layout := o.str("layout", true)
+	switch Layout(layout) {
+	case ListLayout, BoardLayout, BacklogLayout:
+		view.Layout = Layout(layout)
+	case "":
+	default:
+		o.errf("layout", `must be "list", "board" or "backlog", got %q`, layout)
+	}
+	if q := o.get("query"); q != nil {
+		view.Query = d.query(p, o.at("query"), o.line, q, queryContext{view: true})
+	}
+	isName := func(n string) bool { return slices.Contains(showable, n) || p.Field(n) != nil }
+	view.Show = o.names("show")
+	for _, n := range view.Show {
+		if !isName(n) {
+			o.errf("show", "no attribute or field named %q", n)
+		}
+	}
+	if o.has("sort") && view.Layout != ListLayout && view.Layout != "" {
+		o.errf("sort", "only list views are sorted; boards and backlogs keep the order people give them")
+	}
+	view.Sort = o.names("sort")
+	for _, n := range view.Sort {
+		if !isName(strings.TrimPrefix(n, "-")) {
+			o.errf("sort", "no attribute or field named %q", strings.TrimPrefix(n, "-"))
+		}
+	}
+	if c := o.get("columns"); c != nil {
+		if view.Layout != BoardLayout && view.Layout != "" {
+			o.errf("columns", "only boards have columns")
+		} else {
+			view.Columns = d.grouping(p, o.at("columns"), o.line, c)
+		}
+	} else if view.Layout == BoardLayout {
+		o.errf("columns", "is required for a board")
+	}
+	if s := o.get("swimlanes"); s != nil {
+		if view.Layout != BoardLayout && view.Layout != "" {
+			o.errf("swimlanes", "only boards have swimlanes")
+		} else {
+			view.Swimlanes = d.grouping(p, o.at("swimlanes"), o.line, s)
+		}
+	}
+	o.done()
+	return view
+}
+
+func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
+	if by, ok := v.(string); ok {
+		if by != "status" && by != "tags" && by != "parent" {
+			f := p.Field(by)
+			if f == nil {
+				d.addf(line, path, "no attribute or field named %q", by)
+				return nil
+			}
+			if !slices.Contains([]FieldKind{Select, User, TaskKind, Cycle}, f.Kind) {
+				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user, task or cycle field", by, f.Kind)
+				return nil
+			}
+		}
+		return &Grouping{By: by}
+	}
+	list, ok := asList(v)
+	if !ok || len(list) == 0 {
+		d.addf(line, path, `must be a name such as "status", or a list of columns, got %s`, describe(v))
+		return nil
+	}
+	g := &Grouping{}
+	for i, item := range list {
+		cp := index(path, i)
+		o := d.object(cp, line, item, `a column: { label = "...", where = { ... } }`)
+		if o == nil {
+			continue
+		}
+		c := Column{Label: o.str("label", true)}
+		if w := o.get("where"); w != nil {
+			c.Where = d.query(p, o.at("where"), line, w, queryContext{view: true})
+		} else {
+			o.errf("where", "is required")
+		}
+		c.Limit = o.number("limit")
+		if dv := o.get("drop"); dv != nil {
+			c.Drop = d.drop(p, o.at("drop"), line, dv)
+		} else {
+			c.Drop = impliedDrop(c.Where)
+		}
+		o.done()
+		g.Columns = append(g.Columns, c)
+	}
+	return g
+}
+
+var droppableAttributes = []string{"tags", "parent"}
+
+func (d *decoder) drop(p *Project, path string, line int, v any) *Drop {
+	o := d.object(path, line, v, "a table of what to set")
+	if o == nil {
+		return nil
+	}
+	drop := &Drop{}
+	if s := o.str("status", false); s != "" {
+		if !slices.Contains(p.statusNames(), s) {
+			o.errf("status", "no status named %q", s)
+		}
+		drop.Status = s
+	}
+	for _, a := range droppableAttributes {
+		if o.has(a) {
+			if drop.Attrs == nil {
+				drop.Attrs = map[string]any{}
+			}
+			drop.Attrs[a] = o.get(a)
+		}
+	}
+	if fv := o.get("fields"); fv != nil {
+		fo := d.object(o.at("fields"), line, fv, "a table of field values")
+		if fo != nil {
+			drop.Fields = map[string]any{}
+			for _, k := range sortedKeys(fo.m) {
+				if k == "$kind" || k == "$line" {
+					continue
+				}
+				f := p.Field(k)
+				switch {
+				case f == nil:
+					fo.errf(k, "no field named %q", k)
+				case f.Kind == Computed:
+					fo.errf(k, "computed fields can't be set")
+				default:
+					drop.Fields[k] = fo.get(k)
+				}
+				fo.used[k] = true
+			}
+		}
+	}
+	o.done()
+	return drop
+}
+
+// impliedDrop: a column whose `where` holds a single value for status or a
+// field sets that value when a card is dropped in it.
+func impliedDrop(where Query) *Drop {
+	var drop *Drop
+	for _, c := range where {
+		if c.Op != "in" || len(c.Values) != 1 {
+			continue
+		}
+		switch c.Values[0].(type) {
+		case None, Me:
+			continue
+		}
+		if drop == nil {
+			drop = &Drop{}
+		}
+		switch c.Key {
+		case "status":
+			drop.Status, _ = c.Values[0].(string)
+		case "key", "title", "type", "tags", "parent", "created_at", "updated_at", "status_changed_at":
+		default:
+			if drop.Fields == nil {
+				drop.Fields = map[string]any{}
+			}
+			drop.Fields[c.Key] = c.Values[0]
+		}
+	}
+	if drop != nil && drop.Status == "" && drop.Fields == nil {
+		return nil
+	}
+	return drop
+}

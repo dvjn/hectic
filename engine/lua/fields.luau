@@ -1,0 +1,153 @@
+-- require("hectic.fields"): field kinds and presets.
+
+-- The kernel from prelude.luau: helpers shared by modules, hidden from config code.
+local kernel = ...
+
+local h = kernel.require("hectic")
+local q = kernel.require("query")
+local tasks = kernel.require("tasks")
+
+local f = {}
+
+local KINDS = { "text", "number", "select", "date", "list", "user", "task", "cycle", "computed" }
+
+for _, kind in KINDS do
+  local name = "f." .. kind
+  f[kind] = function(t)
+    kernel.load_only(name)
+    if type(t) ~= "table" then
+      error(("%s takes a table: %s{ ... }"):format(name, name), 2)
+    end
+    return kernel.declare("field." .. kind, t)
+  end
+end
+
+local function field_options(name, opts, own, label)
+  if opts == nil then
+    opts = {}
+  end
+  if type(opts) ~= "table" then
+    error(("f.%s takes a table: f.%s { ... }"):format(name, name), 3)
+  end
+  local out = {}
+  for k, v in pairs(opts) do
+    if not own[k] then
+      out[k] = v
+    end
+  end
+  if out.label == nil then
+    out.label = label
+  end
+  return out
+end
+
+-- Runs the preset's automations after any the caller passed in.
+local function with_automations(field, make)
+  local theirs = field.automations
+  field.automations = function(name)
+    local list = {}
+    if type(theirs) == "function" then
+      for _, a in ipairs(theirs(name) or {}) do
+        table.insert(list, a)
+      end
+    end
+    for _, a in ipairs(make(name)) do
+      table.insert(list, a)
+    end
+    return list
+  end
+end
+
+local function contains(list, v)
+  for _, x in ipairs(list) do
+    if x == v then
+      return true
+    end
+  end
+  return false
+end
+
+function f.assignee(opts)
+  kernel.load_only("f.assignee")
+  local field = field_options("assignee", opts, { assign_on = true }, "Assignee")
+  local assign_on = opts and opts.assign_on
+  if assign_on ~= nil then
+    with_automations(field, function(name)
+      return {
+        h.before("task.transition", { to = assign_on }, function(task, change)
+          if task.fields[name] == nil and change.actor ~= nil then
+            task.fields[name] = if field.multiple then { change.actor } else change.actor
+          end
+        end),
+      }
+    end)
+  end
+  return kernel.declare("field.user", field)
+end
+
+function f.due(opts)
+  kernel.load_only("f.due")
+  local field = field_options("due", opts, { overdue_tag = true, done = true }, "Due")
+  local tag = opts and opts.overdue_tag
+  local done = (opts and opts.done) or {}
+  if tag ~= nil then
+    with_automations(field, function(name)
+      return {
+        h.schedule("daily 00:00", function()
+          local today = q.today()
+          for _, task in ipairs(tasks.find({ [name] = q.lt(today) })) do
+            if not contains(done, task.status) and not contains(task.tags, tag) then
+              local tags = table.clone(task.tags)
+              table.insert(tags, tag)
+              task:update({ tags = tags })
+            end
+          end
+          for _, task in ipairs(tasks.find({ tags = tag })) do
+            local due = task.fields[name]
+            if contains(done, task.status) or due == nil or due >= today then
+              local tags = {}
+              for _, t in ipairs(task.tags) do
+                if t ~= tag then
+                  table.insert(tags, t)
+                end
+              end
+              task:update({ tags = tags })
+            end
+          end
+        end),
+      }
+    end)
+  end
+  return kernel.declare("field.date", field)
+end
+
+function f.estimate(opts)
+  kernel.load_only("f.estimate")
+  local field = field_options("estimate", opts, { scale = true }, "Estimate")
+  local scale = opts and opts.scale
+  if field.min == nil then
+    field.min = 0
+  end
+  if scale ~= nil then
+    local shown = {}
+    for _, n in ipairs(scale) do
+      table.insert(shown, tostring(n))
+    end
+    local message = "Estimate must be one of " .. table.concat(shown, ", ")
+    with_automations(field, function(name)
+      local function check(task)
+        local v = task.fields[name]
+        if v ~= nil and not contains(scale, v) then
+          return false, message
+        end
+      end
+      return {
+        h.before("task.create", check),
+        h.before("task.update", { fields = { name } }, check),
+      }
+    end)
+  end
+  return kernel.declare("field.number", field)
+end
+
+return f

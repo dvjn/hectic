@@ -14,9 +14,11 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `database/` — Migrations, seeders, and factories.
 - `resources/js/pages/` — Inertia React page components.
 - `tests/feature/` — Feature and direct component tests using `tests.New(t)`.
+- `engine/` — Loads a project's Lua configuration and runs its functions; the app reaches it as the configuration engine service (`services.From(ctx).ConfigEngine`), configured by the `CONFIG_ENGINE_*` settings. `engine/lua/` holds the sandbox prelude and the `hectic.*` modules configs require; `engine/luau/` runs Luau through a Rust static library (`engine/luau/crate`, on mlua) linked with cgo.
 
 ## Commands
 
+- Build the Luau runtime library (needed before any Go build or test; rebuild after changing `engine/luau/crate`): `mise run build:luau`. Its tooling (Rust, zig, cargo-zigbuild) lives in `engine/luau/mise.toml`. For arm64: `mise run build:luau linux/arm64`, then `GOARCH=arm64 go build`.
 - Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`

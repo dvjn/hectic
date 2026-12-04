@@ -1,0 +1,41 @@
+# Tooling for the Luau runtime library alone, kept apart so the package can
+# move to its own repository with it.
+
+[tools]
+"github:rust-cross/cargo-zigbuild" = "latest"
+go = "latest"
+rust = { version = "latest", components = "llvm-tools", targets = "x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu" }
+zig = "latest"
+
+[env]
+_.path = ["{{config_root}}/bin"]
+# Go links the library with zig, so both sides use zig's libc++.
+CC = "zig cc -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
+CXX = "zig c++ -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
+
+[tasks.build]
+description = "Build the static library for this machine or the given GOOS/GOARCH pairs (linux/amd64, linux/arm64)"
+usage = 'arg "[platform]..." var=#true help="GOOS/GOARCH pairs; defaults to this machine"'
+dir = "{{config_root}}/crate"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+platforms=(${usage_platform:-$(go env GOOS)/$(go env GOARCH)})
+objcopy="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
+for p in "${platforms[@]}"; do
+  case "$p" in
+    linux/amd64) target=x86_64-unknown-linux-gnu ;;
+    linux/arm64) target=aarch64-unknown-linux-gnu ;;
+    *) echo "unsupported platform: $p" >&2; exit 1 ;;
+  esac
+  cargo zigbuild --release --target "$target"
+  out="../lib/${p/\//_}"
+  mkdir -p "$out"
+  # cgo refuses archives with LLVM bitcode sections, which Rust's prebuilt compiler_builtins carries.
+  "$objcopy" --remove-section .llvmbc --remove-section .llvmcmd "target/$target/release/libluau_runtime.a" "$out/libluau_runtime.a"
+done
+'''
+
+[tasks.test]
+description = "Test the binding"
+run = "go test ."

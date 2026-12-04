@@ -1,0 +1,725 @@
+package engine
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.laravel.com/date"
+)
+
+var (
+	snakeCase  = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	projectKey = regexp.MustCompile(`^[A-Z]{2,10}$`)
+)
+
+var taskAttributes = []string{
+	"key", "title", "description", "type", "status", "tags", "parent",
+	"created_at", "updated_at", "status_changed_at",
+}
+
+var kindNames = map[string]string{
+	"project":    "h.project{...}",
+	"workflow":   "h.workflow{...}",
+	"cycle_kind": "h.cycle_kind{...}",
+	"view":       "h.view{...}",
+	"command":    "h.command{...}",
+	"hook":       "h.before or h.after",
+	"job":        "h.schedule",
+}
+
+func describe(v any) string {
+	if m, ok := v.(map[string]any); ok {
+		if k, ok := m["$kind"].(string); ok {
+			if name, ok := kindNames[k]; ok {
+				return name
+			}
+			if kind, ok := strings.CutPrefix(k, "field."); ok {
+				return "f." + kind + "{...}"
+			}
+		}
+		return "a table"
+	}
+	switch x := v.(type) {
+	case nil:
+		return "nothing"
+	case string:
+		return "a string"
+	case float64:
+		return "a number"
+	case bool:
+		return "a boolean"
+	case []any:
+		return "a list"
+	case Handler:
+		return "a function"
+	case date.Date:
+		return "a date"
+	case None:
+		return "q.none"
+	case Me:
+		return "q.me()"
+	case Op:
+		return "a q comparison"
+	case Relative:
+		return x.String()
+	}
+	return fmt.Sprintf("a %T", v)
+}
+
+type decoder struct {
+	problems []Problem
+}
+
+func (d *decoder) addf(line int, path, format string, args ...any) {
+	d.problems = append(d.problems, Problem{Line: line, Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+// err joins the problems found into one error, for checks made while a
+// function runs, where the caller's line is what matters.
+func (d *decoder) err() error {
+	if len(d.problems) == 0 {
+		return nil
+	}
+	msgs := make([]string, len(d.problems))
+	for i, p := range d.problems {
+		msgs[i] = p.Message
+		if p.Path != "" {
+			msgs[i] = p.Path + ": " + p.Message
+		}
+	}
+	return errors.New(strings.Join(msgs, "; "))
+}
+
+func join(path, key string) string {
+	if path == "" {
+		return key
+	}
+	return path + "." + key
+}
+
+func index(path string, i int) string {
+	return fmt.Sprintf("%s[%d]", path, i+1)
+}
+
+// asMap accepts a table with string keys. An empty Lua table can arrive as
+// an empty list.
+func asMap(v any) (map[string]any, bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, true
+	case []any:
+		if len(x) == 0 {
+			return map[string]any{}, true
+		}
+	}
+	return nil, false
+}
+
+// asList accepts a sequence. An empty Lua table can arrive as an empty map.
+func asList(v any) ([]any, bool) {
+	switch x := v.(type) {
+	case []any:
+		return x, true
+	case map[string]any:
+		if len(x) == 0 {
+			return []any{}, true
+		}
+	}
+	return nil, false
+}
+
+func lineOf(v any, fallback int) int {
+	if m, ok := v.(map[string]any); ok {
+		if l, ok := m["$line"].(float64); ok {
+			return int(l)
+		}
+	}
+	return fallback
+}
+
+// obj reads one table, remembering which keys were read so the rest can be
+// reported as unknown.
+type obj struct {
+	d    *decoder
+	path string
+	line int
+	m    map[string]any
+	used map[string]bool
+}
+
+func (d *decoder) object(path string, line int, v any, want string) *obj {
+	m, ok := asMap(v)
+	if !ok {
+		d.addf(line, path, "must be %s, got %s", want, describe(v))
+		return nil
+	}
+	return &obj{d: d, path: path, line: lineOf(v, line), m: m, used: map[string]bool{"$kind": true, "$line": true}}
+}
+
+// entry reads a table that may start with positional items, such as
+// { "todo", label = "To Do" }. With no keyed items it arrives as a list.
+func (d *decoder) entry(path string, line int, v any, want string) *obj {
+	if list, ok := v.([]any); ok && len(list) > 0 {
+		m := make(map[string]any, len(list))
+		for i, item := range list {
+			m[strconv.Itoa(i+1)] = item
+		}
+		v = m
+	}
+	return d.object(path, line, v, want)
+}
+
+func (d *decoder) decl(path string, line int, v any, kind string) *obj {
+	want := kindNames[kind]
+	m, ok := v.(map[string]any)
+	if !ok || m["$kind"] != kind {
+		d.addf(lineOf(v, line), path, "must be %s, got %s", want, describe(v))
+		return nil
+	}
+	return d.object(path, line, v, want)
+}
+
+func (o *obj) at(key string) string { return join(o.path, key) }
+
+func (o *obj) has(key string) bool {
+	_, ok := o.m[key]
+	return ok
+}
+
+func (o *obj) get(key string) any {
+	o.used[key] = true
+	return o.m[key]
+}
+
+func (o *obj) errf(key, format string, args ...any) {
+	path := o.path
+	if key != "" {
+		path = o.at(key)
+	}
+	o.d.addf(o.line, path, format, args...)
+}
+
+func (o *obj) str(key string, required bool) string {
+	v := o.get(key)
+	if v == nil {
+		if required {
+			o.errf(key, "is required")
+		}
+		return ""
+	}
+	s, ok := v.(string)
+	if !ok {
+		o.errf(key, "must be a string, got %s", describe(v))
+		return ""
+	}
+	if s == "" && required {
+		o.errf(key, "must not be empty")
+	}
+	return s
+}
+
+func (o *obj) boolean(key string) bool {
+	v := o.get(key)
+	if v == nil {
+		return false
+	}
+	b, ok := v.(bool)
+	if !ok {
+		o.errf(key, "must be true or false, got %s", describe(v))
+	}
+	return b
+}
+
+func (o *obj) number(key string) *float64 {
+	v := o.get(key)
+	if v == nil {
+		return nil
+	}
+	n, ok := v.(float64)
+	if !ok {
+		o.errf(key, "must be a number, got %s", describe(v))
+		return nil
+	}
+	return &n
+}
+
+func (o *obj) fn(key string, required bool) Handler {
+	v := o.get(key)
+	if v == nil {
+		if required {
+			o.errf(key, "is required")
+		}
+		return ""
+	}
+	f, ok := v.(Handler)
+	if !ok {
+		o.errf(key, "must be a function, got %s", describe(v))
+	}
+	return f
+}
+
+// names reads a name or a list of names. nil means the key is absent.
+func (o *obj) names(key string) []string {
+	v := o.get(key)
+	if v == nil {
+		return nil
+	}
+	return o.d.nameList(o.line, o.at(key), v)
+}
+
+func (d *decoder) nameList(line int, path string, v any) []string {
+	if s, ok := v.(string); ok {
+		return []string{s}
+	}
+	list, ok := asList(v)
+	if !ok {
+		d.addf(line, path, "must be a name or a list of names, got %s", describe(v))
+		return []string{}
+	}
+	out := make([]string, 0, len(list))
+	for i, item := range list {
+		s, ok := item.(string)
+		if !ok {
+			d.addf(line, index(path, i), "must be a name, got %s", describe(item))
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (o *obj) positional() (string, bool) {
+	v, ok := o.m["1"]
+	o.used["1"] = true
+	if !ok {
+		return "", false
+	}
+	s, isStr := v.(string)
+	if !isStr {
+		o.errf("", "must start with a name, got %s", describe(v))
+		return "", false
+	}
+	return s, true
+}
+
+func (o *obj) done() {
+	for _, k := range sortedKeys(o.m) {
+		if !o.used[k] {
+			if _, err := strconv.Atoi(k); err == nil {
+				o.errf("", "has an unexpected item %s", k)
+			} else {
+				o.errf(k, "unknown key")
+			}
+		}
+	}
+}
+
+func (o *obj) byName(key string, required bool, what string, each func(name, path string, v any)) {
+	v := o.get(key)
+	if v == nil {
+		if required {
+			o.errf(key, "is required")
+		}
+		return
+	}
+	m, ok := asMap(v)
+	if !ok {
+		o.errf(key, "must be a table of %s by name, got %s", what, describe(v))
+		return
+	}
+	for _, name := range sortedKeys(m) {
+		path := o.at(key) + "." + name
+		if !snakeCase.MatchString(name) {
+			o.d.addf(lineOf(m[name], o.line), path, "name must be lowercase snake_case")
+			continue
+		}
+		each(name, path, m[name])
+	}
+}
+
+func (o *obj) list(key string, required bool) []any {
+	v := o.get(key)
+	if v == nil {
+		if required {
+			o.errf(key, "is required")
+		}
+		return nil
+	}
+	list, ok := asList(v)
+	if !ok {
+		o.errf(key, "must be a list, got %s", describe(v))
+		return nil
+	}
+	return list
+}
+
+func decodeProject(v any) (*Project, []Problem) {
+	d := &decoder{}
+	p := d.project(v)
+	sortProblems(d.problems)
+	return p, d.problems
+}
+
+func (d *decoder) project(v any) *Project {
+	o := d.decl("", 0, v, "project")
+	if o == nil {
+		return nil
+	}
+	p := &Project{Line: o.line}
+	if p.Key = o.str("key", true); p.Key != "" && !projectKey.MatchString(p.Key) {
+		o.errf("key", "must be 2 to 10 uppercase letters, got %q", p.Key)
+	}
+	p.Name = o.str("name", true)
+
+	o.byName("types", true, "types", func(name, path string, v any) {
+		if t := d.typ(path, o.line, name, v); t != nil {
+			p.Types = append(p.Types, t)
+		}
+	})
+	if o.has("types") && len(p.Types) == 0 && len(d.problems) == 0 {
+		o.errf("types", "must declare at least one type")
+	}
+	o.byName("cycles", false, "kinds of cycle", func(name, path string, v any) {
+		if k := d.cycleKind(p, path, o.line, name, v); k != nil {
+			p.CycleKinds = append(p.CycleKinds, k)
+		}
+	})
+	o.byName("fields", false, "fields", func(name, path string, v any) {
+		if slices.Contains(taskAttributes, name) {
+			d.addf(lineOf(v, o.line), path, "%q is a task attribute and can't be a field name", name)
+			return
+		}
+		if f := d.field(p, path, o.line, name, v, taskField); f != nil {
+			p.Fields = append(p.Fields, f)
+		}
+	})
+	o.byName("workflows", true, "workflows", func(name, path string, v any) {
+		if w := d.workflow(p, path, o.line, name, v); w != nil {
+			p.Workflows = append(p.Workflows, w)
+		}
+	})
+	if o.has("workflows") && p.Workflow("default") == nil {
+		o.errf("workflows", "must include a workflow named default")
+	}
+	d.checkTypes(p, o)
+
+	for i, a := range o.list("automations", false) {
+		d.automation(p, index(o.at("automations"), i), o.line, a)
+	}
+	o.byName("views", false, "views", func(name, path string, v any) {
+		if view := d.view(p, path, o.line, name, v); view != nil {
+			p.Views = append(p.Views, view)
+		}
+	})
+	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {
+		o.errf("home", "no view named %q", p.Home)
+	}
+	o.done()
+	return p
+}
+
+func (d *decoder) typ(path string, line int, name string, v any) *Type {
+	o := d.object(path, line, v, `a table: { label = "..." }`)
+	if o == nil {
+		return nil
+	}
+	t := &Type{Name: name}
+	t.Label = o.str("label", true)
+	if t.Icon = o.str("icon", false); t.Icon == "" {
+		t.Icon = "circle"
+	}
+	t.Children = o.names("children")
+	if t.Workflow = o.str("workflow", false); t.Workflow == "" {
+		t.Workflow = "default"
+	}
+	o.done()
+	return t
+}
+
+func (d *decoder) checkTypes(p *Project, o *obj) {
+	for _, t := range p.Types {
+		path := o.at("types") + "." + t.Name
+		for _, c := range t.Children {
+			if p.Type(c) == nil {
+				o.d.addf(o.line, path+".children", "no type named %q", c)
+			}
+		}
+		// A missing default workflow is reported once, under workflows.
+		if t.Workflow != "default" && p.Workflow(t.Workflow) == nil {
+			o.d.addf(o.line, path+".workflow", "no workflow named %q", t.Workflow)
+		}
+	}
+	// A type can't be its own ancestor.
+	state := map[string]int{}
+	var visit func(name string, trail []string)
+	visit = func(name string, trail []string) {
+		switch state[name] {
+		case 1:
+			start := slices.Index(trail, name)
+			o.d.addf(o.line, o.at("types"), "the hierarchy loops: %s", strings.Join(append(trail[start:], name), " → "))
+			return
+		case 2:
+			return
+		}
+		state[name] = 1
+		if t := p.Type(name); t != nil {
+			for _, c := range t.Children {
+				if p.Type(c) != nil {
+					visit(c, append(trail, name))
+				}
+			}
+		}
+		state[name] = 2
+	}
+	for _, t := range p.Types {
+		visit(t.Name, nil)
+	}
+}
+
+func (d *decoder) workflow(p *Project, path string, line int, name string, v any) *Workflow {
+	o := d.decl(path, line, v, "workflow")
+	if o == nil {
+		return nil
+	}
+	w := &Workflow{Name: name, Line: o.line}
+	for i, s := range o.list("statuses", true) {
+		sp := index(o.at("statuses"), i)
+		so := d.entry(sp, o.line, s, `an entry: { "todo", label = "To Do" }`)
+		if so == nil {
+			continue
+		}
+		sname, ok := so.positional()
+		if !ok {
+			so.errf("", `must start with the status name: { "todo", label = "To Do" }`)
+		} else if !snakeCase.MatchString(sname) {
+			so.errf("", "status name %q must be lowercase snake_case", sname)
+		} else if _, dup := w.Status(sname); dup {
+			so.errf("", "status %q is declared twice", sname)
+		}
+		label := so.str("label", true)
+		so.done()
+		if ok {
+			w.Statuses = append(w.Statuses, Status{Name: sname, Label: label})
+		}
+	}
+	if o.has("statuses") && len(w.Statuses) == 0 && len(o.list("statuses", false)) == 0 {
+		o.errf("statuses", "must have at least one status")
+	}
+	if w.Initial = o.str("initial", true); w.Initial != "" {
+		if _, ok := w.Status(w.Initial); !ok && len(w.Statuses) > 0 {
+			o.errf("initial", "no status named %q", w.Initial)
+		}
+	}
+
+	statusList := func(tp string, v any) []string {
+		if v == nil {
+			o.d.addf(o.line, tp, "is required")
+			return []string{}
+		}
+		if v == "*" {
+			return nil
+		}
+		list := d.nameList(o.line, tp, v)
+		for _, s := range list {
+			if s == "*" {
+				o.d.addf(o.line, tp, `"*" must be on its own, not in a list`)
+			} else if _, ok := w.Status(s); !ok {
+				o.d.addf(o.line, tp, "no status named %q", s)
+			}
+		}
+		return list
+	}
+	askable := func(tp, key string, names []string) {
+		for _, n := range names {
+			if n == "description" || n == "tags" || n == "comment" {
+				continue
+			}
+			f := p.Field(n)
+			switch {
+			case f == nil:
+				o.d.addf(o.line, tp+"."+key, "no field named %q", n)
+			case f.Kind == Computed:
+				o.d.addf(o.line, tp+"."+key, "%q is computed and can't be asked for or required", n)
+			}
+		}
+	}
+
+	for i, t := range o.list("transitions", true) {
+		tp := index(o.at("transitions"), i)
+		to := d.entry(tp, o.line, t, `a table: { from = "todo", to = "doing" }`)
+		if to == nil {
+			continue
+		}
+		tr := &Transition{}
+		if n, ok := to.positional(); ok {
+			switch {
+			case !snakeCase.MatchString(n):
+				to.errf("", "transition name %q must be lowercase snake_case", n)
+			case w.Transition(n) != nil:
+				to.errf("", "transition %q is declared twice", n)
+			}
+			tr.Name = n
+			tr.Label = to.str("label", true)
+		} else if to.has("label") {
+			to.str("label", false)
+			to.errf("label", "only named transitions take a label")
+		}
+		tr.From = statusList(to.at("from"), to.get("from"))
+		tr.To = statusList(to.at("to"), to.get("to"))
+		tr.Ask = to.names("ask")
+		tr.Requires = to.names("requires")
+		askable(tp, "ask", tr.Ask)
+		askable(tp, "requires", tr.Requires)
+		tr.Guard = to.fn("guard", false)
+		to.done()
+		w.Transitions = append(w.Transitions, tr)
+	}
+	o.done()
+	return w
+}
+
+type fieldPlace int
+
+const (
+	taskField fieldPlace = iota
+	cycleField
+	commandInput
+)
+
+var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, User, TaskKind, Cycle, Computed}
+
+func (d *decoder) field(p *Project, path string, line int, name string, v any, place fieldPlace) *Field {
+	m, _ := v.(map[string]any)
+	kindTag, _ := m["$kind"].(string)
+	kind, isField := strings.CutPrefix(kindTag, "field.")
+	if !isField || !slices.Contains(fieldKinds, FieldKind(kind)) {
+		d.addf(lineOf(v, line), path, "must be a field such as f.text{...} or f.select{...}, got %s", describe(v))
+		return nil
+	}
+	o := d.object(path, line, v, "a field")
+	f := &Field{Name: name, Kind: FieldKind(kind), Line: o.line}
+	f.Label = o.str("label", true)
+
+	if f.Kind == Computed {
+		if place != taskField {
+			o.errf("", "computed fields are only for tasks")
+		}
+		f.Value = o.fn("value", true)
+		o.done()
+		return f
+	}
+
+	f.Required = o.boolean("required")
+	if place == taskField {
+		if f.Types = o.names("types"); f.Types != nil {
+			for _, t := range f.Types {
+				if p.Type(t) == nil {
+					o.errf("types", "no type named %q", t)
+				}
+			}
+		}
+	}
+	if place != commandInput {
+		o.fn("automations", false)
+	}
+
+	switch f.Kind {
+	case Text:
+		f.Multiline = o.boolean("multiline")
+	case Number:
+		f.Min, f.Max = o.number("min"), o.number("max")
+		f.Integer = o.boolean("integer")
+		if f.Min != nil && f.Max != nil && *f.Min > *f.Max {
+			o.errf("min", "is greater than max")
+		}
+	case List:
+		f.Min, f.Max = o.number("min"), o.number("max")
+		for key, n := range map[string]*float64{"min": f.Min, "max": f.Max} {
+			if n != nil && (*n < 0 || *n != math.Trunc(*n)) {
+				o.errf(key, "must be a whole number of items, 0 or more")
+			}
+		}
+		if f.Min != nil && f.Max != nil && *f.Min > *f.Max {
+			o.errf("min", "is greater than max")
+		}
+	case Select:
+		for i, opt := range o.list("options", true) {
+			op := index(o.at("options"), i)
+			oo := d.entry(op, o.line, opt, `an entry: { "api", label = "API" }`)
+			if oo == nil {
+				continue
+			}
+			key, ok := oo.positional()
+			switch {
+			case !ok:
+				oo.errf("", `must start with the option's key: { "api", label = "API" }`)
+			case !snakeCase.MatchString(key):
+				oo.errf("", "option key %q must be lowercase snake_case", key)
+			case slices.ContainsFunc(f.Options, func(x Option) bool { return x.Name == key }):
+				oo.errf("", "option %q is declared twice", key)
+			}
+			label := oo.str("label", true)
+			oo.done()
+			if ok {
+				f.Options = append(f.Options, Option{Name: key, Label: label})
+			}
+		}
+		if o.has("options") && len(f.Options) == 0 && len(o.list("options", false)) == 0 {
+			o.errf("options", "must have at least one option")
+		}
+	case User:
+		f.Multiple = o.boolean("multiple")
+	case TaskKind:
+		f.Multiple = o.boolean("multiple")
+		f.To = o.names("to")
+		for _, t := range f.To {
+			if p.Type(t) == nil {
+				o.errf("to", "no type named %q", t)
+			}
+		}
+	case Cycle:
+		if f.CycleKind = o.str("kind", true); f.CycleKind != "" && p.CycleKind(f.CycleKind) == nil {
+			o.errf("kind", "no kind of cycle named %q", f.CycleKind)
+		}
+	}
+	o.done()
+	return f
+}
+
+func (d *decoder) cycleKind(p *Project, path string, line int, name string, v any) *CycleKind {
+	o := d.decl(path, line, v, "cycle_kind")
+	if o == nil {
+		return nil
+	}
+	k := &CycleKind{Name: name, Line: o.line}
+	k.Label = o.str("label", true)
+	k.NameFn = o.fn("name", false)
+	// Kinds are registered before their fields so a field can link to its own kind.
+	p.CycleKinds = append(p.CycleKinds, k)
+	o.byName("fields", false, "fields", func(fname, fpath string, fv any) {
+		if slices.Contains([]string{"kind", "number", "name", "starts_on", "ends_on", "state", "next", "previous"}, fname) {
+			d.addf(lineOf(fv, o.line), fpath, "%q is a cycle attribute and can't be a field name", fname)
+			return
+		}
+		if f := d.field(p, fpath, o.line, fname, fv, cycleField); f != nil {
+			k.Fields = append(k.Fields, f)
+		}
+	})
+	p.CycleKinds = p.CycleKinds[:len(p.CycleKinds)-1]
+	o.done()
+	return k
+}
+
+func (k *CycleKind) Field(name string) *Field {
+	for _, f := range k.Fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}

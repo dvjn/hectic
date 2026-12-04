@@ -164,6 +164,7 @@ Needs only [mise](https://mise.jdx.dev). Postgres and Jaeger are installed by th
 
 ```sh
 mise install
+mise run build:luau # the Lua runtime, a Rust library the app links
 mise run up         # db, mock SSO provider and app together
 ```
 

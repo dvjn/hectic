@@ -1,0 +1,4 @@
+#!/bin/sh
+# `cc` for building the library: Rust links its build scripts with whatever
+# `cc` is on PATH, and this one is zig, so no system C compiler is needed.
+exec cargo-zigbuild zig cc -- "$@"
