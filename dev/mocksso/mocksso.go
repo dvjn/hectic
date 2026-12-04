@@ -23,14 +23,15 @@ import (
 )
 
 type Person struct {
-	Subject string
-	Name    string
-	Email   string
+	Subject  string
+	Name     string
+	Email    string
+	Username string
 }
 
 var People = []Person{
 	{Subject: "alex", Name: "Alex Morgan", Email: "alex@example.test"},
-	{Subject: "priya", Name: "Priya Shah", Email: "priya@example.test"},
+	{Subject: "priya", Name: "Priya Shah", Email: "priya@example.test", Username: "Priya.Shah"},
 	{Subject: "jordan", Name: "Jordan Lee", Email: "jordan@example.test"},
 }
 
@@ -195,7 +196,7 @@ func (s *server) exchange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().Unix()
-	idToken, err := s.jwt(map[string]any{
+	claims := map[string]any{
 		"iss":            s.Issuer,
 		"sub":            grant.person.Subject,
 		"aud":            s.ClientID,
@@ -205,7 +206,11 @@ func (s *server) exchange(w http.ResponseWriter, r *http.Request) {
 		"name":           grant.person.Name,
 		"email":          grant.person.Email,
 		"email_verified": true,
-	})
+	}
+	if grant.person.Username != "" {
+		claims["preferred_username"] = grant.person.Username
+	}
+	idToken, err := s.jwt(claims)
 	if err != nil {
 		send(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return

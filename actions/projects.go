@@ -1,0 +1,117 @@
+package actions
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/engine"
+	"app/models"
+	"app/services"
+)
+
+// CreateProject creates a project in workspace from its config source. A
+// config that doesn't load is an *engine.Error with its problems, and
+// nothing is created.
+func CreateProject(ctx context.Context, workspace *models.Workspace, by *models.User, source string) (*models.Project, error) {
+	cfg, err := services.From(ctx).ConfigEngine.Load(ctx, source, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	project := models.Project{WorkspaceID: workspace.ID}
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		return saveConfig(ctx, &project, by, source, cfg)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &project, nil
+}
+
+// SaveProjectConfig makes source the project's config, as a new version.
+// A config that doesn't load is an *engine.Error with its problems, and the
+// version in effect stays.
+func SaveProjectConfig(ctx context.Context, project *models.Project, by *models.User, source string) error {
+	cfg, err := services.From(ctx).ConfigEngine.Load(ctx, source, nil)
+	if err != nil {
+		return err
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
+		if err != nil {
+			return err
+		}
+		if err := saveConfig(ctx, &locked, by, source, cfg); err != nil {
+			return err
+		}
+		*project = locked
+		return nil
+	})
+}
+
+// LoadedConfig is the project's config in effect, loaded once per version
+// and shared by every caller.
+func LoadedConfig(ctx context.Context, project *models.Project) (*engine.ProjectConfig, error) {
+	return services.From(ctx).ConfigEngine.Config(ctx, engineKey(project), project.ConfigVersion, func(ctx context.Context) (string, error) {
+		config, err := model.Query[models.ProjectConfig]().
+			WhereEq("project_id", project.ID).
+			WhereEq("version", project.ConfigVersion).
+			First(ctx)
+		if err != nil {
+			return "", fmt.Errorf("project %d config version %d: %w", project.ID, project.ConfigVersion, err)
+		}
+		return config.Source, nil
+	})
+}
+
+// Workers are the project's workers for its config in effect.
+func Workers(ctx context.Context, project *models.Project) (*engine.Workers, error) {
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	return services.From(ctx).ConfigEngine.Workers(engineKey(project), cfg), nil
+}
+
+func saveConfig(ctx context.Context, project *models.Project, by *models.User, source string, cfg *engine.ProjectConfig) error {
+	project.Key = cfg.Project.Key
+	project.Name = cfg.Project.Name
+	project.ConfigVersion++
+
+	var err error
+	if project.ID == 0 {
+		err = model.Create(ctx, project)
+	} else {
+		err = model.Save(ctx, project)
+	}
+	if db.IsUniqueViolation(err) {
+		return &engine.Error{Problems: []engine.Problem{{
+			Path:    "key",
+			Message: fmt.Sprintf("another project in this workspace has the key %q", project.Key),
+		}}}
+	}
+	if err != nil {
+		return err
+	}
+
+	version := models.ProjectConfig{
+		ProjectID: project.ID,
+		Version:   project.ConfigVersion,
+		Source:    source,
+		CreatedAt: date.Now(ctx),
+	}
+	if by != nil {
+		version.CreatedBy = &by.ID
+	}
+	return model.Create(ctx, &version)
+}
+
+func engineKey(project *models.Project) string {
+	return strconv.FormatInt(project.ID, 10)
+}
