@@ -187,3 +187,48 @@ func BenchmarkColdStart(b *testing.B) {
 func answers(v float64) engine.Backend {
 	return func(string, []any) (any, error) { return v, nil }
 }
+
+func TestEngineKeepsAConfigPerVersion(t *testing.T) {
+	e := engine.New(engine.Settings{MaxWorkers: 2})
+	defer e.Close()
+	reads := 0
+	source := func(context.Context) (string, error) {
+		reads++
+		return config(""), nil
+	}
+
+	v1, err := e.Config(context.Background(), "APP", 1, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := e.Config(context.Background(), "APP", 1, source)
+	if again != v1 || reads != 1 {
+		t.Fatalf("version 1 must load once: %d reads", reads)
+	}
+
+	v2, _ := e.Config(context.Background(), "APP", 2, source)
+	if v2 == v1 || reads != 2 {
+		t.Fatal("a new version must load again")
+	}
+	if stale, _ := e.Config(context.Background(), "APP", 1, source); stale == v2 {
+		t.Fatal("an older version must not replace the newer one")
+	}
+	if latest, _ := e.Config(context.Background(), "APP", 2, source); latest != v2 {
+		t.Fatal("the newer version must stay")
+	}
+
+	e.Forget("APP")
+	if fresh, _ := e.Config(context.Background(), "APP", 2, source); fresh == v2 {
+		t.Fatal("a forgotten project must load again")
+	}
+}
+
+func TestEngineConfigReportsProblems(t *testing.T) {
+	e := engine.New(engine.Settings{MaxWorkers: 2})
+	defer e.Close()
+	_, err := e.Config(context.Background(), "APP", 1, func(context.Context) (string, error) { return "return 1", nil })
+	var problems *engine.Error
+	if !errors.As(err, &problems) {
+		t.Fatalf("got %v", err)
+	}
+}

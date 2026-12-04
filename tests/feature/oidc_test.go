@@ -45,6 +45,7 @@ func TestSigningInProvisionsAnAccount(t *testing.T) {
 		AssertProp("signedInAs", "Priya Shah")
 	client.AssertDatabaseHas("users", db.Values{
 		"email":        "priya@example.test",
+		"handle":       "priya_shah",
 		"oidc_issuer":  issuer,
 		"oidc_subject": "priya",
 	})

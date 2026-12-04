@@ -9,6 +9,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models (and `CurrentUser`).
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
+- `actions/` — Domain operations shared by handlers, jobs and seeders: workspaces, projects and their config versions, user handles.
 - `commands/` — Console commands.
 - `jobs/` — Queued jobs.
 - `database/` — Migrations, seeders, and factories.

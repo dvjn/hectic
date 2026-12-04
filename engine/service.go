@@ -28,6 +28,12 @@ type Engine struct {
 
 	mu       sync.Mutex
 	projects map[string]*Workers
+	configs  map[string]loaded
+}
+
+type loaded struct {
+	version int
+	cfg     *ProjectConfig
 }
 
 func New(s Settings) *Engine {
@@ -40,11 +46,43 @@ func New(s Settings) *Engine {
 		capacity.keepStandby(s.Standby, func(ctx context.Context) (*luau.VM, error) { return standbyVM(ctx, limits) })
 	}
 	s.Workers.Capacity = capacity
-	return &Engine{limits: s.Limits, capacity: capacity, workers: s.Workers, projects: map[string]*Workers{}}
+	return &Engine{limits: s.Limits, capacity: capacity, workers: s.Workers, projects: map[string]*Workers{}, configs: map[string]loaded{}}
 }
 
 func (e *Engine) Load(ctx context.Context, src string, host Backend) (*ProjectConfig, error) {
 	return load(ctx, src, host, e.limits)
+}
+
+// Config is a project's config at version, loaded from source the first
+// time it is asked for and kept until a later version is asked for or the
+// project is forgotten.
+func (e *Engine) Config(ctx context.Context, key string, version int, source func(context.Context) (string, error)) (*ProjectConfig, error) {
+	e.mu.Lock()
+	l, ok := e.configs[key]
+	e.mu.Unlock()
+	if ok && l.version == version {
+		return l.cfg, nil
+	}
+
+	src, err := source(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := e.Load(ctx, src, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if l, ok := e.configs[key]; ok && l.version >= version {
+		if l.version == version {
+			return l.cfg, nil
+		}
+		return cfg, nil
+	}
+	e.configs[key] = loaded{version, cfg}
+	return cfg, nil
 }
 
 // Workers are a project's workers, keyed by whatever names the project
@@ -68,6 +106,7 @@ func (e *Engine) Forget(key string) {
 	e.mu.Lock()
 	ws, ok := e.projects[key]
 	delete(e.projects, key)
+	delete(e.configs, key)
 	e.mu.Unlock()
 	if ok {
 		ws.Close()
@@ -82,6 +121,7 @@ func (e *Engine) Close() {
 	e.mu.Lock()
 	projects := e.projects
 	e.projects = map[string]*Workers{}
+	e.configs = map[string]loaded{}
 	e.mu.Unlock()
 	for _, ws := range projects {
 		ws.Close()

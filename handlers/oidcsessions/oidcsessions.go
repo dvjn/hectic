@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
 
+	"app/actions"
 	"app/models"
 	"app/services"
 )
@@ -34,6 +35,7 @@ type pendingLogin struct {
 
 type claims struct {
 	Name          string `json:"name"`
+	Username      string `json:"preferred_username"`
 	Email         string `json:"email"`
 	EmailVerified *bool  `json:"email_verified"`
 }
@@ -161,9 +163,15 @@ func findOrProvision(ctx context.Context, issuer, subject string, profile claims
 		return nil, err
 	}
 
+	handle, err := actions.FreeHandle(ctx, profile.Username, profile.Email)
+	if err != nil {
+		return nil, err
+	}
+
 	now := date.Now(ctx)
 	user = models.User{
 		Name:            cmp.Or(profile.Name, profile.Email),
+		Handle:          handle,
 		Email:           profile.Email,
 		EmailVerifiedAt: &now,
 		OIDCIssuer:      &issuer,
