@@ -38,14 +38,40 @@ jobs:
               with:
                   go-version-file: go.mod
 
+            - uses: jdx/mise-action@v3
+              with:
+                  working_directory: engine/luau
+                  install_args: rust zig github:rust-cross/cargo-zigbuild
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/registry
+                      engine/luau/crate/target
+                  key: luau-${{ runner.os }}-${{ hashFiles('engine/luau/crate/Cargo.lock', 'engine/luau/crate/src/**', 'engine/luau/mise.lock') }}
+                  restore-keys: luau-${{ runner.os }}-
+
+            - name: Build the Luau runtime
+              working-directory: engine/luau
+              run: mise run build
+              env:
+                  MISE_TASK_RUN_AUTO_INSTALL: 'false'
+
             - name: Check formatting
               run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
 
             - name: Vet
               run: go vet ./...
+              env:
+                  CC: zig cc -target x86_64-linux-gnu
+                  CXX: zig c++ -target x86_64-linux-gnu
 
             - name: Test
               run: go test ./...
+              env:
+                  CC: zig cc -target x86_64-linux-gnu
+                  CXX: zig c++ -target x86_64-linux-gnu
+                  DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
 
     frontend:
         name: Frontend

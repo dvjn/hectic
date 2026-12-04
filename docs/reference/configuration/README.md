@@ -92,7 +92,7 @@ A hook or guard rejects a change by returning `false` and a message, and allows 
 
 Configurations are written in Luau, a dialect of Lua, and run in a sandbox:
 
-- Available: `string`, `table`, `math`, `utf8`, and the modules above.
+- Available: `string`, `table`, `math` (without `random`), `utf8`, and the modules above.
 - Not available: `io`, `os`, `load`, `debug`, and `require` of anything else.
 - Each run of a hook, guard, computed field, job or command has a time and memory limit. Going over it is an error in that run.
 - Nothing is shared between runs: there are no globals to keep state in.
