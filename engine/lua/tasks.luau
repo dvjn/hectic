@@ -15,17 +15,23 @@ local data = setmetatable({}, { __mode = "k" })
 
 local methods = {}
 
+-- A proposed task is the one a before hook gets: its writable attributes can
+-- be assigned, and Go reads them back once the hook returns.
+local WRITABLE = { title = true, description = true, tags = true, parent = true, fields = true }
+
 local function newTask(attrs)
   local t = setmetatable({}, Task)
   local d = {}
   for k, v in attrs do
     d[k] = kernel.decode(v)
   end
-  if type(d.fields) == "table" then
-    table.freeze(d.fields)
-  end
-  if type(d.tags) == "table" then
-    table.freeze(d.tags)
+  if not d.proposed then
+    if type(d.fields) == "table" then
+      table.freeze(d.fields)
+    end
+    if type(d.tags) == "table" then
+      table.freeze(d.tags)
+    end
   end
   data[t] = d
   return t
@@ -57,8 +63,18 @@ Task.__index = function(t, k)
   return full(t)[k]
 end
 
-Task.__newindex = function()
-  error("tasks can't be changed here", 2)
+Task.__newindex = function(t, k, v)
+  local d = data[t]
+  if not d.proposed then
+    error("tasks can only be assigned to in a before hook; use task:update", 2)
+  end
+  if not WRITABLE[k] then
+    error(("%s can't be assigned: the writable attributes are title, description, tags, parent and fields"):format(tostring(k)), 2)
+  end
+  if (k == "fields" or k == "tags") and type(v) ~= "table" then
+    error(("%s must be a table"):format(k), 2)
+  end
+  d[k] = v
 end
 
 Task.__eq = function(a, b)
@@ -71,8 +87,60 @@ end
 
 kernel.value_type(Task, "$task", function(t)
   local d = data[t]
-  return { id = d.id, key = d.key }
+  if not d.proposed then
+    return { id = d.id, key = d.key }
+  end
+  local out = { proposed = true, id = d.id, key = d.key }
+  for k in WRITABLE do
+    out[k] = kernel.encode(d[k])
+  end
+  return out
 end, newTask)
+
+-- The proposed task a call was given, to send back once it returns.
+function kernel.proposed(v)
+  return getmetatable(v) == "task" and data[v].proposed == true
+end
+
+-- The change hooks and guards receive: plain data, read-only.
+local function freeze(v)
+  if type(v) == "table" and getmetatable(v) == nil and not table.isfrozen(v) then
+    for _, x in v do
+      freeze(x)
+    end
+    table.freeze(v)
+  end
+  return v
+end
+
+kernel.value_type({ __metatable = "change" }, "$change", function()
+  error("a change can't be passed back", 2)
+end, function(inner)
+  return freeze(kernel.decode(inner))
+end)
+
+local function writes(self, name)
+  if getmetatable(self) ~= "task" then
+    error(("call %s with a colon: task:%s(...)"):format(name, name), 3)
+  end
+  kernel.runtime_only("task:" .. name)
+end
+
+function methods.transition(self, status, opts)
+  writes(self, "transition")
+  if type(status) ~= "string" then
+    error("task:transition takes a status name", 2)
+  end
+  return kernel.decode(kernel.host("task.transition", data[self].id, status, kernel.encode(opts or {})))
+end
+
+function methods.update(self, attrs, opts)
+  writes(self, "update")
+  if type(attrs) ~= "table" then
+    error("task:update takes a table: task:update { ... }", 2)
+  end
+  return kernel.decode(kernel.host("task.update", data[self].id, kernel.encode(attrs), kernel.encode(opts or {})))
+end
 
 function methods.children(self, query)
   if getmetatable(self) ~= "task" then

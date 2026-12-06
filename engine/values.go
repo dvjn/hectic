@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"sort"
 	"time"
@@ -57,6 +59,29 @@ type Task struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	StatusChangedAt time.Time
+	// Proposed makes it the task a before hook edits: its writable
+	// attributes can be assigned, and the call returns it as Edits.
+	Proposed bool
+}
+
+// Edits is what a before hook left on its proposed task. Field values are
+// what fromWire reads; a field it removed is missing.
+type Edits struct {
+	Title       string
+	Description string
+	Tags        []string
+	Parent      *TaskRef
+	Fields      map[string]any
+}
+
+// Change is what hooks and guards are told about the change they run on.
+type Change struct {
+	Old        *Task
+	From, To   string
+	Transition string
+	Comment    string
+	Actor      *User
+	Source     map[string]any
 }
 
 // TaskRef names a task without its attributes. Lua loads them through the
@@ -117,6 +142,9 @@ func fromWire(v any) (any, error) {
 					return time.Duration(n * float64(time.Second)), nil
 				case "$task":
 					m, _ := inner.(map[string]any)
+					if m["proposed"] == true {
+						return editsFromWire(m)
+					}
 					id, _ := m["id"].(float64)
 					key, _ := m["key"].(string)
 					return TaskRef{ID: int64(id), Key: key}, nil
@@ -176,6 +204,25 @@ func toWire(v any) any {
 		return map[string]any{"$task": map[string]any{"id": x.ID, "key": x.Key}}
 	case User:
 		return map[string]any{"$user": map[string]any{"id": x.ID, "handle": x.Handle, "name": x.Name}}
+	case *User:
+		if x == nil {
+			return nil
+		}
+		return toWire(*x)
+	case Change:
+		m := map[string]any{"source": toWire(x.Source)}
+		if x.Old != nil {
+			m["old"] = x.Old.wire()
+		}
+		for k, v := range map[string]string{"from": x.From, "to": x.To, "transition": x.Transition, "comment": x.Comment} {
+			if v != "" {
+				m[k] = v
+			}
+		}
+		if x.Actor != nil {
+			m["actor"] = toWire(*x.Actor)
+		}
+		return map[string]any{"$change": m}
 	case []Task:
 		out := make([]any, len(x))
 		for i := range x {
@@ -227,7 +274,70 @@ func (t Task) wire() map[string]any {
 	if t.Parent != nil {
 		attrs["parent"] = toWire(*t.Parent)
 	}
+	if t.Proposed {
+		attrs["proposed"] = true
+	}
 	return map[string]any{"$task": attrs}
+}
+
+func editsFromWire(m map[string]any) (Edits, error) {
+	var e Edits
+	if s, ok := m["title"].(string); ok {
+		e.Title = s
+	}
+	if s, ok := m["description"].(string); ok {
+		e.Description = s
+	}
+	tags, err := fromWire(m["tags"])
+	if err != nil {
+		return e, err
+	}
+	e.Tags = []string{}
+	switch list := tags.(type) {
+	case []any:
+		for _, t := range list {
+			s, ok := t.(string)
+			if !ok {
+				return e, fmt.Errorf("tags: must be strings, got %v", t)
+			}
+			e.Tags = append(e.Tags, s)
+		}
+	case nil:
+	case map[string]any:
+		if len(list) > 0 {
+			return e, errors.New("tags: must be a list of strings")
+		}
+	default:
+		return e, errors.New("tags: must be a list of strings")
+	}
+	if p, err := fromWire(m["parent"]); err != nil {
+		return e, err
+	} else if ref, ok := p.(TaskRef); ok {
+		e.Parent = &ref
+	} else if p != nil {
+		return e, errors.New("parent: must be a task or nil")
+	}
+	e.Fields = map[string]any{}
+	if fv, ok := m["fields"].(map[string]any); ok {
+		for k, v := range fv {
+			n, err := fromWire(v)
+			if err != nil {
+				return e, err
+			}
+			e.Fields[k] = n
+		}
+	}
+	return e, nil
+}
+
+// SplitEdits takes a before hook's edits off the end of what it returned.
+func SplitEdits(res []any) ([]any, Edits, error) {
+	if len(res) > 0 {
+		if e, ok := res[len(res)-1].(Edits); ok {
+			return res[:len(res)-1], e, nil
+		}
+	}
+	return res, Edits{}, errors.New("engine: the call didn't return its proposed task")
 }
 
 func sortedKeys(m map[string]any) []string {

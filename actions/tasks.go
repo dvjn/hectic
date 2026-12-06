@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
-	"uuid"
 
 	"app/engine"
 	"app/models"
@@ -73,7 +72,8 @@ type Move struct {
 }
 
 // CreateTask creates a task in its workflow's initial status. A task that
-// breaks the project's rules is *Invalid, and nothing is saved.
+// breaks the project's rules, or that a before hook refuses, is *Invalid,
+// and nothing is saved.
 func CreateTask(ctx context.Context, project *models.Project, actor *models.User, in NewTask) (*models.Task, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
@@ -95,8 +95,18 @@ func CreateTask(ctx context.Context, project *models.Project, actor *models.User
 	if err := apply(ctx, project, p, &task, edit, true); err != nil {
 		return nil, err
 	}
+	c, err := link(ctx, actor, "a new "+typ.Name)
+	if err != nil {
+		return nil, err
+	}
+	r := &hooks{project: project, cfg: cfg, chain: c}
+	e := event{name: "task.create", typ: task.Type}
 
+	var row *models.TaskChange
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if err := r.before(ctx, e, &task, engine.Change{}, true); err != nil {
+			return err
+		}
 		locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
 		if err != nil {
 			return err
@@ -114,27 +124,34 @@ func CreateTask(ctx context.Context, project *models.Project, actor *models.User
 		if err := model.Create(ctx, &task); err != nil {
 			return err
 		}
-		return record(ctx, &task, actor, change{kind: models.Created, diff: diff(nil, flat(&task))})
+		row, err = record(ctx, &task, c, change{kind: models.Created, diff: diff(nil, flat(&task))})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	r.after(ctx, e, &task, engine.Change{}, row)
 	return &task, nil
 }
 
 // UpdateTask changes a task's writable attributes and fields in one change.
-// A change that changes nothing saves nothing.
+// A change that changes nothing saves nothing and runs no hooks.
 func UpdateTask(ctx context.Context, project *models.Project, actor *models.User, task *models.Task, edit TaskEdit) error {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return err
 	}
 
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	var r *hooks
+	var e event
+	var c engine.Change
+	var row *models.TaskChange
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		locked, err := lockTask(ctx, task)
 		if err != nil {
 			return err
 		}
+		original := clone(locked)
 		before := flat(&locked)
 		if err := apply(ctx, project, cfg.Project, &locked, edit, false); err != nil {
 			return err
@@ -145,12 +162,36 @@ func UpdateTask(ctx context.Context, project *models.Project, actor *models.User
 			return nil
 		}
 
+		ch, err := link(ctx, actor, locked.Key(project)+" updated")
+		if err != nil {
+			return err
+		}
+		r = &hooks{project: project, cfg: cfg, chain: ch}
+		e = event{name: "task.update", typ: locked.Type, changed: changedNames(d)}
+		if c, err = r.changeFor(ctx, e, nil, &original, engine.Change{Comment: edit.Comment}); err != nil {
+			return err
+		}
+		if err := r.before(ctx, e, &locked, c, true); err != nil {
+			return err
+		}
+		if d = diff(before, flat(&locked)); len(d) == 0 {
+			*task = locked
+			return nil
+		}
+
 		if err := model.Save(ctx, &locked); err != nil {
 			return err
 		}
 		*task = locked
-		return record(ctx, task, actor, change{kind: models.Updated, diff: d, comment: edit.Comment})
+		row, err = record(ctx, task, ch, change{kind: models.Updated, diff: d, comment: edit.Comment})
+		return err
 	})
+	if err != nil || row == nil {
+		return err
+	}
+	e.changed = changedNames(row.Diff.V)
+	r.after(ctx, e, task, c, row)
+	return nil
 }
 
 // TransitionTask moves a task to another status. A move to the current
@@ -162,7 +203,11 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 	}
 	p := cfg.Project
 
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	var r *hooks
+	var e event
+	var c engine.Change
+	var row *models.TaskChange
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		locked, err := lockTask(ctx, task)
 		if err != nil {
 			return err
@@ -181,6 +226,12 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 			return invalid("status", fmt.Sprintf("no transition moves %s to %s", locked.Status, move.To))
 		}
 
+		ch, err := link(ctx, actor, fmt.Sprintf("%s → %s", locked.Key(project), move.To))
+		if err != nil {
+			return err
+		}
+		r = &hooks{project: project, cfg: cfg, chain: ch}
+		original := clone(locked)
 		before := flat(&locked)
 		from := locked.Status
 		// The move's fields are checked in the status it moves to, and a field
@@ -190,7 +241,17 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		if err := apply(ctx, project, p, &locked, edit, false); err != nil {
 			return err
 		}
+		e = event{name: "task.transition", typ: locked.Type, from: from, to: move.To, transition: t.Name}
+		if c, err = r.changeFor(ctx, e, t, &original, engine.Change{From: from, To: move.To, Transition: t.Name, Comment: move.Comment}); err != nil {
+			return err
+		}
+		if err := r.before(ctx, e, &locked, c, true); err != nil {
+			return err
+		}
 		if err := requires(t, &locked, move.Comment); err != nil {
+			return err
+		}
+		if err := r.guard(ctx, t, &locked, c); err != nil {
 			return err
 		}
 		for _, f := range p.Fields {
@@ -204,14 +265,29 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		}
 		*task = locked
 
-		c := change{kind: models.Transitioned, diff: diff(before, flat(&locked)), comment: move.Comment, from: from, to: move.To, transition: t.Name}
-		return record(ctx, task, actor, c)
+		row, err = record(ctx, task, ch, change{kind: models.Transitioned, diff: diff(before, flat(&locked)), comment: move.Comment, from: from, to: move.To, transition: t.Name})
+		return err
 	})
+	if err != nil || row == nil {
+		return err
+	}
+	r.after(ctx, e, task, c, row)
+	return nil
 }
 
 // DeleteTask deletes a task with no children. Its history keeps a snapshot.
 func DeleteTask(ctx context.Context, project *models.Project, actor *models.User, task *models.Task) error {
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return err
+	}
+
+	var r *hooks
+	var e event
+	var c engine.Change
+	var row *models.TaskChange
+	var deleted models.Task
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		locked, err := lockTask(ctx, task)
 		if err != nil {
 			return err
@@ -224,15 +300,41 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 			return invalid("children", fmt.Sprintf("has %d child tasks: delete or move them first", children))
 		}
 
+		ch, err := link(ctx, actor, locked.Key(project)+" deleted")
+		if err != nil {
+			return err
+		}
+		r = &hooks{project: project, cfg: cfg, chain: ch}
+		e = event{name: "task.delete", typ: locked.Type}
+		if c, err = r.changeFor(ctx, e, nil, &locked, engine.Change{}); err != nil {
+			return err
+		}
+		if err := r.before(ctx, e, &locked, c, false); err != nil {
+			return err
+		}
+
 		snapshot := flat(&locked)
 		snapshot["key"] = locked.Key(project)
 		snapshot["type"] = locked.Type
 		snapshot["status"] = locked.Status
+		deleted = clone(locked)
 		if err := model.Delete(ctx, &locked); err != nil {
 			return err
 		}
-		return record(ctx, &locked, actor, change{kind: models.Deleted, snapshot: snapshot})
+		row, err = record(ctx, &locked, ch, change{kind: models.Deleted, snapshot: snapshot})
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	r.after(ctx, e, &deleted, c, row)
+	return nil
+}
+
+func clone(t models.Task) models.Task {
+	t.Fields.V = maps.Clone(t.Fields.V)
+	t.Tags.V = slices.Clone(t.Tags.V)
+	return t
 }
 
 // apply sets the edited attributes and fields on task and checks the
@@ -445,14 +547,15 @@ type change struct {
 	transition string
 }
 
-func record(ctx context.Context, task *models.Task, actor *models.User, c change) error {
+func record(ctx context.Context, task *models.Task, ch *chain, c change) (*models.TaskChange, error) {
 	row := models.TaskChange{
 		ProjectID: task.ProjectID,
 		TaskID:    task.ID,
-		ChainID:   uuid.NewV7(),
+		ChainID:   ch.id,
+		Depth:     ch.depth,
 		Kind:      c.kind,
 		Diff:      db.JSON[map[string]models.Diff]{V: c.diff},
-		Source:    db.JSON[models.ChangeSource]{V: models.ChangeSource{Kind: "user"}},
+		Source:    db.JSON[models.ChangeSource]{V: ch.source},
 		CreatedAt: date.Now(ctx),
 	}
 	if row.Diff.V == nil {
@@ -470,8 +573,8 @@ func record(ctx context.Context, task *models.Task, actor *models.User, c change
 	if c.transition != "" {
 		row.Transition = &c.transition
 	}
-	if actor != nil {
-		row.ActorID = &actor.ID
+	if ch.actor != nil {
+		row.ActorID = &ch.actor.ID
 	}
-	return model.Create(ctx, &row)
+	return &row, model.Create(ctx, &row)
 }

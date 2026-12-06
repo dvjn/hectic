@@ -70,8 +70,11 @@ type Diff struct {
 	New any `json:"new"`
 }
 
-// ChangeSource is where a change came from. Only "user" exists until hooks,
-// jobs and commands make changes.
+// ChangeSource is where a change came from: "user", with the view it was
+// made from if any, or "hook", with the hook's event and line.
 type ChangeSource struct {
-	Kind string `json:"kind"`
+	Kind  string `json:"kind"`
+	View  string `json:"view,omitempty"`
+	Event string `json:"event,omitempty"`
+	Line  int    `json:"line,omitempty"`
 }

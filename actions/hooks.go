@@ -1,0 +1,323 @@
+package actions
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"uuid"
+
+	"app/engine"
+	"app/models"
+)
+
+// MaxChain is how many changes deep a chain may go: a change, the changes
+// its after hooks make, theirs, and so on.
+const MaxChain = 5
+
+// chain is the run of changes one change started through after hooks.
+type chain struct {
+	id     uuid.UUID
+	depth  int // of the change being made; the first is 1
+	actor  *models.User
+	source models.ChangeSource
+	trail  []string
+	// nested is set inside a host call: the calling VM is busy, so functions
+	// run in a fresh one rather than wait for a worker.
+	nested bool
+}
+
+type chainKey struct{}
+
+// FromView marks the changes made with ctx as made from a view, so hooks
+// can tell with change.source.view.
+func FromView(ctx context.Context, view string) context.Context {
+	return context.WithValue(ctx, chainKey{}, &chain{source: models.ChangeSource{Kind: "user", View: view}})
+}
+
+// link is the chain a new change joins: the one its caller runs in, or a
+// new one it starts. step names the change for the chain's trail.
+func link(ctx context.Context, actor *models.User, step string) (*chain, error) {
+	c := &chain{id: uuid.NewV7(), depth: 1, actor: actor, source: models.ChangeSource{Kind: "user"}}
+	if up, ok := ctx.Value(chainKey{}).(*chain); ok {
+		if up.id == uuid.Nil() {
+			c.source = up.source
+		} else {
+			c = &chain{id: up.id, depth: up.depth + 1, actor: up.actor, source: up.source, trail: up.trail, nested: up.nested}
+		}
+	}
+	c.trail = append(slices.Clip(c.trail), step)
+	if c.depth > MaxChain {
+		return nil, invalid("change", fmt.Sprintf("a chain may be at most %d changes deep: %s", MaxChain, strings.Join(c.trail, ", ")))
+	}
+	return c, nil
+}
+
+// event is what a hook's filter is matched against.
+type event struct {
+	name                 string
+	typ                  string
+	from, to, transition string
+	changed              []string // attributes and field names
+}
+
+func (e event) matches(h *engine.Hook) bool {
+	f := h.Filter
+	in := func(list []string, v string) bool { return list == nil || slices.Contains(list, v) }
+	if h.Event != e.name || !in(f.Types, e.typ) || !in(f.From, e.from) || !in(f.To, e.to) || !in(f.Transitions, e.transition) {
+		return false
+	}
+	return f.Fields == nil || slices.ContainsFunc(f.Fields, func(n string) bool { return slices.Contains(e.changed, n) })
+}
+
+// changedNames turns a history diff's keys into the names a fields filter uses.
+func changedNames(d map[string]models.Diff) []string {
+	var out []string
+	for k := range d {
+		out = append(out, strings.TrimPrefix(k, "fields."))
+	}
+	return out
+}
+
+// hooks runs a project's functions for one change.
+type hooks struct {
+	project *models.Project
+	cfg     *engine.ProjectConfig
+	chain   *chain
+}
+
+func (r *hooks) call(ctx context.Context, fn engine.Handler, writes bool, args ...any) ([]any, error) {
+	host := Backend(ctx, r.project, r.chain.actor)
+	if writes {
+		host = r.writer(ctx, host)
+	}
+	if r.chain.nested {
+		return r.cfg.Call(ctx, host, fn, args...)
+	}
+	workers, err := Workers(ctx, r.project)
+	if err != nil {
+		return nil, err
+	}
+	return workers.Call(ctx, host, fn, args...)
+}
+
+func (r *hooks) value(ctx context.Context, task *models.Task) (engine.Task, error) {
+	values, err := taskValues(ctx, r.project, r.cfg, []models.Task{*task})
+	if err != nil {
+		return engine.Task{}, err
+	}
+	v := values[0]
+	if task.ID == 0 {
+		v.Key = ""
+	}
+	return v, nil
+}
+
+func (r *hooks) change(c engine.Change) engine.Change {
+	if r.chain.actor != nil {
+		c.Actor = &engine.User{ID: r.chain.actor.ID, Handle: r.chain.actor.Handle, Name: r.chain.actor.Name}
+	}
+	src := map[string]any{"kind": r.chain.source.Kind}
+	if r.chain.source.View != "" {
+		src["view"] = r.chain.source.View
+	}
+	c.Source = src
+	return c
+}
+
+// before runs the before hooks for e on the proposed task. With edits, each
+// hook may change it, and the result is checked against the project's rules
+// before the next hook sees it.
+func (r *hooks) before(ctx context.Context, e event, task *models.Task, c engine.Change, edits bool) error {
+	c = r.change(c)
+	for _, h := range r.cfg.Project.Hooks {
+		if h.Phase != "before" || !e.matches(h) {
+			continue
+		}
+		sent, err := r.value(ctx, task)
+		if err != nil {
+			return err
+		}
+		sent.Proposed = edits
+		res, err := r.call(ctx, h.Fn, false, sent, c)
+		if err != nil {
+			return invalid("change", err.Error())
+		}
+		if edits {
+			var got engine.Edits
+			if res, got, err = engine.SplitEdits(res); err != nil {
+				return err
+			}
+			if err := apply(ctx, r.project, r.cfg.Project, task, editFrom(sent, got), task.ID == 0); err != nil {
+				return err
+			}
+		}
+		if msg, ok := refused(res); ok {
+			if msg == "" {
+				msg = fmt.Sprintf("refused by the before hook at line %d", h.Line)
+			}
+			return invalid("change", msg)
+		}
+	}
+	return nil
+}
+
+// guard runs a transition's guard on the task as it would be saved.
+func (r *hooks) guard(ctx context.Context, t *engine.Transition, task *models.Task, c engine.Change) error {
+	if t.Guard == "" {
+		return nil
+	}
+	v, err := r.value(ctx, task)
+	if err != nil {
+		return err
+	}
+	res, err := r.call(ctx, t.Guard, false, v, r.change(c))
+	if err != nil {
+		return invalid("change", err.Error())
+	}
+	if msg, ok := refused(res); ok {
+		if msg == "" {
+			msg = fmt.Sprintf("refused by the %s transition's guard", cmp.Or(t.Name, "move's"))
+		}
+		return invalid("change", msg)
+	}
+	return nil
+}
+
+// has reports whether any hook runs in phase for e.
+func (r *hooks) has(phase string, e event) bool {
+	return slices.ContainsFunc(r.cfg.Project.Hooks, func(h *engine.Hook) bool { return h.Phase == phase && e.matches(h) })
+}
+
+// changeFor fills in the change's old task, when a hook or the guard will
+// see it.
+func (r *hooks) changeFor(ctx context.Context, e event, t *engine.Transition, old *models.Task, c engine.Change) (engine.Change, error) {
+	if !r.has("before", e) && !r.has("after", e) && (t == nil || t.Guard == "") {
+		return c, nil
+	}
+	v, err := r.value(ctx, old)
+	if err != nil {
+		return c, err
+	}
+	c.Old = &v
+	return c, nil
+}
+
+// after runs the after hooks for e once the change is saved. The changes
+// they make join the chain. An error stops only its own hook, and is kept
+// on the change's history row.
+func (r *hooks) after(ctx context.Context, e event, saved *models.Task, c engine.Change, row *models.TaskChange) {
+	if !r.has("after", e) {
+		return
+	}
+	task, err := r.value(ctx, saved)
+	if err != nil {
+		return
+	}
+	c = r.change(c)
+	var failures []any
+	for _, h := range r.cfg.Project.Hooks {
+		if h.Phase != "after" || !e.matches(h) {
+			continue
+		}
+		next := &chain{
+			id: r.chain.id, depth: r.chain.depth, actor: r.chain.actor, trail: r.chain.trail,
+			source: models.ChangeSource{Kind: "hook", Event: h.Event, Line: h.Line},
+		}
+		hctx := context.WithValue(ctx, chainKey{}, next)
+		if _, err := r.call(hctx, h.Fn, true, task, c); err != nil {
+			failures = append(failures, map[string]any{"line": h.Line, "message": err.Error()})
+		}
+	}
+	if len(failures) > 0 && row != nil {
+		row.Error = &db.JSON[map[string]any]{V: map[string]any{"after": failures}}
+		_ = model.Save(ctx, row)
+	}
+}
+
+// refused reads a hook or guard's results: false, with an optional message,
+// refuses the change.
+func refused(res []any) (string, bool) {
+	if len(res) == 0 || res[0] != false {
+		return "", false
+	}
+	if len(res) > 1 {
+		if s, ok := res[1].(string); ok {
+			return s, true
+		}
+	}
+	return "", true
+}
+
+// editFrom is the edit that turns the task a hook was sent into the one it
+// left.
+func editFrom(sent engine.Task, got engine.Edits) TaskEdit {
+	var edit TaskEdit
+	if got.Title != sent.Title {
+		edit.Title = &got.Title
+	}
+	if got.Description != sent.Description {
+		edit.Description = &got.Description
+	}
+	if !slices.Equal(got.Tags, sent.Tags) && (len(got.Tags) > 0 || len(sent.Tags) > 0) {
+		edit.Tags = &got.Tags
+	}
+	switch {
+	case got.Parent == nil && sent.Parent != nil:
+		edit.RemoveParent = true
+	case got.Parent != nil && (sent.Parent == nil || sent.Parent.ID != got.Parent.ID):
+		edit.ParentID = &got.Parent.ID
+	}
+	names := map[string]bool{}
+	for k := range sent.Fields {
+		names[k] = true
+	}
+	for k := range got.Fields {
+		names[k] = true
+	}
+	for name := range names {
+		before, after := inputValue(sent.Fields[name]), inputValue(got.Fields[name])
+		if !reflect.DeepEqual(before, after) {
+			if edit.Fields == nil {
+				edit.Fields = map[string]any{}
+			}
+			edit.Fields[name] = after
+		}
+	}
+	return edit
+}
+
+// inputValue turns a value from Lua into the form storeField reads: users
+// and tasks by id, q.none as no value.
+func inputValue(v any) any {
+	switch x := v.(type) {
+	case engine.User:
+		return x.ID
+	case engine.TaskRef:
+		return x.ID
+	case engine.None:
+		return nil
+	case []string:
+		out := make([]any, len(x))
+		for i, s := range x {
+			out[i] = s
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = inputValue(item)
+		}
+		return out
+	case map[string]any:
+		if len(x) == 0 {
+			return []any{}
+		}
+	}
+	return v
+}
