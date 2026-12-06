@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"testing"
 	"time"
 
@@ -398,5 +399,103 @@ return h.project {
 	}
 	if s := values["summary"]; s.Err != nil || s.Value != "APP-2 under Checkout by Divya, 1 open, 1 mine, true" {
 		t.Fatalf("summary %+v", s)
+	}
+}
+
+func TestMovesReturnToThePageTheyCameFrom(t *testing.T) {
+	k := newKanban(t)
+	task := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
+	workspace, err := model.Find[models.Workspace](k.client.Context(), k.project.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := fmt.Sprintf("/w/%s/%s", workspace.Slug, k.project.Key)
+	page := fmt.Sprintf("%s/tasks/%d", board, task.Number)
+
+	client := k.client.ActingAs(k.user)
+	client.Get(board).AssertOK()
+	visit := client.WithHeader("X-Inertia", "true").WithHeader("X-Requested-With", "XMLHttpRequest").
+		WithHeader("Accept", "text/html, application/xhtml+xml")
+	version := visit.Get(page).Header.Get("X-Inertia-Version")
+	visit = visit.WithHeader("X-Inertia-Version", version)
+	visit.Get(page).AssertOK()
+
+	visit = visit.WithoutRedirects()
+	visit.Post(page+"/moves", url.Values{"to": {"review"}}).AssertRedirect(page)
+	visit.Post(page+"/moves", url.Values{"to": {"doing"}}).AssertRedirect(page)
+}
+
+func TestDeletingReturnsToTheViewTheTaskWasOpenedFrom(t *testing.T) {
+	k := newKanban(t)
+	workspace, err := model.Find[models.Workspace](k.client.Context(), k.project.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := fmt.Sprintf("/w/%s/%s", workspace.Slug, k.project.Key)
+	client := k.client.ActingAs(k.user).WithoutRedirects()
+
+	first := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
+	client.Delete(fmt.Sprintf("%s/tasks/%d?view=bugs", project, first.Number)).AssertRedirect(project + "/views/bugs")
+
+	second := k.create(t, actions.NewTask{Type: "story", Title: "Wishlist"})
+	client.Delete(fmt.Sprintf("%s/tasks/%d?view=https://example.org", project, second.Number)).AssertRedirect(project)
+}
+
+func TestFieldsWithStatusesHoldValuesOnlyThere(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `local h = require("hectic")
+local f = require("hectic.fields")
+
+return h.project {
+  key = "OPS",
+  name = "Operations",
+  types = { task = { label = "Task" } },
+  fields = { reason = f.text { label = "Reason", statuses = { "done" } } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "todo", to = "done", ask = { "reason" } }, { from = "done", to = "todo" } },
+    },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := actions.CreateTask(ctx, project, &user, actions.NewTask{Type: "task", Title: "Rotate keys"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = actions.UpdateTask(ctx, project, &user, task, actions.TaskEdit{Fields: map[string]any{"reason": "Not needed"}})
+	if got := problems(t, err)["fields.reason"]; got != "doesn't apply in todo" {
+		t.Fatalf("setting it in todo: %q", got)
+	}
+
+	if err := actions.TransitionTask(ctx, project, &user, task, actions.Move{To: "done", Fields: map[string]any{"reason": "Not needed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if task.Fields.V["reason"] != "Not needed" {
+		t.Fatalf("moving in: %v", task.Fields.V)
+	}
+
+	if err := actions.TransitionTask(ctx, project, &user, task, actions.Move{To: "todo"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, held := task.Fields.V["reason"]; held {
+		t.Fatalf("moving out kept it: %v", task.Fields.V)
+	}
+	last, err := model.Query[models.TaskChange]().WhereEq("task_id", task.ID).OrderByDesc("id").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, recorded := last.Diff.V["fields.reason"]; !recorded {
+		t.Fatalf("the move out didn't record the cleared reason: %v", last.Diff.V)
 	}
 }

@@ -38,7 +38,7 @@ func ComputedFields(ctx context.Context, project *models.Project, task *models.T
 
 	out := map[string]Computed{}
 	for _, f := range cfg.Project.Fields {
-		if f.Kind != engine.Computed || !appliesTo(f, task.Type) {
+		if f.Kind != engine.Computed || !f.Applies(task.Type, task.Status) {
 			continue
 		}
 		res, err := workers.Call(ctx, Backend(ctx, project, viewer), f.Value, values[0])
@@ -219,16 +219,4 @@ func fieldValue(f *engine.Field, stored any, users map[int64]engine.User, keys m
 		return refs[0], true
 	}
 	return nil, false
-}
-
-func appliesTo(f *engine.Field, typ string) bool {
-	if f.Types == nil {
-		return true
-	}
-	for _, t := range f.Types {
-		if t == typ {
-			return true
-		}
-	}
-	return false
 }

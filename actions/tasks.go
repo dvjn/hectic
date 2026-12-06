@@ -182,6 +182,10 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		}
 
 		before := flat(&locked)
+		from := locked.Status
+		// The move's fields are checked in the status it moves to, and a field
+		// that applies only in the old one is cleared.
+		locked.Status = move.To
 		edit := TaskEdit{Description: move.Description, Tags: move.Tags, Fields: move.Fields}
 		if err := apply(ctx, project, p, &locked, edit, false); err != nil {
 			return err
@@ -189,9 +193,11 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		if err := requires(t, &locked, move.Comment); err != nil {
 			return err
 		}
-
-		from := locked.Status
-		locked.Status = move.To
+		for _, f := range p.Fields {
+			if !f.Applies(locked.Type, locked.Status) {
+				delete(locked.Fields.V, f.Name)
+			}
+		}
 		locked.StatusChangedAt = date.Now(ctx)
 		if err := model.Save(ctx, &locked); err != nil {
 			return err
@@ -276,8 +282,12 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 		case f.Kind == engine.Computed:
 			problems[key] = "is computed and can't be set"
 			continue
-		case !appliesTo(f, task.Type):
-			problems[key] = "doesn't apply to " + task.Type
+		case !f.Applies(task.Type, task.Status):
+			if f.Types != nil && !slices.Contains(f.Types, task.Type) {
+				problems[key] = "doesn't apply to " + task.Type
+			} else {
+				problems[key] = "doesn't apply in " + task.Status
+			}
 			continue
 		}
 		stored, err := storeField(ctx, project, f, edit.Fields[name])
@@ -293,7 +303,7 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 	}
 	for _, f := range p.Fields {
 		_, edited := edit.Fields[f.Name]
-		if !f.Required || !appliesTo(f, task.Type) || task.Fields.V[f.Name] != nil || problems["fields."+f.Name] != "" {
+		if !f.Required || !f.Applies(task.Type, task.Status) || task.Fields.V[f.Name] != nil || problems["fields."+f.Name] != "" {
 			continue
 		}
 		if creating {

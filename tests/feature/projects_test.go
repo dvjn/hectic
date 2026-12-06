@@ -223,3 +223,29 @@ func configProblems(t *testing.T, err error) []engine.Problem {
 	}
 	return problems.Problems
 }
+
+func TestAConfigThatNoLongerLoadsCanBeFixed(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, factories.MinimalConfig("OPS", "Operations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A version the engine no longer accepts, as after an upgrade removes a key.
+	broken := models.ProjectConfig{ProjectID: project.ID, Version: 2, Source: "local x = nil + 1"}
+	if err := model.Create(ctx, &broken); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(ctx, project, db.Values{"config_version": 2}); err != nil {
+		t.Fatal(err)
+	}
+
+	config := "/w/" + workspace.Slug + "/OPS/config"
+	client.ActingAs(&user).Get(config).AssertOK().
+		AssertProp("broken", true).AssertProp("source", "local x = nil + 1").AssertProp("problems.0.line", float64(1))
+}

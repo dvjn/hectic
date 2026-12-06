@@ -260,8 +260,8 @@ func TestViewsDecode(t *testing.T) {
       query = { type = { "story", "bug" }, sprint = { state = "running" } },
       columns = {
         { label = "To Do", where = { status = "todo" } },
-        { label = "Doing", where = { status = { "doing" }, area = "api" }, limit = 3 },
-        { label = "Done", where = { status = { "done", "todo" } }, drop = { status = "done", tags = { "shipped" }, fields = { points = 1 } } },
+        { label = "Doing", where = { status = { "doing" }, area = "api" } },
+        { label = "Done", where = { status = { "done", "todo" } }, drop = { tags = { "shipped" }, fields = { points = 1 } } },
         { label = "Unowned", where = { owner = q.none } },
       },
       swimlanes = "owner",
@@ -288,17 +288,17 @@ func TestViewsDecode(t *testing.T) {
 		t.Fatalf("board query %+v", board.Query)
 	}
 	cols := board.Columns.Columns
-	if cols[0].Drop == nil || cols[0].Drop.Status != "todo" || cols[0].Drop.Fields != nil {
-		t.Fatalf("a single status implies the drop: %+v", cols[0].Drop)
+	if fmt.Sprint(cols[0].Statuses) != "[todo]" || cols[0].Drop != nil {
+		t.Fatalf("a status in where is where a drop moves the card; it sets nothing: %+v", cols[0])
 	}
-	if cols[1].Drop == nil || cols[1].Drop.Status != "doing" || cols[1].Drop.Fields["area"] != "api" || *cols[1].Limit != 3 {
-		t.Fatalf("single values imply the drop: %+v", cols[1])
+	if fmt.Sprint(cols[1].Statuses) != "[doing]" || cols[1].Drop == nil || cols[1].Drop.Fields["area"] != "api" {
+		t.Fatalf("a single field value implies the drop: %+v", cols[1])
 	}
-	if d := cols[2].Drop; d.Status != "done" || fmt.Sprint(d.Attrs["tags"]) != "[shipped]" || d.Fields["points"] != 1.0 {
-		t.Fatalf("explicit drop %+v", d)
+	if d := cols[2].Drop; fmt.Sprint(cols[2].Statuses) != "[done todo]" || fmt.Sprint(d.Attrs["tags"]) != "[shipped]" || d.Fields["points"] != 1.0 {
+		t.Fatalf("explicit drop %+v", cols[2])
 	}
-	if cols[3].Drop != nil {
-		t.Fatalf("q.none implies no drop: %+v", cols[3].Drop)
+	if cols[3].Statuses != nil || cols[3].Drop != nil {
+		t.Fatalf("q.none implies no drop: %+v", cols[3])
 	}
 	mine := p.View("mine")
 	if fmt.Sprintf("%v", mine.Query) != "[{owner in [{}] []} {points gte [3] []} {status ne [done] []}]" {
@@ -440,4 +440,28 @@ func TestCyclesAreNotGivenByName(t *testing.T) {
   fields = { sprint = f.cycle { label = "Sprint", kind = "sprint" } },
   views = { v = h.view { label = "V", layout = "list", query = { sprint = 3 } } },`),
 		want{"v = h.view", "views.v.query.sprint", "must be a cycle, got a number"})
+}
+
+func TestFieldStatuses(t *testing.T) {
+	cfg := load(t, config(`  fields = { reason = f.text { label = "Reason", statuses = { "done" } } },`))
+	reason := cfg.Project.Field("reason")
+	if fmt.Sprint(reason.Statuses) != "[done]" || !reason.Applies("task", "done") || reason.Applies("task", "todo") {
+		t.Fatalf("reason %+v", reason)
+	}
+
+	expectProblems(t, config(`  fields = { reason = f.text { label = "Reason", statuses = { "closed" } } },`),
+		want{"reason = f.text", "fields.reason.statuses", `no status named "closed"`})
+	expectProblems(t, config(`  fields = { reason = f.text { label = "Reason", required = true, statuses = { "done" } } },`),
+		want{"reason = f.text", "fields.reason.statuses", "can't be combined with required"})
+}
+
+func TestTransitionsAskOnlyForFieldsThatApplyWhereTheyLead(t *testing.T) {
+	expectProblems(t, configWith(defaultTypes, `workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "done", to = "todo", ask = { "reason" } } },
+    },
+  },`, `  fields = { reason = f.text { label = "Reason", statuses = { "done" } } },`),
+		want{"default = h.workflow", "workflows.default.transitions[1].ask", `"reason" doesn't apply in "todo"`})
 }

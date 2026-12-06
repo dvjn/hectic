@@ -34,10 +34,17 @@ A field name may not repeat a built-in attribute name (`status`, `title`, `tags`
 | --- | --- | --- | --- |
 | `label` | string | required | Display name. |
 | `types` | list of type names | all types | Types that have this field. Other types never hold a value for it. |
+| `statuses` | list of status names | all statuses | Statuses in which a task has this field. In any other status it never holds a value: setting one is refused, and moving out clears it, which the move's history records. Can't be combined with `required`. |
 | `required` | boolean | `false` | Must have a value when a task is created, and cannot be cleared. |
 | `automations` | function | none | Given the field's name, returns hooks, jobs and commands that come with the field. See [Writing your own](#writing-your-own). |
 
-To require a field only on some transitions, use `requires` in the workflow instead.
+To require a field only on some transitions, use `requires` in the workflow instead. A transition can ask for or require a field with `statuses` only if the field applies in every status the transition moves to:
+
+```lua
+reason = f.text { label = "Close Reason", statuses = { "wontdo" } },
+-- in the workflow:
+{ from = "*", to = "wontdo", ask = { "reason", "comment" }, requires = { "reason" } },
+```
 
 ## Kinds
 

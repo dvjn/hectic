@@ -1,5 +1,7 @@
 package engine
 
+import "slices"
+
 // Project is a loaded and checked configuration. Collections declared by name
 // in Lua are sorted by name here; lists keep their order.
 type Project struct {
@@ -69,6 +71,7 @@ type Field struct {
 	Kind     FieldKind
 	Label    string
 	Types    []string // nil: every type
+	Statuses []string // nil: every status
 	Required bool
 	Line     int
 
@@ -154,14 +157,13 @@ type Grouping struct {
 }
 
 type Column struct {
-	Label string
-	Where Query
-	Drop  *Drop // nil: cards can't be dropped here
-	Limit *float64
+	Label    string
+	Where    Query
+	Statuses []string // the statuses its where names; a drop can move a card into any of them
+	Drop     *Drop    // attributes and fields a drop sets; nil: none
 }
 
 type Drop struct {
-	Status string
 	Attrs  map[string]any
 	Fields map[string]any
 }
@@ -209,6 +211,12 @@ func (p *Project) View(name string) *View {
 		}
 	}
 	return nil
+}
+
+// Applies reports whether a task of the type, in the status, has this field.
+// Elsewhere it never holds a value.
+func (f *Field) Applies(typ, status string) bool {
+	return (f.Types == nil || slices.Contains(f.Types, typ)) && (f.Statuses == nil || slices.Contains(f.Statuses, status))
 }
 
 func (p *Project) WorkflowFor(typ string) *Workflow {

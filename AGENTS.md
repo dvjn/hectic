@@ -47,3 +47,21 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `ui-sdk` — Composing ui-sdk components, building ones it doesn't ship, and testing them. Pinned in `skills-lock.json`.
+
+## UI SDK
+
+Interactive components (popups, menus, listboxes, command palette, drag to reorder, keyboard navigation) are built with ui-sdk (`@ui-sdk/react`, `@ui-sdk/core`). Before using it, follow the `ui-sdk` skill, and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+
+## UI Conventions
+
+- Sizes: `h-row` (28px) for nav, menu and list rows and the footer; `h-control` (32px) for buttons, inputs and header strips; `h-bar` (48px) for top bars and dialog headers. Otherwise standard Tailwind steps; no bracketed pixel values.
+- One 16px gutter (`px-4`).
+- A row reads, left to right: an icon (Lucide, size 14, muted), the label, muted secondary text, then the shortcut keycap.
+- Shortcuts are always visible, as a `Kbd` keycap on the right of the button or menu item they trigger. The sidebar shows none. The footer lists the page's keys.
+- The current location is amber text (`text-accent-text`). In a menu it also gets a check, in the icon column on the left; pickers mark a selected value with a check on the right.
+- Hover is a background highlight (`hover:bg-soft`), never a border change. Borders change only for focus.
+- Keyboard focus is one style everywhere, `focusRing` in `components/ui/styles.ts`: a 2px amber ring inside the element's edge; on a filled button it sits outside, past a 2px gap, since inside a fill it reads as a border. Fills (`hover:bg-soft`, a menu's highlighted item) are pointer feedback only; they're too faint to show focus.
+- A page's tasks are one keyboard group (`TaskNav`): arrows move to the nearest task, Enter opens it, Esc lets go. While nothing has focus, Tab or an arrow enters it first.
+- Amber fill is for the primary button only. Danger is red text with its icon.
+- Breadcrumbs show containment only: project, parent task, task. Views aren't containers.
