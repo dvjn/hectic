@@ -114,7 +114,7 @@ return h.project {
   --    due              preset    all           "overdue" tag once passed
   --    area             select    all           filled from title if empty
   --    severity         select    bug           required from creation
-  --    reason           text      all           asked for by "won't do"
+  --    reason           text      all           only in won't do, asked on the way in
   --    days_in_status   computed  all
   --    progress         computed  all           0–1, empty without children
   --
@@ -145,7 +145,7 @@ return h.project {
         { "critical", label = "Critical" },
       },
     },
-    reason = f.text { label = "Close Reason" },
+    reason = f.text { label = "Close Reason", statuses = { "wontdo" } },
 
     days_in_status = f.computed {
       label = "Days in Status",
@@ -185,6 +185,7 @@ return h.project {
       transitions = {
         { from = "todo", to = "doing" },
         { from = "doing", to = "todo" },
+        { "block", label = "Block", from = "doing", to = "todo", ask = { "comment" }, requires = { "comment" } },
         { "submit", label = "Submit for Review", from = "doing", to = "review" },
         { "approve", label = "Approve", from = "review", to = "done", guard = no_open_children },
         {
@@ -227,13 +228,11 @@ return h.project {
   --
   --  board columns
   --    ┌────────┐   ┌─────────────────┐   ┌──────────────┐
-  --    │ To Do  │   │ In Progress   3 │   │ Done         │
+  --    │ To Do  │   │ In Progress     │   │ Done         │
   --    │ todo   │   │ doing · review  │   │ done · wontdo│
   --    └────────┘   └─────────────────┘   └──────────────┘
-  --    drop sets:   doing                 done
-  --  • a column can hold several statuses; `drop` picks the one a dropped
-  --    card moves to
-  --  • `limit` shows on the heading; the hook below enforces it
+  --  • a column can hold several statuses; a card dropped on it can move
+  --    into any of them, even from within: Doing → Review in In Progress
   views = {
     backlog = h.view {
       label = "Backlog",
@@ -248,8 +247,8 @@ return h.project {
       query = { type = { "story", "task" } },
       columns = {
         { label = "To Do", where = { status = "todo" } },
-        { label = "In Progress", where = { status = IN_PROGRESS }, drop = { status = "doing" }, limit = WIP_LIMIT },
-        { label = "Done", where = { status = FINISHED }, drop = { status = "done" } },
+        { label = "In Progress", where = { status = IN_PROGRESS } },
+        { label = "Done", where = { status = FINISHED } },
       },
       swimlanes = "assignee",
       show = { "assignee", "estimate", "tags" },

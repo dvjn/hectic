@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .mark { fill: #c46a00 }
+    .letter { fill: #1d1c1a }
+    @media (prefers-color-scheme: dark) {
+      .mark { fill: #f0a23a }
+      .letter { fill: #1a1206 }
+    }
+  </style>
+  <rect class="mark" width="32" height="32"/>
+  <path class="letter" d="M9 7h4.5v7.5h5V7H23v18h-4.5v-7h-5v7H9z"/>
+</svg>

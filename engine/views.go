@@ -94,7 +94,7 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 		} else {
 			o.errf("where", "is required")
 		}
-		c.Limit = o.number("limit")
+		c.Statuses = whereStatuses(c.Where)
 		if dv := o.get("drop"); dv != nil {
 			c.Drop = d.drop(p, o.at("drop"), line, dv)
 		} else {
@@ -114,11 +114,9 @@ func (d *decoder) drop(p *Project, path string, line int, v any) *Drop {
 		return nil
 	}
 	drop := &Drop{}
-	if s := o.str("status", false); s != "" {
-		if !slices.Contains(p.statusNames(), s) {
-			o.errf("status", "no status named %q", s)
-		}
-		drop.Status = s
+	if o.has("status") {
+		o.get("status")
+		o.errf("status", "comes from the column's where: a drop can move a card into any status it names")
 	}
 	for _, a := range droppableAttributes {
 		if o.has(a) {
@@ -153,8 +151,26 @@ func (d *decoder) drop(p *Project, path string, line int, v any) *Drop {
 	return drop
 }
 
-// impliedDrop: a column whose `where` holds a single value for status or a
-// field sets that value when a card is dropped in it.
+// whereStatuses are the statuses a column's where names, or nil when it
+// doesn't limit status.
+func whereStatuses(where Query) []string {
+	for _, c := range where {
+		if c.Key != "status" || c.Op != "in" {
+			continue
+		}
+		var out []string
+		for _, v := range c.Values {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// impliedDrop: a column whose `where` holds a single value for a field sets
+// that value when a card is dropped in it.
 func impliedDrop(where Query) *Drop {
 	var drop *Drop
 	for _, c := range where {
@@ -169,9 +185,7 @@ func impliedDrop(where Query) *Drop {
 			drop = &Drop{}
 		}
 		switch c.Key {
-		case "status":
-			drop.Status, _ = c.Values[0].(string)
-		case "key", "title", "type", "tags", "parent", "created_at", "updated_at", "status_changed_at":
+		case "status", "key", "title", "type", "tags", "parent", "created_at", "updated_at", "status_changed_at":
 		default:
 			if drop.Fields == nil {
 				drop.Fields = map[string]any{}
@@ -179,7 +193,7 @@ func impliedDrop(where Query) *Drop {
 			drop.Fields[c.Key] = c.Values[0]
 		}
 	}
-	if drop != nil && drop.Status == "" && drop.Fields == nil {
+	if drop != nil && drop.Fields == nil {
 		return nil
 	}
 	return drop

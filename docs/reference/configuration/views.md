@@ -63,8 +63,8 @@ Dropping a card in a column sets that value: a transition for `status`, an updat
 ```lua
 columns = {
   { label = "To Do", where = { status = "todo" } },
-  { label = "In Progress", where = { status = { "doing", "review" } }, drop = { status = "doing" } },
-  { label = "Done", where = { status = { "done", "wontdo" } }, drop = { status = "done" } },
+  { label = "In Progress", where = { status = { "doing", "review" } } },
+  { label = "Done", where = { status = { "done", "wontdo" } } },
 },
 ```
 
@@ -72,12 +72,19 @@ columns = {
 | --- | --- | --- |
 | `label` | string | Column heading. |
 | `where` | query | Which of the view's tasks go in this column. |
-| `drop` | table | What dropping a card here changes: `status`, attributes, or `fields`. Without it, cards can't be dropped into the column. |
-| `limit` | number | Shown as a limit on the column heading. Enforce it with a hook; see below. |
+| `drop` | table | Attributes or `fields` that dropping a card here sets, such as `fields = { area = "api" }`. |
 
 A task that matches no column is not shown. A task that matches several shows in the first.
 
-When `where` holds a single value for `status` or a field, `drop` can be left out: dropping sets that value.
+Statuses come from `where`. A card dropped on a column can move into any status its `where` names, through any transition that leads there from the card's status:
+
+- One transition: the card moves.
+- Several: the board asks which, listing named transitions by label and the rest as "Move to" the status.
+- None: the column refuses the card.
+
+Dropping a card in its own column offers moves into the column's other statuses, so Doing → Review works within In Progress. A column that doesn't name statuses never changes a card's status.
+
+When `where` holds a single value for a field, `drop` can be left out: dropping sets that value. `drop` can't set `status`.
 
 ### Rules for One Board
 

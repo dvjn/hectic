@@ -1,0 +1,185 @@
+package scope
+
+import (
+	"context"
+
+	"go.laravel.com/model"
+
+	"app/engine"
+	"app/models"
+)
+
+// Schema is the part of a project's config the pages need: types,
+// workflows and fields, in the shapes the frontend reads.
+func Schema(p *engine.Project) map[string]any {
+	types := make([]map[string]any, len(p.Types))
+	for i, t := range p.Types {
+		types[i] = map[string]any{"name": t.Name, "label": t.Label, "icon": t.Icon, "children": nonNil(t.Children), "workflow": t.Workflow}
+	}
+
+	workflows := make([]map[string]any, len(p.Workflows))
+	for i, w := range p.Workflows {
+		statuses := make([]map[string]any, len(w.Statuses))
+		for j, s := range w.Statuses {
+			statuses[j] = map[string]any{"name": s.Name, "label": s.Label}
+		}
+		transitions := make([]map[string]any, len(w.Transitions))
+		for j, t := range w.Transitions {
+			transitions[j] = map[string]any{
+				"name": t.Name, "label": t.Label, "from": orAll(t.From), "to": orAll(t.To),
+				"ask": nonNil(t.Ask), "requires": nonNil(t.Requires),
+			}
+		}
+		workflows[i] = map[string]any{"name": w.Name, "initial": w.Initial, "statuses": statuses, "transitions": transitions}
+	}
+
+	fields := make([]map[string]any, len(p.Fields))
+	for i, f := range p.Fields {
+		options := make([]map[string]any, len(f.Options))
+		for j, o := range f.Options {
+			options[j] = map[string]any{"name": o.Name, "label": o.Label}
+		}
+		fields[i] = map[string]any{
+			"name": f.Name, "label": f.Label, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
+			"multiline": f.Multiline, "options": options, "multiple": f.Multiple,
+			"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To),
+		}
+	}
+
+	return map[string]any{"key": p.Key, "name": p.Name, "types": types, "workflows": workflows, "fields": fields}
+}
+
+// Members are the workspace's people, for user fields.
+func Members(ctx context.Context, workspace *models.Workspace) ([]map[string]any, error) {
+	users, err := model.Query[models.User]().
+		WhereRaw("exists (select 1 from user_workspace w where w.user_id = users.id and w.workspace_id = ?)", workspace.ID).
+		OrderBy("name").
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(users))
+	for i, u := range users {
+		out[i] = userProps(u)
+	}
+	return out, nil
+}
+
+// Tasks are tasks as the pages show them: user and task fields hold the
+// people and tasks they point to, not ids.
+func Tasks(ctx context.Context, project *models.Project, p *engine.Project, tasks []models.Task) ([]map[string]any, error) {
+	var userIDs, taskIDs []int64
+	for _, t := range tasks {
+		if t.ParentID != nil {
+			taskIDs = append(taskIDs, *t.ParentID)
+		}
+		for name, v := range t.Fields.V {
+			if f := p.Field(name); f != nil && (f.Kind == engine.UserKind || f.Kind == engine.TaskKind) {
+				ids := idsOf(v)
+				if f.Kind == engine.UserKind {
+					userIDs = append(userIDs, ids...)
+				} else {
+					taskIDs = append(taskIDs, ids...)
+				}
+			}
+		}
+	}
+
+	users := map[int64]map[string]any{}
+	if len(userIDs) > 0 {
+		found, err := model.Query[models.User]().WhereIn("id", userIDs).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range found {
+			users[u.ID] = userProps(u)
+		}
+	}
+	refs := map[int64]map[string]any{}
+	if len(taskIDs) > 0 {
+		found, err := model.Query[models.Task]().WhereIn("id", taskIDs).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range found {
+			refs[t.ID] = map[string]any{"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title}
+		}
+	}
+
+	out := make([]map[string]any, len(tasks))
+	for i, t := range tasks {
+		fields := map[string]any{}
+		for name, v := range t.Fields.V {
+			f := p.Field(name)
+			if f == nil {
+				continue
+			}
+			switch f.Kind {
+			case engine.UserKind, engine.TaskKind:
+				lookup := users
+				if f.Kind == engine.TaskKind {
+					lookup = refs
+				}
+				var list []map[string]any
+				for _, id := range idsOf(v) {
+					if x, ok := lookup[id]; ok {
+						list = append(list, x)
+					}
+				}
+				if f.Multiple {
+					fields[name] = list
+				} else if len(list) > 0 {
+					fields[name] = list[0]
+				}
+			default:
+				fields[name] = v
+			}
+		}
+		row := map[string]any{
+			"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title, "description": t.Description,
+			"type": t.Type, "status": t.Status, "tags": nonNil(t.Tags.V), "fields": fields,
+			"createdAt": t.CreatedAt, "updatedAt": t.UpdatedAt, "statusChangedAt": t.StatusChangedAt,
+		}
+		if t.ParentID != nil {
+			row["parent"] = refs[*t.ParentID]
+		}
+		out[i] = row
+	}
+	return out, nil
+}
+
+func userProps(u models.User) map[string]any {
+	return map[string]any{"id": u.ID, "handle": u.Handle, "name": u.Name}
+}
+
+func idsOf(v any) []int64 {
+	switch x := v.(type) {
+	case float64:
+		return []int64{int64(x)}
+	case int64:
+		return []int64{x}
+	case []any:
+		var out []int64
+		for _, item := range x {
+			out = append(out, idsOf(item)...)
+		}
+		return out
+	}
+	return nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// orAll keeps a list that means "every one" as null: JSON would otherwise
+// send an empty list, which means none.
+func orAll(s []string) any {
+	if s == nil {
+		return nil
+	}
+	return s
+}

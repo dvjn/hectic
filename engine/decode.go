@@ -411,6 +411,7 @@ func (d *decoder) project(v any) *Project {
 		o.errf("workflows", "must include a workflow named default")
 	}
 	d.checkTypes(p, o)
+	d.checkFieldStatuses(p, o)
 
 	for i, a := range o.list("automations", false) {
 		d.automation(p, index(o.at("automations"), i), o.line, a)
@@ -443,6 +444,29 @@ func (d *decoder) typ(path string, line int, name string, v any) *Type {
 	}
 	o.done()
 	return t
+}
+
+// checkFieldStatuses checks each field's statuses against the workflows of the
+// types that have the field.
+func (d *decoder) checkFieldStatuses(p *Project, o *obj) {
+	for _, f := range p.Fields {
+		for _, s := range f.Statuses {
+			found := false
+			for _, t := range p.Types {
+				if f.Types != nil && !slices.Contains(f.Types, t.Name) {
+					continue
+				}
+				if w := p.Workflow(t.Workflow); w != nil {
+					if _, ok := w.Status(s); ok {
+						found = true
+					}
+				}
+			}
+			if !found {
+				d.addf(f.Line, o.at("fields")+"."+f.Name+".statuses", "no status named %q in the workflows of the types that have this field", s)
+			}
+		}
+	}
 }
 
 func (d *decoder) checkTypes(p *Project, o *obj) {
@@ -538,7 +562,7 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 		}
 		return list
 	}
-	askable := func(tp, key string, names []string) {
+	askable := func(tp, key string, names, to []string) {
 		for _, n := range names {
 			if n == "description" || n == "tags" || n == "comment" {
 				continue
@@ -549,6 +573,19 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 				o.d.addf(o.line, tp+"."+key, "no field named %q", n)
 			case f.Kind == Computed:
 				o.d.addf(o.line, tp+"."+key, "%q is computed and can't be asked for or required", n)
+			case f.Statuses != nil:
+				// What a move asks for or requires is set in the status it moves to.
+				targets := to
+				if targets == nil {
+					for _, st := range w.Statuses {
+						targets = append(targets, st.Name)
+					}
+				}
+				for _, st := range targets {
+					if !slices.Contains(f.Statuses, st) {
+						o.d.addf(o.line, tp+"."+key, "%q doesn't apply in %q, which this transition moves to", n, st)
+					}
+				}
 			}
 		}
 	}
@@ -577,8 +614,8 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 		tr.To = statusList(to.at("to"), to.get("to"))
 		tr.Ask = to.names("ask")
 		tr.Requires = to.names("requires")
-		askable(tp, "ask", tr.Ask)
-		askable(tp, "requires", tr.Requires)
+		askable(tp, "ask", tr.Ask, tr.To)
+		askable(tp, "requires", tr.Requires, tr.To)
 		tr.Guard = to.fn("guard", false)
 		to.done()
 		w.Transitions = append(w.Transitions, tr)
@@ -626,6 +663,10 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 					o.errf("types", "no type named %q", t)
 				}
 			}
+		}
+		// Checked against the workflows once they're read, in checkFieldStatuses.
+		if f.Statuses = o.names("statuses"); f.Statuses != nil && f.Required {
+			o.errf("statuses", "can't be combined with required: a transition's requires says what must be filled on the way in")
 		}
 	}
 	if place != commandInput {

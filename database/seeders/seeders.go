@@ -3,19 +3,27 @@ package seeders
 import (
 	"context"
 	"io/fs"
+	"strings"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"app/actions"
 	"app/database/factories"
+	"app/dev/mocksso"
 	"app/examples"
 	"app/models"
+	"app/services"
 )
 
 var All = []laravel.Seeder{
 	{Name: "database", Run: database},
 }
 
+// database makes a workspace with the example projects, whose members are a
+// test user and the mock SSO provider's people, and a few tasks to look at.
 func database(ctx context.Context) error {
 	user, err := factories.User.Create(ctx, func(user *models.User) {
 		user.Name = "Test User"
@@ -31,16 +39,46 @@ func database(ctx context.Context) error {
 		return err
 	}
 
+	issuer := services.From(ctx).OIDC.Issuer
+	people := map[string]*models.User{"test": &user}
+	for _, p := range mocksso.People {
+		person := models.User{
+			Name:            p.Name,
+			Handle:          strings.Split(p.Email, "@")[0],
+			Email:           p.Email,
+			EmailVerifiedAt: new(date.Now(ctx)),
+			OIDCIssuer:      &issuer,
+			OIDCSubject:     &p.Subject,
+		}
+		if err := model.Create(ctx, &person); err != nil {
+			return err
+		}
+		if err := model.AttachWith(ctx, workspace, "users", map[int64]db.Values{person.ID: {"role": models.Member}}); err != nil {
+			return err
+		}
+		people[p.Subject] = &person
+	}
+
 	files, err := fs.Glob(examples.Configs, "*.lua")
 	if err != nil {
 		return err
 	}
+	projects := map[string]*models.Project{}
 	for _, file := range files {
 		source, err := fs.ReadFile(examples.Configs, file)
 		if err != nil {
 			return err
 		}
-		if _, err := actions.CreateProject(ctx, workspace, &user, string(source)); err != nil {
+		project, err := actions.CreateProject(ctx, workspace, &user, string(source))
+		if err != nil {
+			return err
+		}
+		projects[project.Key] = project
+	}
+
+	for key, tasks := range map[string][]demoTask{"SHOP": shopDemo(ctx), "MOBILE": mobileDemo(), "CRM": crmDemo()} {
+		d := &demo{ctx: ctx, project: projects[key], people: people}
+		if err := d.seed(tasks, nil); err != nil {
 			return err
 		}
 	}

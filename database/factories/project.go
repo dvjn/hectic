@@ -2,12 +2,12 @@ package factories
 
 import (
 	"context"
-	"fmt"
 
 	"go.laravel.com/date"
 	"go.laravel.com/factory"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -28,23 +28,9 @@ var Project = factory.New(func(fake *factory.Faker) models.Project {
 	})
 })
 
-// MinimalConfig is the smallest config that loads: one type, two statuses.
+// MinimalConfig is the config new projects start with.
 func MinimalConfig(key, name string) string {
-	return fmt.Sprintf(`local h = require("hectic")
-
-return h.project {
-  key = %q,
-  name = %q,
-  types = { task = { label = "Task" } },
-  workflows = {
-    default = h.workflow {
-      initial = "todo",
-      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
-      transitions = { { from = "*", to = "*" } },
-    },
-  },
-}
-`, key, name)
+	return actions.StarterConfig(key, name)
 }
 
 func projectKey(n int) string {

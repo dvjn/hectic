@@ -115,3 +115,23 @@ func saveConfig(ctx context.Context, project *models.Project, by *models.User, s
 func engineKey(project *models.Project) string {
 	return strconv.FormatInt(project.ID, 10)
 }
+
+// StarterConfig is the config a new project starts with: one type and a
+// workflow from To Do to Done.
+func StarterConfig(key, name string) string {
+	return fmt.Sprintf(`local h = require("hectic")
+
+return h.project {
+  key = %q,
+  name = %q,
+  types = { task = { label = "Task" } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "doing", label = "Doing" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+  },
+}
+`, key, name)
+}

@@ -1,0 +1,461 @@
+import { ChevronRight, Copy, Link2, Trash2 } from 'lucide-react';
+import { diffWordsWithSpace } from 'diff';
+import { router } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
+import { AppShell } from '@/layouts/AppShell';
+import { FieldInput, showOne, showValue, toInput } from '@/components/FieldInput';
+import {
+    actionsFrom,
+    fieldsFor,
+    moveForm,
+    statusLabel,
+    transitionsTo,
+    typeLabel,
+    workflowFor,
+} from '@/components/schema';
+import { useKeys } from '@/components/keys';
+import { lastView } from '@/components/lastView';
+import { MoveDialog, type PendingMove } from '@/components/TaskDialogs';
+import { Button } from '@/components/ui/button';
+import { MultiPicker, Picker } from '@/components/ui/combobox';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { Field as Row } from '@/components/ui/field';
+import { focusRing } from '@/components/ui/styles';
+import { LongText } from '@/components/LongText';
+import { toast } from '@/components/ui/toast';
+import type { Field, Json, Schema, Shell, Task, TaskRef, UserRef } from '@/types';
+
+interface Change {
+    id: number;
+    kind: string;
+    from: string | null;
+    to: string | null;
+    transition: string | null;
+    diff: Record<string, { old: unknown; new: unknown }>;
+    comment: string | null;
+    actor?: string;
+    createdAt: string;
+}
+
+interface Props extends Shell {
+    schema: Schema;
+    task: Task;
+    computed: Record<string, { value: unknown; error?: string }>;
+    history: Change[];
+    candidates: TaskRef[];
+    members: UserRef[];
+    tags: string[];
+}
+
+export default function Show({ schema, task, computed, history, candidates, members, tags, ...shell }: Props) {
+    const base = `/w/${shell.workspace.slug}/${schema.key}`;
+    const url = `${base}/tasks/${task.number}`;
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [pending, setPending] = useState<PendingMove | null>(null);
+    const wf = workflowFor(schema, task.type);
+
+    const save = (data: Record<string, Json>, done?: () => void, failed?: () => void) =>
+        router.patch(url, data, {
+            preserveScroll: true,
+            onError: (e) => {
+                setErrors(e);
+                failed?.();
+            },
+            onSuccess: () => {
+                setErrors({});
+                done?.();
+            },
+        });
+
+    const move = (to: string, via?: string) => {
+        if (!wf) return;
+        const options = transitionsTo(wf, task.status, to).filter((t) => !via || t.name === via);
+        if (options.length === 0) return;
+        const names = moveForm(options[0], task);
+        if (names.length > 0) {
+            setPending({ task, to, options, names });
+            return;
+        }
+        router.post(`${url}/moves`, { to, via: options[0].name }, { preserveScroll: true, onError: setErrors });
+    };
+
+    const remembered = lastView(base);
+    const from = shell.views.find((v) => v.name === remembered) ?? shell.views[0];
+    const back = from ? `${base}/views/${from.name}` : base;
+    const keys = useMemo(() => ({ Escape: () => router.visit(back) }), [back]);
+    useKeys(keys);
+    const [deleting, setDeleting] = useState(false);
+    const copy = (text: string, what: string) =>
+        navigator.clipboard.writeText(text).then(
+            () => toast.success(`${what} copied`),
+            () => toast.error(`Couldn't copy the ${what.toLowerCase()}`),
+        );
+
+    const parents = candidates.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(task.type));
+    const fields = fieldsFor(schema, task.type, task.status);
+
+    return (
+        <AppShell
+            shell={shell}
+            trail={task.parent ? [{ label: task.parent.key, href: `${base}/tasks/${task.parent.number}` }] : []}
+            title={task.key}
+            titleMenu={[
+                { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
+                { label: 'Copy Key', icon: Copy, onSelect: () => copy(task.key, 'Key') },
+                { label: 'Delete', icon: Trash2, danger: true, separated: true, onSelect: () => setDeleting(true) },
+            ]}
+            actions={
+                <ConfirmDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    title={`Delete ${task.key}?`}
+                    description="Deleting a task can't be undone. Its history keeps a copy."
+                    confirmLabel="Delete"
+                    typeToConfirm={task.key}
+                    onConfirm={() =>
+                        router.delete(from ? `${url}?view=${encodeURIComponent(from.name)}` : url, {
+                            onError: (e) => toast.error(`${task.key}: ${Object.values(e).join('; ')}`),
+                        })
+                    }
+                />
+            }
+            keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
+        >
+            <div className="flex min-h-full">
+                <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
+                    <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2 text-mute">
+                            <span>{typeLabel(schema, task.type)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-semibold text-fg">{statusLabel(schema, task.type, task.status)}</span>
+                        </div>
+                        <input
+                            key={`title-${task.title}`}
+                            className={`w-full bg-transparent px-1 py-1 -mx-1 text-xl leading-tight font-semibold ${focusRing}`}
+                            defaultValue={task.title}
+                            onBlur={(e) => e.target.value !== task.title && save({ title: e.target.value })}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Escape') e.currentTarget.value = task.title;
+                                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                            }}
+                        />
+                        {errors.title && <p className="text-danger">{errors.title}</p>}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        {wf &&
+                            actionsFrom(wf, task.status).map(({ transition, to }) => (
+                                <Button key={`${transition.name}-${to}`} onClick={() => move(to, transition.name)}>
+                                    {transition.label}
+                                </Button>
+                            ))}
+                        {wf &&
+                            wf.statuses
+                                .filter((st) => transitionsTo(wf, task.status, st.name).some((t) => !t.name))
+                                .map((st) => (
+                                    <Button key={st.name} onClick={() => move(st.name)}>
+                                        Move to {st.label}
+                                    </Button>
+                                ))}
+                    </div>
+                    {(errors.status ?? errors.comment) && (
+                        <p className="text-danger">{errors.status ?? errors.comment}</p>
+                    )}
+
+                    <Row label="Description" error={errors.description}>
+                        <LongText
+                            label="Description"
+                            value={task.description ?? ''}
+                            draftKey={`${url}/description`}
+                            placeholder="Add a description"
+                            onSave={(v, done, failed) => save({ description: v }, done, failed)}
+                        />
+                    </Row>
+                    <Row label="Tags" error={errors.tags}>
+                        <MultiPicker
+                            label="Tags"
+                            create
+                            placeholder="Add a tag…"
+                            options={[...new Set([...tags, ...task.tags])].map((t) => ({ value: t, label: t }))}
+                            value={task.tags}
+                            onChange={(next) => save({ tags: next })}
+                        />
+                    </Row>
+
+                    <h2 className="mt-2 border-b border-line pb-1 font-semibold">Activity</h2>
+                    <ol className="flex flex-col gap-3">
+                        {history.map((c) => (
+                            <HistoryEntry key={c.id} change={c} lines={describe(schema, task, c)} />
+                        ))}
+                    </ol>
+                </section>
+
+                <aside className="flex w-80 flex-none flex-col gap-4 p-4">
+                    {parents.length > 0 && (
+                        <Row label="Parent" error={errors.parent}>
+                            <Picker
+                                options={parents.map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }))}
+                                value={task.parent ? String(task.parent.id) : null}
+                                onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
+                            />
+                        </Row>
+                    )}
+                    {fields.map((f) =>
+                        f.kind === 'computed' ? (
+                            <Row key={f.name} label={f.label}>
+                                <span className={computed[f.name]?.error ? 'text-danger' : ''}>
+                                    {computed[f.name]?.error ?? (showValue(f, computed[f.name]?.value) || '—')}
+                                </span>
+                            </Row>
+                        ) : (
+                            <Row
+                                key={f.name}
+                                label={f.label + (f.required ? ' *' : '')}
+                                error={errors[`fields.${f.name}`]}
+                            >
+                                {f.kind === 'text' && f.multiline ? (
+                                    <LongText
+                                        label={f.label}
+                                        value={(task.fields[f.name] as string | null) ?? ''}
+                                        draftKey={`${url}/fields.${f.name}`}
+                                        placeholder={`Add ${f.label.toLowerCase()}`}
+                                        onSave={(v, done, failed) =>
+                                            save({ fields: { [f.name]: v || null } }, done, failed)
+                                        }
+                                    />
+                                ) : (
+                                    <FieldEditor
+                                        field={f}
+                                        task={task}
+                                        members={members}
+                                        candidates={candidates}
+                                        save={save}
+                                    />
+                                )}
+                            </Row>
+                        ),
+                    )}
+                </aside>
+            </div>
+
+            <MoveDialog
+                move={pending}
+                onClose={() => setPending(null)}
+                schema={schema}
+                members={members}
+                tasks={candidates}
+                action={() => `${url}/moves`}
+            />
+        </AppShell>
+    );
+}
+
+// Text, number and list fields save when focus leaves them; the rest save on change.
+function FieldEditor({
+    field,
+    task,
+    members,
+    candidates,
+    save,
+}: {
+    field: Field;
+    task: Task;
+    members: UserRef[];
+    candidates: TaskRef[];
+    save: (data: Record<string, Json>) => void;
+}) {
+    const stored = task.fields[field.name];
+    const [value, setValue] = useState<unknown>(stored);
+    const [seen, setSeen] = useState<unknown>(stored);
+    if (seen !== stored) {
+        setSeen(stored);
+        setValue(stored);
+    }
+    const deferred = field.kind === 'text' || field.kind === 'number' || field.kind === 'list';
+    return (
+        <div
+            onBlur={(e) => {
+                if (deferred && !e.currentTarget.contains(e.relatedTarget as Node | null) && value !== stored) {
+                    save({ fields: { [field.name]: toInput(field, value) as Json } });
+                }
+            }}
+        >
+            <FieldInput
+                field={field}
+                value={deferred ? value : stored}
+                members={members}
+                candidates={candidates}
+                onChange={(v) => (deferred ? setValue(v) : save({ fields: { [field.name]: v as Json } }))}
+            />
+        </div>
+    );
+}
+
+// A line of history: muted words around the values, which stand out. A long
+// text edit carries both versions, to show as a diff on request.
+type Line = (string | { value: string } | { edited: string; before: string; after: string })[];
+
+function describe(schema: Schema, task: Task, c: Change): Line[] {
+    const label = (key: string) => {
+        if (key.startsWith('fields.')) return schema.fields.find((f) => f.name === key.slice(7))?.label ?? key.slice(7);
+        return key[0].toUpperCase() + key.slice(1);
+    };
+    const value = (key: string, v: unknown) => {
+        const f = key.startsWith('fields.') ? schema.fields.find((x) => x.name === key.slice(7)) : undefined;
+        if (f?.kind === 'select') return showValue(f, v);
+        return Array.isArray(v) ? v.map(showOne).join(', ') : showOne(v);
+    };
+    const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+    const changes = Object.entries(c.diff).flatMap(([k, d]): Line[] => {
+        const name = label(k).toLowerCase();
+        if (k === 'tags' || (Array.isArray(d.old) && Array.isArray(d.new))) {
+            const before = ((d.old as unknown[]) ?? []).map(showOne);
+            const after = ((d.new as unknown[]) ?? []).map(showOne);
+            const one = k === 'tags' ? 'tag' : name;
+            return [
+                ...after.filter((x) => !before.includes(x)).map((x): Line => [`added ${one} `, { value: x }]),
+                ...before.filter((x) => !after.includes(x)).map((x): Line => [`removed ${one} `, { value: x }]),
+            ];
+        }
+        if (k === 'description' || value(k, d.old).length > 60 || value(k, d.new).length > 60) {
+            const before = empty(d.old) ? '' : value(k, d.old);
+            const after = empty(d.new) ? '' : value(k, d.new);
+            return [[{ edited: `edited ${name}`, before, after }]];
+        }
+        if (empty(d.old)) return [[`set ${name} to `, { value: value(k, d.new) }]];
+        if (empty(d.new)) return [[`cleared ${name}`]];
+        return [[`changed ${name} from `, { value: value(k, d.old) }, ' to ', { value: value(k, d.new) }]];
+    });
+    switch (c.kind) {
+        case 'create':
+            return [['created it']];
+        case 'transition': {
+            const named = workflowFor(schema, task.type)?.transitions.find((t) => t.name === c.transition);
+            const status = (s: string | null) => statusLabel(schema, task.type, s ?? '');
+            const line: Line = ['moved from ', { value: status(c.from) }, ' to ', { value: status(c.to) }];
+            if (c.transition) line.push(' through ', { value: named?.label || c.transition });
+            return [line, ...changes];
+        }
+        default:
+            return changes.length > 0 ? changes : [['updated it']];
+    }
+}
+
+function ago(at: string): string {
+    const then = new Date(at);
+    const minutes = Math.floor((Date.now() - then.getTime()) / 60000);
+    if (minutes < 1) return 'now';
+    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
+    if (minutes < 60 * 24 * 7) return `${Math.floor(minutes / 60 / 24)}d`;
+    const sameYear = then.getFullYear() === new Date().getFullYear();
+    return then.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: sameYear ? undefined : 'numeric',
+    });
+}
+
+function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
+    const [open, setOpen] = useState<Set<string>>(new Set());
+    const toggle = (id: string) =>
+        setOpen((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    const edits = lines.flatMap((line, l) =>
+        line.flatMap((part, i) => (typeof part === 'object' && 'edited' in part ? [{ id: `${l}:${i}`, ...part }] : [])),
+    );
+    const who = change.actor ?? 'Someone';
+    const initials = who
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase())
+        .join('');
+    const render = (line: Line, l: number) =>
+        line.map((part, i) =>
+            typeof part === 'string' ? (
+                part
+            ) : 'value' in part ? (
+                <span key={i} className="text-fg">
+                    {part.value}
+                </span>
+            ) : (
+                <button
+                    key={i}
+                    type="button"
+                    aria-expanded={open.has(`${l}:${i}`)}
+                    onClick={() => toggle(`${l}:${i}`)}
+                    className={`inline-flex cursor-pointer items-center gap-1 hover:bg-soft hover:text-fg ${focusRing}`}
+                >
+                    {part.edited}
+                    <ChevronRight
+                        size={14}
+                        aria-hidden="true"
+                        className={`transition-transform ${open.has(`${l}:${i}`) ? 'rotate-90' : ''}`}
+                    />
+                </button>
+            ),
+        );
+    return (
+        <li className="flex gap-2">
+            <span
+                aria-hidden="true"
+                className="flex h-5 w-5 flex-none items-center justify-center bg-soft text-meta font-semibold text-mute"
+            >
+                {initials}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-mute">
+                <div className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1">
+                        <span className="font-semibold text-fg">{who}</span> {render(lines[0], 0)}
+                    </span>
+                    <time
+                        dateTime={change.createdAt}
+                        title={new Date(change.createdAt).toLocaleString()}
+                        className="flex-none text-meta"
+                    >
+                        {ago(change.createdAt)}
+                    </time>
+                </div>
+                {lines.slice(1).map((line, i) => (
+                    <span key={i}>{render(line, i + 1)}</span>
+                ))}
+                {edits
+                    .filter((e) => open.has(e.id))
+                    .map((e) => (
+                        <TextChange key={e.id} before={e.before} after={e.after} />
+                    ))}
+                {change.comment && (
+                    <p className="mt-1 bg-soft px-2 py-1 whitespace-pre-wrap text-fg">{change.comment}</p>
+                )}
+            </div>
+        </li>
+    );
+}
+
+function TextChange({ before, after }: { before: string; after: string }) {
+    return (
+        <p className="mt-1 bg-soft px-2 py-1 whitespace-pre-wrap text-fg">
+            {diffWords(before, after).map(([kind, text], i) =>
+                kind === 'same' ? (
+                    text
+                ) : kind === 'removed' ? (
+                    <del key={i} className="bg-removed">
+                        {text}
+                    </del>
+                ) : (
+                    <ins key={i} className="bg-added no-underline">
+                        {text}
+                    </ins>
+                ),
+            )}
+        </p>
+    );
+}
+
+function diffWords(before: string, after: string): ['same' | 'removed' | 'added', string][] {
+    return diffWordsWithSpace(before, after).map((c) => [c.added ? 'added' : c.removed ? 'removed' : 'same', c.value]);
+}

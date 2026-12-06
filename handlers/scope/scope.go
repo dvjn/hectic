@@ -1,0 +1,141 @@
+// Package scope finds the workspace and project a request is about, checks
+// the user may see them, and builds the props every project page shares.
+package scope
+
+import (
+	"cmp"
+	"errors"
+	"maps"
+	"slices"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/engine"
+	"app/models"
+)
+
+type Project struct {
+	Workspace *models.Workspace
+	Project   *models.Project
+	Config    *engine.ProjectConfig
+}
+
+// Workspace is the {workspace} in the path, by slug, if the user belongs
+// to it.
+func Workspace(r *web.Request) (*models.Workspace, error) {
+	workspace, err := model.FromRouteBy[models.Workspace](r, "workspace", "slug")
+	if err != nil {
+		return nil, err
+	}
+	if err := auth.Authorize(r, models.ViewWorkspace(r, &workspace)); err != nil {
+		return nil, err
+	}
+	return &workspace, nil
+}
+
+// Find is the {workspace} and {project} in the path, with the project's
+// loaded config.
+func Find(r *web.Request) (*Project, error) {
+	s, err := Locate(r)
+	if err != nil {
+		return nil, err
+	}
+	s.Config, err = actions.LoadedConfig(r, s.Project)
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Locate finds the project without loading its config, which may not load.
+func Locate(r *web.Request) (*Project, error) {
+	workspace, err := Workspace(r)
+	if err != nil {
+		return nil, err
+	}
+	project, err := model.Query[models.Project]().
+		WhereEq("workspace_id", workspace.ID).
+		WhereEq("key", r.PathValue("project")).
+		First(r)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{Workspace: workspace, Project: &project}, nil
+}
+
+// Shell is what the sidebar shows: the workspace's projects, and the views
+// of the one open, if any.
+func Shell(r *web.Request, workspace *models.Workspace, open *Project) (inertia.Props, error) {
+	projects, err := model.Query[models.Project]().WhereEq("workspace_id", workspace.ID).OrderBy("name").Get(r)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]map[string]any, len(projects))
+	for i, p := range projects {
+		list[i] = map[string]any{"key": p.Key, "name": p.Name}
+	}
+	props := inertia.Props{
+		"workspace": map[string]any{"name": workspace.Name, "slug": workspace.Slug},
+		"projects":  list,
+		"current":   "",
+		"views":     []map[string]any{},
+	}
+	if open != nil {
+		props["current"] = open.Project.Key
+		if open.Config != nil {
+			props["views"] = viewLinks(Views(open.Config.Project))
+		}
+	}
+	return props, nil
+}
+
+// Fail sends a change the project's rules refused back to its form, with
+// each problem on its field; other errors fail as usual.
+func Fail(err error) *web.Response {
+	var invalid *actions.Invalid
+	if errors.As(err, &invalid) {
+		var fields validation.Errors
+		for _, key := range slices.Sorted(maps.Keys(invalid.Problems)) {
+			fields.Add(key, invalid.Problems[key])
+		}
+		return web.InvalidErrors(fields)
+	}
+	return web.Fail(err)
+}
+
+// Views are the config's views, or a board by status and a list
+// when it declares none.
+func Views(p *engine.Project) []*engine.View {
+	if len(p.Views) > 0 {
+		views := slices.Clone(p.Views)
+		slices.SortStableFunc(views, func(a, b *engine.View) int {
+			return cmp.Compare(B2i(b.Name == p.Home), B2i(a.Name == p.Home))
+		})
+		return views
+	}
+	return []*engine.View{
+		{Name: "board", Label: "Board", Layout: engine.BoardLayout, Columns: &engine.Grouping{By: "status"}, Show: []string{"tags"}},
+		{Name: "list", Label: "List", Layout: engine.ListLayout, Show: []string{"type", "status"}},
+	}
+}
+
+// B2i is 1 for true, for sorting.
+func B2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func viewLinks(views []*engine.View) []map[string]any {
+	out := make([]map[string]any, len(views))
+	for i, v := range views {
+		out[i] = map[string]any{"name": v.Name, "label": v.Label, "layout": v.Layout}
+	}
+	return out
+}

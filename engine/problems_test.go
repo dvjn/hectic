@@ -551,7 +551,7 @@ func TestViewProblems(t *testing.T) {
 		},
 		"drop status": {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { status = "gone" } } } },`,
-			[]want{{"v = h.view", "views.v.columns[1].drop.status", `no status named "gone"`}},
+			[]want{{"v = h.view", "views.v.columns[1].drop.status", "comes from the column's where"}},
 		},
 		"drop field": {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { fields = { age = 1, lane = 2 } } } } },`,

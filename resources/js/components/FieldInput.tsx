@@ -1,0 +1,114 @@
+import type { Field, TaskRef, UserRef } from '@/types';
+import { MultiPicker, Picker } from './ui/combobox';
+import { TextArea, TextInput } from './ui/field';
+import { DateField, NumberField } from './ui/inputs';
+import { Select } from './ui/select';
+
+/**
+ * Edits one field. Values come in display form (users and tasks as objects)
+ * and go out in input form (ids), which is what the server takes.
+ */
+export function FieldInput({
+    field,
+    value,
+    onChange,
+    members,
+    candidates = [],
+}: {
+    field: Field;
+    value: unknown;
+    onChange: (v: unknown) => void;
+    members: UserRef[];
+    candidates?: TaskRef[];
+}) {
+    switch (field.kind) {
+        case 'text':
+            return field.multiline ? (
+                <TextArea value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value || null)} />
+            ) : (
+                <TextInput value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value || null)} />
+            );
+        case 'number':
+            return (
+                <NumberField
+                    value={typeof value === 'number' ? value : null}
+                    onChange={onChange}
+                    min={field.min ?? undefined}
+                    max={field.max ?? undefined}
+                    integer={field.integer}
+                />
+            );
+        case 'date':
+            return <DateField value={(value as string) ?? null} onChange={onChange} />;
+        case 'select':
+            return (
+                <Select
+                    clearable
+                    options={field.options.map((o) => ({ value: o.name, label: o.label }))}
+                    value={(value as string) ?? null}
+                    onChange={onChange}
+                />
+            );
+        case 'list':
+            return (
+                <TextArea
+                    placeholder="One per line"
+                    value={((value as string[]) ?? []).join('\n')}
+                    onChange={(e) => {
+                        const items = e.target.value.split('\n');
+                        onChange(items.some((x) => x.trim()) ? items : null);
+                    }}
+                />
+            );
+        case 'user':
+        case 'task': {
+            const options =
+                field.kind === 'user'
+                    ? members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }))
+                    : candidates
+                          .filter((t) => !field.to || (t.type && field.to.includes(t.type)))
+                          .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }));
+            const current = value as { id: number } | { id: number }[] | null | undefined;
+            if (field.multiple) {
+                const ids = Array.isArray(current) ? current.map((x) => String(x.id)) : [];
+                return (
+                    <MultiPicker
+                        options={options}
+                        value={ids}
+                        onChange={(next) => onChange(next.length ? next.map(Number) : null)}
+                    />
+                );
+            }
+            const id = current && !Array.isArray(current) ? String(current.id) : null;
+            return <Picker options={options} value={id} onChange={(v) => onChange(v === null ? null : Number(v))} />;
+        }
+        default:
+            return <p className="text-mute">Not editable yet</p>;
+    }
+}
+
+/** A field's value as text, for cards, rows and read-only places. */
+export function showValue(field: Field | undefined, value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (field?.kind === 'select') return field.options.find((o) => o.name === value)?.label ?? showOne(value);
+    if (Array.isArray(value)) return value.map((v) => showOne(v)).join(', ');
+    return showOne(value);
+}
+
+export function showOne(v: unknown): string {
+    if (v && typeof v === 'object') {
+        const o = v as Partial<UserRef & TaskRef>;
+        if (o.handle) return o.name ?? o.handle;
+        if (o.key) return o.key;
+    }
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(2);
+    if (typeof v === 'string' || typeof v === 'boolean') return String(v);
+    return JSON.stringify(v);
+}
+
+/** The input form of a display value: ids for users and tasks. */
+export function toInput(field: Field, value: unknown): unknown {
+    if (field.kind !== 'user' && field.kind !== 'task') return value ?? null;
+    if (Array.isArray(value)) return value.map((x: { id: number }) => x.id);
+    return value && typeof value === 'object' ? (value as { id: number }).id : null;
+}
