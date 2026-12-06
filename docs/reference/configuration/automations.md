@@ -71,7 +71,7 @@ Run once the change is saved, for side effects only.
 
 - The object is the saved one and is read-only. To change it, or anything else, call `task:transition`, `task:update`, `cycle:update`, `tasks.create` or `cycles.create`.
 - On `delete`, the object is a read-only copy of what was deleted.
-- An error in an `after` hook does not undo the saved change. It is recorded in the object's history.
+- An error in an `after` hook does not undo the saved change, and the other `after` hooks still run. It is recorded in the object's history, next to the change.
 
 ### The Change Object
 
@@ -91,7 +91,7 @@ The change object is read-only.
 
 A change made from an `after` hook, a job or a command is a full change: it goes through `before` hooks, `requires` and guards, and runs `after` hooks of its own. Changes made this way form a chain.
 
-- A chain may be at most 5 changes deep. The change that would go deeper fails with an error naming the chain, for example `APP-7: review → doing → review → doing → review`.
+- A chain may be at most 5 changes deep. The change that would go deeper fails with an error listing the chain, for example `a chain may be at most 5 changes deep: APP-7 → review, APP-7 → doing, APP-7 → review, APP-7 → doing, APP-7 → review, APP-7 → doing`. Like any failed change, it raises an error in the hook that made it.
 - A change that changes nothing (a transition to the current status, a field set to its current value) does not run hooks and does not count toward the depth.
 - The same task may change more than once in a chain. A hook that moves a task to `review` and another that moves it on to `done` is fine.
 - Every change in the chain records the user who started it and the hook, job or command that made it.

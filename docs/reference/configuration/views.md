@@ -98,7 +98,7 @@ h.before("task.transition", { to = "doing" }, function(task, change)
 end),
 ```
 
-`change.source` has `kind` (`"view"`, `"api"`, `"hook"`, `"job"` or `"command"`) and, for views, `view`.
+`change.source` has `kind`: `"user"` for a change someone made, with `view` naming the view when they made it from one, or `"hook"` for a change an `after` hook made.
 
 ## The Viewer
 

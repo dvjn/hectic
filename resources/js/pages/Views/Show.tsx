@@ -80,8 +80,9 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
     useKeys(keys);
     useEffect(() => rememberView(base, view.name), [base, view.name]);
 
-    const fail = (task: Task) => (e: Record<string, string>) =>
-        toast.error(`${task.key}: ${Object.values(e).join('; ')}`);
+    // A refusal names what was refused: the config's message gives only the reason.
+    const fail = (what: string) => (e: Record<string, string>) =>
+        toast.error(`Couldn't ${what}`, { description: Object.values(e).join(' ') });
 
     // The ways from the card's status into any of these. An unnamed transition
     // is what the server picks without `via`, so only the first one counts.
@@ -95,11 +96,14 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
     };
 
     const edit = (task: Task, d: Drop) => {
-        const body: Record<string, Json> = {};
+        const body: Record<string, Json> = { view: view.name };
         if (d.fields) body.fields = d.fields;
         if (d.parent_id !== undefined) body.parent_id = d.parent_id;
-        if (Object.keys(body).length > 0) {
-            router.patch(`${base}/tasks/${task.number}`, body, { preserveScroll: true, onError: fail(task) });
+        if (Object.keys(body).length > 1) {
+            router.patch(`${base}/tasks/${task.number}`, body, {
+                preserveScroll: true,
+                onError: fail(`update ${task.key}`),
+            });
         }
     };
 
@@ -111,8 +115,11 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
         }
         router.post(
             `${base}/tasks/${task.number}/moves`,
-            { to, via: t.name, fields: d.fields ?? {} },
-            { preserveScroll: true, onError: fail(task) },
+            { to, via: t.name, fields: d.fields ?? {}, view: view.name },
+            {
+                preserveScroll: true,
+                onError: fail(`move ${task.key} to ${statusLabel(schema, task.type, to)}`),
+            },
         );
     };
 
@@ -191,6 +198,7 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
                 members={members}
                 tasks={refs}
                 action={(t) => `${base}/tasks/${t.number}/moves`}
+                view={view.name}
             />
         </AppShell>
     );

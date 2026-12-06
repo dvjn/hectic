@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"context"
+
 	"maps"
 	"slices"
 	"strconv"
@@ -107,6 +109,7 @@ type TaskEdit struct {
 	ParentID     *int64         `json:"parent_id"`
 	RemoveParent bool           `json:"remove_parent"`
 	Fields       map[string]any `json:"fields"`
+	View         string         `json:"view"`
 }
 
 func Update(r *web.Request) *web.Response {
@@ -119,7 +122,11 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.UpdateTask(r, s.Project, models.CurrentUser(r), task, actions.TaskEdit{
+	var ctx context.Context = r
+	if in.View != "" {
+		ctx = actions.FromView(ctx, in.View)
+	}
+	err = actions.UpdateTask(ctx, s.Project, models.CurrentUser(r), task, actions.TaskEdit{
 		Title: in.Title, Description: in.Description, Tags: in.Tags, ParentID: in.ParentID, RemoveParent: in.RemoveParent, Fields: in.Fields,
 	})
 	if err != nil {
@@ -193,7 +200,10 @@ func history(r *web.Request, task *models.Task) ([]map[string]any, error) {
 	for i, c := range changes {
 		row := map[string]any{
 			"id": c.ID, "kind": c.Kind, "from": c.FromStatus, "to": c.ToStatus, "transition": c.Transition,
-			"diff": c.Diff.V, "comment": c.Comment, "createdAt": c.CreatedAt,
+			"diff": c.Diff.V, "comment": c.Comment, "createdAt": c.CreatedAt, "source": c.Source.V,
+		}
+		if c.Error != nil {
+			row["failures"] = c.Error.V["after"]
 		}
 		if c.ActorID != nil {
 			row["actor"] = names[*c.ActorID]

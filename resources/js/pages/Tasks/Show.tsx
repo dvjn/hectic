@@ -35,6 +35,8 @@ interface Change {
     comment: string | null;
     actor?: string;
     createdAt: string;
+    source: { kind: string; view?: string; line?: number };
+    failures?: { line: number; message: string }[];
 }
 
 interface Props extends Shell {
@@ -54,12 +56,15 @@ export default function Show({ schema, task, computed, history, candidates, memb
     const [pending, setPending] = useState<PendingMove | null>(null);
     const wf = workflowFor(schema, task.type);
 
-    const save = (data: Record<string, Json>, done?: () => void, failed?: () => void) =>
+    const save = (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) =>
         router.patch(url, data, {
             preserveScroll: true,
             onError: (e) => {
-                setErrors(e);
-                failed?.();
+                // A refusal of the whole change has no field to show it on.
+                const { change, ...fields } = e;
+                if (change) toast.error("Couldn't save", { description: change });
+                setErrors(fields);
+                failed?.(e);
             },
             onSuccess: () => {
                 setErrors({});
@@ -76,7 +81,17 @@ export default function Show({ schema, task, computed, history, candidates, memb
             setPending({ task, to, options, names });
             return;
         }
-        router.post(`${url}/moves`, { to, via: options[0].name }, { preserveScroll: true, onError: setErrors });
+        router.post(
+            `${url}/moves`,
+            { to, via: options[0].name },
+            {
+                preserveScroll: true,
+                onError: (e) =>
+                    toast.error(`Couldn't move to ${statusLabel(schema, task.type, to)}`, {
+                        description: Object.values(e).join(' '),
+                    }),
+            },
+        );
     };
 
     const remembered = lastView(base);
@@ -114,7 +129,8 @@ export default function Show({ schema, task, computed, history, candidates, memb
                     typeToConfirm={task.key}
                     onConfirm={() =>
                         router.delete(from ? `${url}?view=${encodeURIComponent(from.name)}` : url, {
-                            onError: (e) => toast.error(`${task.key}: ${Object.values(e).join('; ')}`),
+                            onError: (e) =>
+                                toast.error(`Couldn't delete ${task.key}`, { description: Object.values(e).join(' ') }),
                         })
                     }
                 />
@@ -133,7 +149,13 @@ export default function Show({ schema, task, computed, history, candidates, memb
                             key={`title-${task.title}`}
                             className={`w-full bg-transparent px-1 py-1 -mx-1 text-xl leading-tight font-semibold ${focusRing}`}
                             defaultValue={task.title}
-                            onBlur={(e) => e.target.value !== task.title && save({ title: e.target.value })}
+                            onBlur={(e) => {
+                                const input = e.target;
+                                if (input.value === task.title) return;
+                                save({ title: input.value }, undefined, (err) => {
+                                    if (err.change) input.value = task.title;
+                                });
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Escape') e.currentTarget.value = task.title;
                                 if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
@@ -158,9 +180,6 @@ export default function Show({ schema, task, computed, history, candidates, memb
                                     </Button>
                                 ))}
                     </div>
-                    {(errors.status ?? errors.comment) && (
-                        <p className="text-danger">{errors.status ?? errors.comment}</p>
-                    )}
 
                     <Row label="Description" error={errors.description}>
                         <LongText
@@ -262,7 +281,7 @@ function FieldEditor({
     task: Task;
     members: UserRef[];
     candidates: TaskRef[];
-    save: (data: Record<string, Json>) => void;
+    save: (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) => void;
 }) {
     const stored = task.fields[field.name];
     const [value, setValue] = useState<unknown>(stored);
@@ -276,7 +295,11 @@ function FieldEditor({
         <div
             onBlur={(e) => {
                 if (deferred && !e.currentTarget.contains(e.relatedTarget as Node | null) && value !== stored) {
-                    save({ fields: { [field.name]: toInput(field, value) as Json } });
+                    // A refusal of the whole change puts the saved value back; a problem
+                    // with the value itself keeps it, to correct.
+                    save({ fields: { [field.name]: toInput(field, value) as Json } }, undefined, (err) => {
+                        if (err.change) setValue(stored);
+                    });
                 }
             }}
         >
@@ -411,6 +434,7 @@ function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
                 <div className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1">
                         <span className="font-semibold text-fg">{who}</span> {render(lines[0], 0)}
+                        {change.source.kind === 'hook' && <> · by the hook at line {change.source.line}</>}
                     </span>
                     <time
                         dateTime={change.createdAt}
@@ -431,6 +455,11 @@ function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
                 {change.comment && (
                     <p className="mt-1 bg-soft px-2 py-1 whitespace-pre-wrap text-fg">{change.comment}</p>
                 )}
+                {change.failures?.map((f) => (
+                    <p key={f.line} className="text-danger">
+                        The after hook at line {f.line} failed: {f.message}
+                    </p>
+                ))}
             </div>
         </li>
     );

@@ -471,3 +471,50 @@ func TestTasksAndUsersAreValues(t *testing.T) {
 		t.Fatalf("got %v", res)
 	}
 }
+
+func TestProposedTasksComeBackEdited(t *testing.T) {
+	task := engine.Task{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo", Tags: []string{"web"},
+		Fields: map[string]any{"due": date.Of(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))}, Proposed: true}
+	change := engine.Change{From: "todo", To: "done", Actor: &engine.User{ID: 1, Handle: "dvjn", Name: "Divya"}, Source: map[string]any{"kind": "user"}}
+	res, err := callGuard(t, `
+        task.title = task.title .. " page"
+        table.insert(task.tags, change.actor.handle)
+        task.fields.due = nil
+        task.fields.owner = change.actor
+        return true`, nil, task, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest, edits, err := engine.SplitEdits(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(rest) != "[true]" || edits.Title != "Cart page" || fmt.Sprint(edits.Tags) != "[web dvjn]" {
+		t.Fatalf("results %v, edits %+v", rest, edits)
+	}
+	if _, kept := edits.Fields["due"]; kept {
+		t.Fatalf("due is still set: %v", edits.Fields)
+	}
+	if u, _ := edits.Fields["owner"].(engine.User); u.ID != 1 {
+		t.Fatalf("owner %v", edits.Fields["owner"])
+	}
+}
+
+func TestOnlyProposedTasksAndNotChangesCanBeAssigned(t *testing.T) {
+	task := engine.Task{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo"}
+	change := engine.Change{Source: map[string]any{"kind": "user"}}
+	for body, want := range map[string]string{
+		`task.title = "x"`:         "tasks can only be assigned to in a before hook",
+		`change.comment = "x"`:     "readonly",
+		`change.source.kind = "x"`: "readonly",
+	} {
+		_, err := callGuard(t, body, nil, task, change)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", body, err, want)
+		}
+	}
+	task.Proposed = true
+	if _, err := callGuard(t, `task.status = "done"`, nil, task, change); err == nil || !strings.Contains(err.Error(), "status can't be assigned") {
+		t.Errorf("status: %v", err)
+	}
+}

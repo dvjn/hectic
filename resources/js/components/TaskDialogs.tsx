@@ -101,6 +101,7 @@ export function NewTaskDialog({
                             />
                         </Field>
                     ))}
+                {errors.change && <p className="text-danger">{errors.change}</p>}
                 <div className="flex justify-end">
                     <Button type="submit" variant="primary" hint="↵">
                         Create
@@ -133,6 +134,7 @@ export function MoveDialog({
     members,
     tasks,
     action,
+    view,
 }: {
     move: PendingMove | null;
     onClose: () => void;
@@ -140,6 +142,7 @@ export function MoveDialog({
     members: UserRef[];
     tasks: TaskRef[];
     action: (task: Task) => string;
+    view?: string;
 }) {
     const [via, setVia] = useState('');
     const [comment, setComment] = useState('');
@@ -169,7 +172,7 @@ export function MoveDialog({
         if (!move) return;
         router.post(
             action(move.task),
-            { to: move.to, via: transition?.name ?? '', comment, fields },
+            { to: move.to, via: transition?.name ?? '', comment, fields, ...(view ? { view } : {}) },
             { preserveScroll: true, onError: setErrors, onSuccess: onClose },
         );
     };
@@ -221,7 +224,9 @@ export function MoveDialog({
                             </Field>
                         );
                     })}
-                    {errors.status && <p className="text-danger">{errors.status}</p>}
+                    {(errors.status ?? errors.change) && (
+                        <p className="text-danger">{errors.status ?? errors.change}</p>
+                    )}
                     <div className="flex justify-end">
                         <Button type="submit" variant="primary" hint="↵">
                             {title}

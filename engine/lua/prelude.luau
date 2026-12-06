@@ -353,6 +353,10 @@ local function invoke(fns, path, ...)
     local v = res[i]
     out[i] = if v == nil then NIL else encode_value(v, nil)
   end
+  -- A before hook's edits go back after its results.
+  if args.n > 0 and kernel.proposed(args[1]) then
+    table.insert(out, encode_value(args[1], nil))
+  end
   return out
 end
 

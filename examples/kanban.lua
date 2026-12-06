@@ -61,7 +61,7 @@ local q = require("hectic.query") -- query operators
 local time = require("hectic.time")
 local tasks = require("hectic.tasks") -- data; not while the config loads
 
--- Max cards in progress. Used by the board column and the rule.
+-- Max cards in progress per person.
 local WIP_LIMIT = 3
 local IN_PROGRESS = { "doing", "review" }
 
@@ -282,15 +282,26 @@ return h.project {
   --  filter   { types = …, to = … } → the hook runs only for those
   automations = {
     -- WIP limit: pull, don't push
-    --  • only a fresh start counts: todo → doing
-    --  • Send Back keeps work in progress → not a new start
-    --  • a story started by its task (hook below) → not a new card
-    h.before("task.transition", { types = { "story", "task" }, from = "todo", to = "doing" }, function(_, change)
+    --  • per person: the cards assigned to whoever will do it
+    --  • starting an unassigned card makes it yours
+    --  • only starting new work is blocked: cards already in progress always move on
+    --  • a card sent back from review never hits the limit
+    --  • starting a task starts its story without counting twice
+    h.before("task.transition", { types = { "story", "task" }, from = "todo", to = "doing" }, function(task, change)
       if change.source.kind == "hook" then
         return
       end
-      if tasks.count { type = { "story", "task" }, status = IN_PROGRESS } >= WIP_LIMIT then
-        return false, ("Finish something first: %d cards in progress"):format(WIP_LIMIT)
+      if task.fields.assignee == nil then
+        task.fields.assignee = change.actor
+      end
+      local who = task.fields.assignee
+      if who == nil then
+        return
+      end
+      local open = tasks.count { type = { "story", "task" }, status = IN_PROGRESS, assignee = who }
+      if open >= WIP_LIMIT then
+        local whose = if who == change.actor then "You have" else who.name .. " has"
+        return false, ("%s %d cards in progress. Finish one first."):format(whose, open)
       end
     end),
 

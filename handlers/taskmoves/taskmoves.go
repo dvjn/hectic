@@ -2,6 +2,8 @@
 package taskmoves
 
 import (
+	"context"
+
 	"strconv"
 
 	"go.laravel.com/model"
@@ -19,6 +21,7 @@ type Move struct {
 	Description *string        `json:"description"`
 	Tags        *[]string      `json:"tags"`
 	Fields      map[string]any `json:"fields"`
+	View        string         `json:"view"`
 }
 
 func Store(r *web.Request) *web.Response {
@@ -39,7 +42,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.TransitionTask(r, s.Project, models.CurrentUser(r), &task, actions.Move{
+	var ctx context.Context = r
+	if in.View != "" {
+		ctx = actions.FromView(ctx, in.View)
+	}
+	err = actions.TransitionTask(ctx, s.Project, models.CurrentUser(r), &task, actions.Move{
 		To: in.To, Via: in.Via, Comment: in.Comment, Description: in.Description, Tags: in.Tags, Fields: in.Fields,
 	})
 	if err != nil {
