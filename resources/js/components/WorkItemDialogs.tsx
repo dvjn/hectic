@@ -9,12 +9,12 @@ import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
 
-// A work item to create. With a label, the type is fixed and the dialog is named
-// after it ("New Release"); fields and parent come from where it was started.
+// A work item to create: of one of `types` (every type when left out), starting
+// with the fields and parent of where it was started.
 export interface NewWorkItemDraft {
     type: string;
     title: string;
-    label?: string;
+    types?: string[];
     fields?: Record<string, Json>;
     parent_id?: number;
 }
@@ -54,26 +54,40 @@ export function NewWorkItemDialog({
         }
     }, [open, draft, schema]);
 
+    const types = schema.types.filter((t) => !draft?.types || draft.types.includes(t.name));
+    const shown = fieldsFor(schema, type, workflowFor(schema, type)?.initial ?? '').filter(
+        (f) => f.kind !== 'computed',
+    );
     const parents = items.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(type));
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         router.post(
             action,
-            { type, title, description, parent_id: parent ? Number(parent) : null, fields },
+            {
+                type,
+                title,
+                description,
+                parent_id: parent ? Number(parent) : null,
+                fields: Object.fromEntries(Object.entries(fields).filter(([k]) => shown.some((f) => f.name === k))),
+            },
             { preserveScroll: true, onError: setErrors, onSuccess: onClose },
         );
     };
 
     return (
-        <Modal open={open} onOpenChange={(o) => !o && onClose()} title={draft?.label ?? 'New Work Item'}>
+        <Modal
+            open={open}
+            onOpenChange={(o) => !o && onClose()}
+            title={`New ${types.find((t) => t.name === type)?.label ?? 'Work Item'}`}
+        >
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <Field label="Title" error={errors.title}>
                     <TextInput data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
                 </Field>
-                {!draft?.label && (
+                {types.length > 1 && (
                     <Field label="Type" error={errors.type}>
                         <Select
-                            options={schema.types.map((t) => ({ value: t.name, label: t.label }))}
+                            options={types.map((t) => ({ value: t.name, label: t.label }))}
                             value={type}
                             onChange={(v) => v && setType(v)}
                         />
@@ -91,23 +105,17 @@ export function NewWorkItemDialog({
                         />
                     </Field>
                 )}
-                {fieldsFor(schema, type, workflowFor(schema, type)?.initial ?? '')
-                    .filter((f) => f.kind !== 'computed')
-                    .map((f) => (
-                        <Field
-                            key={f.name}
-                            label={f.label + (f.required ? ' *' : '')}
-                            error={errors[`fields.${f.name}`]}
-                        >
-                            <FieldInput
-                                field={f}
-                                value={display(fields[f.name], f.kind, members, items)}
-                                onChange={(v) => setFields({ ...fields, [f.name]: v as Json })}
-                                members={members}
-                                candidates={items}
-                            />
-                        </Field>
-                    ))}
+                {shown.map((f) => (
+                    <Field key={f.name} label={f.label + (f.required ? ' *' : '')} error={errors[`fields.${f.name}`]}>
+                        <FieldInput
+                            field={f}
+                            value={display(fields[f.name], f.kind, members, items)}
+                            onChange={(v) => setFields({ ...fields, [f.name]: v as Json })}
+                            members={members}
+                            candidates={items}
+                        />
+                    </Field>
+                ))}
                 {errors.change && <p className="text-danger">{errors.change}</p>}
                 <div className="flex justify-end">
                     <Button type="submit" variant="primary" hint="↵">

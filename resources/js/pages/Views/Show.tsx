@@ -50,11 +50,6 @@ interface Board {
     cells: number[][][];
 }
 
-interface NewButton {
-    type: string;
-    label: string;
-}
-
 // Creating in a place (a section, a board cell): the view's first new button,
 // for places that hold its type's first status.
 interface Create {
@@ -78,7 +73,7 @@ interface Props extends Shell {
         layout: 'board' | 'list' | 'backlog';
         show: string[] | null;
         sectionShow?: string[] | null;
-        new: NewButton[];
+        new: string[];
     };
     schema: Schema;
     members: UserRef[];
@@ -100,26 +95,27 @@ export default function Show({ view, schema, members, items, board, sections, ..
         schema.types.find((t) => items.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
 
     const first = view.new[0];
-    const start = (b: NewButton, at?: Drop | null) =>
+    const newLabel = view.new.length === 1 ? `New ${typeLabel(schema, first)}` : 'New Work Item';
+    const start = (at?: Drop | null) =>
         setCreating({
-            type: b.type,
+            type: first ?? firstType,
             title: '',
-            label: b.label,
+            types: view.new.length ? view.new : undefined,
             fields: at?.fields,
             parent_id: at?.parent_id ?? undefined,
         });
     const create: Create | null = first
-        ? { label: first.label, initial: workflowFor(schema, first.type)?.initial ?? '' }
+        ? { label: newLabel, initial: workflowFor(schema, first)?.initial ?? '' }
         : null;
 
     const keys = useMemo(
         () => ({
-            c: () => (first ? start(first) : setCreating({ type: firstType, title: '' })),
+            c: () => start(),
             ...Object.fromEntries(
                 shell.views.slice(0, 9).map((v, i) => [String(i + 1), () => router.visit(`${base}/views/${v.name}`)]),
             ),
         }),
-        [base, firstType, first, shell.views],
+        [base, firstType, first, view.new, shell.views],
     );
     useKeys(keys);
     useEffect(() => rememberView(base, view.name), [base, view.name]);
@@ -183,20 +179,12 @@ export default function Show({ view, schema, members, items, board, sections, ..
             shell={shell}
             view={view.name}
             actions={
-                <>
-                    {view.new.slice(1).map((b) => (
-                        <Button key={b.type} onClick={() => start(b)}>
-                            <Plus size={14} aria-hidden="true" />
-                            {b.label}
-                        </Button>
-                    ))}
-                    <Button variant="primary" hint="C" onClick={() => keys.c()}>
-                        {first?.label ?? 'New Work Item'}
-                    </Button>
-                </>
+                <Button variant="primary" hint="C" onClick={() => keys.c()}>
+                    {newLabel}
+                </Button>
             }
             keys={[
-                ['C', (first?.label ?? 'New Work Item').toLowerCase()],
+                ['C', newLabel.toLowerCase()],
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >
@@ -211,7 +199,7 @@ export default function Show({ view, schema, members, items, board, sections, ..
                         waysInto={waysInto}
                         onDrop={drop}
                         create={create}
-                        onCreate={(at) => first && start(first, at)}
+                        onCreate={(at) => start(at)}
                     />
                 ) : sections ? (
                     <SectionsView
@@ -225,7 +213,7 @@ export default function Show({ view, schema, members, items, board, sections, ..
                         waysInto={waysInto}
                         onDrop={drop}
                         create={create}
-                        onCreate={(at) => first && start(first, at)}
+                        onCreate={(at) => start(at)}
                     />
                 ) : (
                     <ListView schema={schema} items={items} show={view.show} base={base} />
@@ -378,6 +366,15 @@ function BoardView({
         return { edit, ways, keep };
     };
 
+    const creatable = (i: number, j: number) =>
+        !!create && holds(board.columns[j].statuses, create.initial) && holds(board.lanes[i].statuses, create.initial);
+    const laneColumn = (i: number) => board.columns.findIndex((_, j) => creatable(i, j));
+    const createIn = (i: number, j: number) =>
+        onCreate({
+            fields: { ...board.columns[j].drop?.fields, ...board.lanes[i].drop?.fields },
+            parent_id: board.lanes[i].drop?.parent_id ?? board.columns[j].drop?.parent_id,
+        });
+
     return (
         <WorkItemNav aria-label="Work Items" className="min-w-min overflow-x-clip">
             {/* The line under the headers runs the full width, like the swimlane bars; the
@@ -389,30 +386,41 @@ function BoardView({
                 {board.columns.map((c, j) => (
                     <header
                         key={c.label}
-                        className={`flex h-control items-center gap-2 border-r border-b border-line px-4 ${edge}`}
+                        className={`group flex h-control items-center gap-2 border-r border-b border-line pr-1 pl-4 ${edge}`}
                     >
                         <span className="font-semibold">{c.label}</span>
-                        <span className="text-mute">{counts[j]}</span>
+                        <span className="flex-1 text-mute">{counts[j]}</span>
+                        {!board.swimlanes && creatable(0, j) && (
+                            <AddButton label={`${create!.label} in ${c.label}`} onClick={() => createIn(0, j)} />
+                        )}
                     </header>
                 ))}
             </div>
             {board.lanes.map((lane, i) => (
                 <div key={i} className="border-b border-line">
                     {board.swimlanes && (
-                        <button
-                            type="button"
-                            aria-expanded={!collapsed.has(lane.label)}
-                            onClick={() => toggle(lane.label)}
-                            className={`sticky left-0 flex h-control w-full cursor-pointer items-center gap-2 border-b border-line bg-soft px-4 text-left ${focusRing}`}
-                        >
-                            <span className="font-semibold">{lane.label}</span>
-                            <span className="text-mute">{board.cells[i].reduce((n, c) => n + c.length, 0)}</span>
-                            <ChevronRight
-                                size={14}
-                                aria-hidden="true"
-                                className={`text-mute transition-transform ${collapsed.has(lane.label) ? '' : 'rotate-90'}`}
-                            />
-                        </button>
+                        <div className="group sticky left-0 flex h-control items-center border-b border-line bg-soft pr-1">
+                            <button
+                                type="button"
+                                aria-expanded={!collapsed.has(lane.label)}
+                                onClick={() => toggle(lane.label)}
+                                className={`flex h-control flex-1 cursor-pointer items-center gap-2 px-4 text-left ${focusRing}`}
+                            >
+                                <span className="font-semibold">{lane.label}</span>
+                                <span className="text-mute">{board.cells[i].reduce((n, c) => n + c.length, 0)}</span>
+                                <ChevronRight
+                                    size={14}
+                                    aria-hidden="true"
+                                    className={`text-mute transition-transform ${collapsed.has(lane.label) ? '' : 'rotate-90'}`}
+                                />
+                            </button>
+                            {laneColumn(i) !== -1 && (
+                                <AddButton
+                                    label={`${create!.label} in ${lane.label}`}
+                                    onClick={() => createIn(i, laneColumn(i))}
+                                />
+                            )}
+                        </div>
                     )}
                     <div className="-mb-px grid" style={grid} hidden={collapsed.has(lane.label)}>
                         {board.columns.map((_, j) => {
@@ -444,9 +452,12 @@ function BoardView({
                                                 key={t.id}
                                                 value={String(t.id)}
                                                 draggable
-                                                onClick={() => router.visit(`${base}/items/${t.key}`)}
+                                                onClick={() => justDragged() || router.visit(`${base}/items/${t.key}`)}
                                                 onDragStart={() => setDragging({ item: t, lane: i, column: j })}
-                                                onDragEnd={() => setDragging(null)}
+                                                onDragEnd={() => {
+                                                    setDragging(null);
+                                                    dragEnded = Date.now();
+                                                }}
                                                 className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${focusRing}`}
                                             >
                                                 <span className="flex items-center gap-2 text-meta text-mute">
@@ -465,23 +476,6 @@ function BoardView({
                                             </WorkItemNavItem>
                                         );
                                     })}
-                                    {create &&
-                                        holds(board.columns[j].statuses, create.initial) &&
-                                        holds(lane.statuses, create.initial) && (
-                                            <AddRow
-                                                label={create.label}
-                                                onClick={() =>
-                                                    onCreate({
-                                                        fields: {
-                                                            ...board.columns[j].drop?.fields,
-                                                            ...lane.drop?.fields,
-                                                        },
-                                                        parent_id:
-                                                            lane.drop?.parent_id ?? board.columns[j].drop?.parent_id,
-                                                    })
-                                                }
-                                            />
-                                        )}
                                 </section>
                             );
                         })}
@@ -660,9 +654,9 @@ function SectionsView({
                         }}
                         className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
                     >
-                        <tr className="border-b border-line bg-soft">
+                        <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
-                                <div className="flex min-h-control items-center gap-x-3 pl-4">
+                                <div className="flex min-h-control items-center gap-x-3 pr-1 pl-4">
                                     {s.item && headings.includes('key') && (
                                         <span className="text-mute">{s.item.key}</span>
                                     )}
@@ -702,13 +696,19 @@ function SectionsView({
                                             className={`flex-none text-mute transition-transform ${open ? 'rotate-90' : ''}`}
                                         />
                                     </button>
+                                    {create && (s.drop || s.statuses) && holds(s.statuses, create.initial) && (
+                                        <AddButton
+                                            label={`${create.label} in ${s.label}`}
+                                            onClick={() => onCreate(s.drop)}
+                                        />
+                                    )}
                                 </div>
                             </td>
                         </tr>
                         {open && s.items.length === 0 && (
                             <tr className="border-b border-line">
                                 <td colSpan={span} className="px-4 py-3 text-mute">
-                                    {s.drop || s.statuses ? 'Drag work items here.' : 'No work items.'}
+                                    No items.
                                 </td>
                             </tr>
                         )}
@@ -723,8 +723,11 @@ function SectionsView({
                                         render={<tr />}
                                         draggable
                                         onDragStart={() => setDragging({ item: t, from: i })}
-                                        onDragEnd={() => setDragging(null)}
-                                        onClick={() => router.visit(`${base}/items/${t.key}`)}
+                                        onDragEnd={() => {
+                                            setDragging(null);
+                                            dragEnded = Date.now();
+                                        }}
+                                        onClick={() => justDragged() || router.visit(`${base}/items/${t.key}`)}
                                         onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
                                         className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
                                     >
@@ -738,13 +741,6 @@ function SectionsView({
                                     </WorkItemNavItem>
                                 );
                             })}
-                        {open && create && (s.drop || s.statuses) && holds(s.statuses, create.initial) && (
-                            <tr className="border-b border-line">
-                                <td colSpan={span} className="p-0">
-                                    <AddRow label={create.label} onClick={() => onCreate(s.drop)} />
-                                </td>
-                            </tr>
-                        )}
                     </tbody>
                 );
             })}
@@ -752,15 +748,21 @@ function SectionsView({
     );
 }
 
-function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+// Some browsers follow a drag with a click on the dragged card; it isn't one.
+let dragEnded = 0;
+const justDragged = () => Date.now() - dragEnded < 300;
+
+// Shown while its heading is hovered or it has keyboard focus, so headings stay quiet.
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
     return (
         <button
             type="button"
+            aria-label={label}
+            title={label}
             onClick={onClick}
-            className={`flex h-control w-full cursor-pointer items-center gap-2 px-4 text-left text-mute hover:bg-soft ${focusRing}`}
+            className={`flex size-row flex-none cursor-pointer items-center justify-center text-mute opacity-0 group-hover:opacity-100 hover:bg-bg hover:text-fg focus-visible:opacity-100 ${focusRing}`}
         >
             <Plus size={14} aria-hidden="true" />
-            {label}
         </button>
     );
 }

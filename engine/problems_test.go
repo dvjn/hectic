@@ -473,7 +473,7 @@ func TestViewProblems(t *testing.T) {
 			[]want{{"v = h.view", "views.v.sections", "sections are for lists and backlogs"}},
 		},
 		"new type": {
-			`v = h.view { label = "V", layout = "list", new = { "story", { "epic", label = "Start an Epic" } } },`,
+			`v = h.view { label = "V", layout = "list", new = { "story", "epic" } },`,
 			[]want{{"v = h.view", "views.v.new[2]", `no type named "epic"`}},
 		},
 		"sort on a board": {

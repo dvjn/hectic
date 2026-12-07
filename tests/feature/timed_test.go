@@ -209,7 +209,7 @@ return h.project {
       layout = "backlog",
       query = { type = "story" },
       sections = { by = "sprint", show = { "status", "goal" } },
-      new = { { "sprint", label = "Plan a Sprint" }, "story" },
+      new = { "sprint", "story" },
     },
   },
 }`)
@@ -236,7 +236,7 @@ return h.project {
 
 	client.ActingAs(&user).Get("/w/"+workspaceRow.Slug+"/APP/views/plan").
 		AssertOK().
-		AssertProp("view.new", []any{map[string]any{"type": "sprint", "label": "Plan a Sprint"}, map[string]any{"type": "story", "label": "New Story"}}).
+		AssertProp("view.new", []any{"sprint", "story"}).
 		AssertProp("view.sectionShow", []any{"status", "goal"}).
 		AssertProp("sections.0.label", "Over").
 		AssertProp("sections.0.items", []any{float64(carried.ID)}).
@@ -248,4 +248,51 @@ return h.project {
 		AssertProp("sections.3.label", "No Sprint").
 		AssertProp("sections.3.items", []any{float64(loose.ID)}).
 		AssertPropMissing("sections.4")
+}
+
+func TestStatusColumnsAreTheViewTypesStatuses(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { story = { label = "Story" }, sprint = { label = "Sprint", workflow = "sprint" } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+    sprint = h.workflow {
+      initial = "planned",
+      statuses = { { "planned", label = "Planned" }, { "active", label = "Active" }, { "done", label = "Done" } },
+      transitions = { { from = "planned", to = "active" }, { from = "active", to = "done" } },
+    },
+  },
+  views = {
+    stories = h.view { label = "Stories", layout = "board", query = { type = "story" }, columns = "status" },
+    all = h.view { label = "All", layout = "board", columns = "status" },
+  },
+}`); err != nil {
+		t.Fatal(err)
+	}
+	page := "/w/" + workspace.Slug + "/APP/views/"
+
+	client.ActingAs(&user).Get(page+"stories").
+		AssertOK().
+		AssertProp("board.columns.0.label", "To Do").
+		AssertProp("board.columns.1.label", "Done").
+		AssertPropMissing("board.columns.2")
+	client.ActingAs(&user).Get(page+"all").
+		AssertOK().
+		AssertProp("board.columns.2.label", "Planned").
+		AssertProp("board.columns.3.label", "Active").
+		AssertPropMissing("board.columns.4")
 }

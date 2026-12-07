@@ -27,7 +27,7 @@ export function AppShell({
     shell: Shell;
     view?: string;
     /** Crumbs between the project and the title, such as a work item's parent. */
-    trail?: { label: string; href: string }[];
+    trail?: { label: string; href: string; menu?: MenuAction[] }[];
     title?: string;
     titleMenu?: MenuAction[];
     /** A strip under the header that stays put while the page scrolls. */
@@ -165,12 +165,16 @@ export function AppShell({
                         {trail.map((c) => (
                             <span key={c.href} className="flex items-center gap-1">
                                 <span className="text-mute">/</span>
-                                <Link
-                                    href={c.href}
-                                    className={`px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`}
-                                >
-                                    {c.label}
-                                </Link>
+                                {c.menu ? (
+                                    <Crumb label={c.label} actions={c.menu} />
+                                ) : (
+                                    <Link
+                                        href={c.href}
+                                        className={`px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+                                    >
+                                        {c.label}
+                                    </Link>
+                                )}
                             </span>
                         ))}
                         {title && (

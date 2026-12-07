@@ -23,7 +23,8 @@ function writeDraft(key: string, value: string | null) {
 
 /**
  * Long text shown as text, edited with an explicit Save or Cancel. Leaving the
- * editor never saves; the unsent draft is kept in this browser until then.
+ * editor never saves: unchanged, it closes; changed, it stays open, and the
+ * unsent draft is kept in this browser until then.
  */
 export function LongText({
     label,
@@ -81,7 +82,12 @@ export function LongText({
     }
 
     return (
-        <div className="flex flex-col gap-2">
+        <div
+            className="flex flex-col gap-2"
+            onBlur={(e) => {
+                if (!dirty && !e.currentTarget.contains(e.relatedTarget as Node | null)) change(null);
+            }}
+        >
             <TextArea
                 data-autofocus
                 autoFocus

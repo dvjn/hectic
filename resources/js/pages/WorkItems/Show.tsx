@@ -1,7 +1,7 @@
-import { ChevronRight, Clock, Copy, Link2, Play, Trash2, Zap } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, Clock, Copy, Link2, Play, Trash2, Zap } from 'lucide-react';
 import { diffWordsWithSpace } from 'diff';
-import { router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '@/layouts/AppShell';
 import { FieldInput, showOne, showValue, toInput } from '@/components/FieldInput';
 import {
@@ -126,13 +126,33 @@ export default function Show({ schema, item, computed, history, candidates: othe
             () => toast.error(`Couldn't copy the ${what.toLowerCase()}`),
         );
 
+    const parentUrl = item.parent ? `${base}/items/${item.parent.key}` : '';
     const parents = candidates.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(item.type));
     const fields = fieldsFor(schema, item.type, item.status);
 
     return (
         <AppShell
             shell={shell}
-            trail={item.parent ? [{ label: item.parent.key, href: `${base}/items/${item.parent.key}` }] : []}
+            trail={
+                item.parent
+                    ? [
+                          {
+                              label: item.parent.key,
+                              href: parentUrl,
+                              menu: [
+                                  { label: 'Open', icon: ArrowUpRight, onSelect: () => router.visit(parentUrl) },
+                                  {
+                                      label: 'Copy Link',
+                                      icon: Link2,
+                                      separated: true,
+                                      onSelect: () => copy(window.location.origin + parentUrl, 'Link'),
+                                  },
+                                  { label: 'Copy Key', icon: Copy, onSelect: () => copy(item.parent!.key, 'Key') },
+                              ],
+                          },
+                      ]
+                    : []
+            }
             title={item.key}
             titleMenu={[
                 { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
@@ -257,6 +277,15 @@ export default function Show({ schema, item, computed, history, candidates: othe
                                 value={item.parent ? String(item.parent.id) : null}
                                 onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
                             />
+                            {item.parent && (
+                                <Link
+                                    href={parentUrl}
+                                    className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+                                >
+                                    Open {item.parent.key}
+                                    <ArrowUpRight size={12} aria-hidden="true" />
+                                </Link>
+                            )}
                         </Row>
                     )}
                     {fields.map((f) =>
@@ -309,7 +338,9 @@ export default function Show({ schema, item, computed, history, candidates: othe
     );
 }
 
-// Text, number and list fields save when focus leaves them; the rest save on change.
+// Text, number and list fields save when focus leaves them, or on Enter for a
+// one-line field; the rest save on change. A refused value goes back to the saved
+// one, with the reason under it.
 function FieldEditor({
     field,
     item,
@@ -326,29 +357,52 @@ function FieldEditor({
     const stored = item.fields[field.name];
     const [value, setValue] = useState<unknown>(stored);
     const [seen, setSeen] = useState<unknown>(stored);
+    const [saved, setSaved] = useState(false);
+    const cancelled = useRef(false);
     if (seen !== stored) {
         setSeen(stored);
         setValue(stored);
     }
+    useEffect(() => {
+        if (!saved) return;
+        const t = setTimeout(() => setSaved(false), 1500);
+        return () => clearTimeout(t);
+    }, [saved]);
     const deferred = field.kind === 'text' || field.kind === 'number' || field.kind === 'list';
+    const send = (v: unknown) =>
+        save(
+            { fields: { [field.name]: (deferred ? toInput(field, v) : v) as Json } },
+            () => setSaved(true),
+            () => setValue(stored),
+        );
     return (
         <div
+            className="relative"
             onBlur={(e) => {
-                if (deferred && !e.currentTarget.contains(e.relatedTarget as Node | null) && value !== stored) {
-                    // A refusal of the whole change puts the saved value back; a problem
-                    // with the value itself keeps it, to correct.
-                    save({ fields: { [field.name]: toInput(field, value) as Json } }, undefined, (err) => {
-                        if (err.change) setValue(stored);
-                    });
-                }
+                if (!deferred || e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                if (cancelled.current) {
+                    cancelled.current = false;
+                    setValue(stored);
+                } else if (value !== stored) send(value);
+            }}
+            onKeyDown={(e) => {
+                if (!deferred || field.kind === 'list' || !(e.target instanceof HTMLInputElement)) return;
+                if (e.key === 'Escape') cancelled.current = true;
+                if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
             }}
         >
+            {saved && (
+                <span role="status" className="absolute right-0 -top-6 flex items-center gap-1 text-meta text-mute">
+                    <Check size={12} aria-hidden="true" />
+                    Saved
+                </span>
+            )}
             <FieldInput
                 field={field}
                 value={deferred ? value : stored}
                 members={members}
                 candidates={candidates}
-                onChange={(v) => (deferred ? setValue(v) : save({ fields: { [field.name]: v as Json } }))}
+                onChange={(v) => (deferred ? setValue(v) : send(v))}
             />
         </div>
     );

@@ -259,7 +259,7 @@ return h.project {
     bugs = h.view {
       label = "Bugs",
       layout = "backlog",
-      new = { { "bug", label = "Report a Bug" } },
+      new = { "bug" },
       query = { type = "bug", status = { "new", "confirmed" } },
       show = { "severity", "area", "tags" },
     },
