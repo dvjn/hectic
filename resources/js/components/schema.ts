@@ -1,11 +1,11 @@
-import type { Field, Schema, Task, Transition, Workflow } from '@/types';
+import type { Field, Schema, WorkItem, Transition, Workflow } from '@/types';
 
 export function workflowFor(schema: Schema, type: string): Workflow | undefined {
     const t = schema.types.find((x) => x.name === type);
     return schema.workflows.find((w) => w.name === (t?.workflow ?? 'default'));
 }
 
-/** The fields a task of the type has in the status, required ones first. */
+/** The fields a work item of the type has in the status, required ones first. */
 export function fieldsFor(schema: Schema, type: string, status: string): Field[] {
     const fields = schema.fields.filter(
         (f) => (f.types === null || f.types.includes(type)) && (f.statuses === null || f.statuses.includes(status)),
@@ -25,7 +25,7 @@ function allows(list: string[] | null, s: string): boolean {
     return list === null || list.includes(s);
 }
 
-/** Transitions that move a task from its status to `to`, in the order the workflow lists them. */
+/** Transitions that move a work item from its status to `to`, in the order the workflow lists them. */
 export function transitionsTo(workflow: Workflow, from: string, to: string): Transition[] {
     if (from === to || !workflow.statuses.some((s) => s.name === to)) {
         return [];
@@ -50,12 +50,12 @@ export function actionsFrom(workflow: Workflow, from: string): { transition: Tra
 }
 
 /** What a move's form must show: what it asks for, then anything it requires that is still empty. */
-export function moveForm(t: Transition, task: Task): string[] {
+export function moveForm(t: Transition, item: WorkItem): string[] {
     const empty = (name: string) => {
         if (name === 'comment') return true;
-        if (name === 'description') return !task.description;
-        if (name === 'tags') return task.tags.length === 0;
-        const v = task.fields[name];
+        if (name === 'description') return !item.description;
+        if (name === 'tags') return item.tags.length === 0;
+        const v = item.fields[name];
         return v === undefined || v === null || (Array.isArray(v) && v.length === 0);
     };
     const names = [...t.ask];

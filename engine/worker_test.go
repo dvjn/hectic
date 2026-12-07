@@ -20,29 +20,29 @@ func TestWorkerCallsMatchFreshCalls(t *testing.T) {
 	}
 	defer worker.Close()
 	host := func(name string, args []any) (any, error) {
-		if name == "tasks.count" {
+		if name == "work_items.count" {
 			return 2.0, nil
 		}
 		return clock()(name, args)
 	}
 	guard := cfg.Project.Workflow("default").Transition("approve").Guard
 	for range 3 {
-		fresh, err := cfg.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "SHOP-1"})
+		fresh, err := cfg.Call(context.Background(), host, guard, engine.WorkItem{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		kept, err := worker.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "SHOP-1"})
+		kept, err := worker.Call(context.Background(), host, guard, engine.WorkItem{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fmt.Sprint(fresh) != fmt.Sprint(kept) || fmt.Sprint(kept) != "[false 2 open child tasks]" {
+		if fmt.Sprint(fresh) != fmt.Sprint(kept) || fmt.Sprint(kept) != "[false 2 open child work items]" {
 			t.Fatalf("fresh %v, worker %v", fresh, kept)
 		}
 	}
 }
 
 func TestWorkerUsesEachCallsHost(t *testing.T) {
-	cfg := load(t, config(`  fields = { n = f.computed { label = "N", value = function() return tasks.count {} end } },`))
+	cfg := load(t, config(`  fields = { n = f.computed { label = "N", value = function() return work_items.count {} end } },`))
 	worker, err := cfg.NewWorker(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -146,14 +146,14 @@ func TestWorkerCloseTwice(t *testing.T) {
 }
 
 func TestWorkerChecksQueries(t *testing.T) {
-	cfg := load(t, guardConfig(`        return tasks.count { colour = "red" }`))
+	cfg := load(t, guardConfig(`        return work_items.count { colour = "red" }`))
 	worker, err := cfg.NewWorker(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer worker.Close()
 	_, err = worker.Call(context.Background(), (&fakeHost{}).host(), cfg.Project.Workflow("default").Transitions[0].Guard)
-	if err == nil || !strings.Contains(err.Error(), "tasks.count: colour: unknown key") {
+	if err == nil || !strings.Contains(err.Error(), "work_items.count: colour: unknown key") {
 		t.Fatalf("got %v", err)
 	}
 }

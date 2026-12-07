@@ -9,7 +9,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models (and `CurrentUser`).
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
-- `actions/` — Domain operations shared by handlers, jobs and seeders: workspaces, projects and their config versions, user handles, tasks (creating, updating, moving and deleting them with their history, hooks and chains, numbered per project or per type), queries, computed fields, the backend config functions call, commands, and the scheduler that runs jobs.
+- `actions/` — Domain operations shared by handlers, jobs and seeders: workspaces, projects and their config versions, user handles, work items (creating, updating, moving and deleting them with their history, hooks and chains, numbered per project or per type), queries, computed fields, the backend config functions call, commands, and the scheduler that runs jobs.
 - `commands/` — Console commands.
 - `jobs/` — Queued jobs.
 - `database/` — Migrations, seeders, and factories.
@@ -62,6 +62,6 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 - The current location is amber text (`text-accent-text`). In a menu it also gets a check, in the icon column on the left; pickers mark a selected value with a check on the right.
 - Hover is a background highlight (`hover:bg-soft`), never a border change. Borders change only for focus.
 - Keyboard focus is one style everywhere, `focusRing` in `components/ui/styles.ts`: a 2px amber ring inside the element's edge; on a filled button it sits outside, past a 2px gap, since inside a fill it reads as a border. Fills (`hover:bg-soft`, a menu's highlighted item) are pointer feedback only; they're too faint to show focus.
-- A page's tasks are one keyboard group (`TaskNav`): arrows move to the nearest task, Enter opens it, Esc lets go. While nothing has focus, Tab or an arrow enters it first.
+- A page's work items are one keyboard group (`WorkItemNav`): arrows move to the nearest work item, Enter opens it, Esc lets go. While nothing has focus, Tab or an arrow enters it first.
 - Amber fill is for the primary button only. Danger is red text with its icon.
-- Breadcrumbs show containment only: project, parent task, task. Views aren't containers.
+- Breadcrumbs show containment only: project, parent work item, work item. Views aren't containers.

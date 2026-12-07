@@ -1,6 +1,6 @@
 # Fields
 
-Every task has a title, a description and tags. Everything else is a field: declared under `fields`, by name, and read and written through `task.fields.<name>`. Field kinds and presets come from `require("hectic.fields")`, imported as `f`. Common fields such as an assignee or a due date come ready-made as [field presets](#field-presets).
+Every work item has a title, a description and tags. Everything else is a field: declared under `fields`, by name, and read and written through `item.fields.<name>`. Field kinds and presets come from `require("hectic.fields")`, imported as `f`. Common fields such as an assignee or a due date come ready-made as [field presets](#field-presets).
 
 ```lua
 fields = {
@@ -34,8 +34,8 @@ A field name may not repeat a built-in attribute name (`status`, `title`, `tags`
 | --- | --- | --- | --- |
 | `label` | string | required | Display name. |
 | `types` | list of type names | all types | Types that have this field. Other types never hold a value for it. |
-| `statuses` | list of status names | all statuses | Statuses in which a task has this field. In any other status it never holds a value: setting one is refused, and moving out clears it, which the move's history records. Can't be combined with `required`. |
-| `required` | boolean | `false` | Must have a value when a task is created, and cannot be cleared. |
+| `statuses` | list of status names | all statuses | Statuses in which a work item has this field. In any other status it never holds a value: setting one is refused, and moving out clears it, which the move's history records. Can't be combined with `required`. |
+| `required` | boolean | `false` | Must have a value when a work item is created, and cannot be cleared. |
 | `automations` | function | none | Given the field's name, returns hooks, jobs and commands that come with the field. See [Writing your own](#writing-your-own). |
 
 To require a field only on some transitions, use `requires` in the workflow instead. A transition can ask for or require a field with `statuses` only if the field applies in every status the transition moves to:
@@ -71,8 +71,8 @@ area = f.select {
 },
 ```
 
-- The key is the value code and queries use: `task.fields.area == "api"`, `{ area = "web" }`.
-- The label is what the UI shows. It can change at any time; changing a key is a change to existing tasks.
+- The key is the value code and queries use: `item.fields.area == "api"`, `{ area = "web" }`.
+- The label is what the UI shows. It can change at any time; changing a key is a change to existing work items.
 - The list order is the display and sort order: sorting by `severity` gives low, high, critical.
 
 ### `f.date{...}`
@@ -93,39 +93,39 @@ In Lua it is a list of strings. In queries it matches when any item matches, lik
 
 A person. `multiple = true` holds several. In Lua it is a user value, or a list of them; see [Values](values.md#users).
 
-### `f.task{...}`
+### `f.work_item{...}`
 
-A reference to another task in the project. `to` limits which types it can point to; `multiple = true` holds several.
+A reference to another work item in the project. `to` limits which types it can point to; `multiple = true` holds several.
 
 ```lua
-key_result = f.task { label = "Key Result", to = { "key_result" }, types = { "story" } },
+key_result = f.work_item { label = "Key Result", to = { "key_result" }, types = { "story" } },
 ```
 
-In Lua it is a task, or a list of them. The reference goes one way: the task pointed to doesn't see it, except through a query such as `tasks.find { key_result = kr }`.
+In Lua it is a work item, or a list of them. The reference goes one way: the work item pointed to doesn't see it, except through a query such as `work_items.find { key_result = kr }`.
 
-`choices` is a query for the tasks its picker offers, such as `choices = { status = { "planned", "active" } }` for sprints still to come. Without it, the picker offers every task of the `to` types. It only shapes the picker: a rule that refuses other tasks belongs in a `before` hook.
+`choices` is a query for the work items its picker offers, such as `choices = { status = { "planned", "active" } }` for sprints still to come. Without it, the picker offers every work item of the `to` types. It only shapes the picker: a rule that refuses other work items belongs in a `before` hook.
 
-In queries it also takes a query on the task it points to: `{ sprint = { status = "active" } }` finds tasks in the active sprint. Sprints, releases and milestones are built this way; see [Time-Boxes](time-boxes.md).
+In queries it also takes a query on the work item it points to: `{ sprint = { status = "active" } }` finds work items in the active sprint. Sprints, releases and milestones are built this way; see [Time-Boxes](time-boxes.md).
 
 ## Computed Fields
 
 ```lua
 progress = f.computed {
   label = "Progress",
-  value = function(task)
-    local total = tasks.count { parent = task }
+  value = function(item)
+    local total = work_items.count { parent = item }
     if total == 0 then
       return nil
     end
-    return tasks.count { parent = task, status = "done" } / total
+    return work_items.count { parent = item, status = "done" } / total
   end,
 },
 ```
 
-`f.computed{ label, value }` declares a field whose value is `value(task)`. `label` is required, as on every field. The function may return a string, number, boolean, date, time, duration or `nil`.
+`f.computed{ label, value }` declares a field whose value is `value(item)`. `label` is required, as on every field. The function may return a string, number, boolean, date, time, duration or `nil`.
 
-- Values are calculated when a task is read. They are never stored.
-- Computed fields are read-only: assigning `task.fields.<name>` is an error.
+- Values are calculated when a work item is read. They are never stored.
+- Computed fields are read-only: assigning `item.fields.<name>` is an error.
 - Computed fields cannot be used in queries. A query naming one is an error.
 - Lists and boards can sort by computed fields; the sort happens after the values are calculated.
 - Keep computed functions free of side effects: they may run at any time, any number of times.
@@ -151,7 +151,7 @@ An `f.user` field for who is doing the work.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `multiple` | boolean | `false` | Allow several assignees. |
-| `assign_on` | list of status names | none | Moving an unassigned task into one of these statuses assigns whoever moved it. |
+| `assign_on` | list of status names | none | Moving an unassigned work item into one of these statuses assigns whoever moved it. |
 
 ### `f.due{...}`
 
@@ -159,7 +159,7 @@ An `f.date` field for when the work is due.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `overdue_tag` | string | none | Tag added every morning to tasks past their date, and removed once they are done. |
+| `overdue_tag` | string | none | Tag added every morning to work items past their date, and removed once they are done. |
 | `done` | list of status names | none | Statuses that count as done for `overdue_tag`. |
 
 ### `f.estimate{...}`
@@ -182,10 +182,10 @@ local function reviewer(opts)
       return {
         h.before {
           name = "Fill on Start",
-          on = "task.transition",
+          on = "work_item.transition",
           to = opts.on,
-          run = function(task)
-            if not task.fields[name] then
+          run = function(item)
+            if not item.fields[name] then
               return false, "Pick a reviewer first"
             end
           end,

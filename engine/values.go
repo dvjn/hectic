@@ -43,10 +43,10 @@ func (r Relative) String() string {
 	return s
 }
 
-// Task is a task as functions see it. Field values are what Go reads back
+// WorkItem is a work item as functions see it. Field values are what Go reads back
 // from Lua: strings, float64, bool, date.Date, time.Time, []string, User,
-// TaskRef, and lists of users or tasks as []any.
-type Task struct {
+// WorkItemRef, and lists of users or work items as []any.
+type WorkItem struct {
 	ID              int64
 	Key             string
 	Number          int
@@ -55,28 +55,28 @@ type Task struct {
 	Type            string
 	Status          string
 	Tags            []string
-	Parent          *TaskRef
+	Parent          *WorkItemRef
 	Fields          map[string]any
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	StatusChangedAt time.Time
-	// Proposed makes it the task a before hook edits: its writable
+	// Proposed makes it the work item a before hook edits: its writable
 	// attributes can be assigned, and the call returns it as Edits.
 	Proposed bool
 }
 
-// Edits is what a before hook left on its proposed task. Field values are
+// Edits is what a before hook left on its proposed work item. Field values are
 // what fromWire reads; a field it removed is missing.
 type Edits struct {
 	Title       string
 	Description string
 	Tags        []string
-	Parent      *TaskRef
+	Parent      *WorkItemRef
 	Fields      map[string]any
 }
 
 // Change is what hooks and guards are told about the change they run on.
-// Old is the *Task as it was saved before it.
+// Old is the *WorkItem as it was saved before it.
 type Change struct {
 	Old        any
 	From, To   string
@@ -86,9 +86,9 @@ type Change struct {
 	Source     map[string]any
 }
 
-// TaskRef names a task without its attributes. Lua loads them through the
-// backend's "tasks.get" the first time one is read.
-type TaskRef struct {
+// WorkItemRef names a work item without its attributes. Lua loads them through the
+// backend's "work_items.get" the first time one is read.
+type WorkItemRef struct {
 	ID  int64
 	Key string
 }
@@ -142,14 +142,14 @@ func fromWire(v any) (any, error) {
 				case "$duration":
 					n, _ := inner.(float64)
 					return time.Duration(n * float64(time.Second)), nil
-				case "$task":
+				case "$work_item":
 					m, _ := inner.(map[string]any)
 					if m["proposed"] == true {
 						return editsFromWire(m)
 					}
 					id, _ := m["id"].(float64)
 					key, _ := m["key"].(string)
-					return TaskRef{ID: int64(id), Key: key}, nil
+					return WorkItemRef{ID: int64(id), Key: key}, nil
 				case "$user":
 					m, _ := inner.(map[string]any)
 					id, _ := m["id"].(float64)
@@ -195,15 +195,15 @@ func toWire(v any) any {
 		return map[string]any{"$duration": x.Seconds()}
 	case Relative:
 		return map[string]any{"$relative": map[string]any{"base": x.Base, "offset": x.Offset.Seconds()}}
-	case Task:
+	case WorkItem:
 		return x.wire()
-	case *Task:
+	case *WorkItem:
 		if x == nil {
 			return nil
 		}
 		return x.wire()
-	case TaskRef:
-		return map[string]any{"$task": map[string]any{"id": x.ID, "key": x.Key}}
+	case WorkItemRef:
+		return map[string]any{"$work_item": map[string]any{"id": x.ID, "key": x.Key}}
 	case User:
 		return map[string]any{"$user": map[string]any{"id": x.ID, "handle": x.Handle, "name": x.Name}}
 	case *User:
@@ -225,7 +225,7 @@ func toWire(v any) any {
 			m["actor"] = toWire(*x.Actor)
 		}
 		return map[string]any{"$change": m}
-	case []Task:
+	case []WorkItem:
 		out := make([]any, len(x))
 		for i := range x {
 			out[i] = x[i].wire()
@@ -253,7 +253,7 @@ func toWire(v any) any {
 	return v
 }
 
-func (t Task) wire() map[string]any {
+func (t WorkItem) wire() map[string]any {
 	attrs := map[string]any{
 		"full":              true,
 		"id":                t.ID,
@@ -280,7 +280,7 @@ func (t Task) wire() map[string]any {
 	if t.Proposed {
 		attrs["proposed"] = true
 	}
-	return map[string]any{"$task": attrs}
+	return map[string]any{"$work_item": attrs}
 }
 
 func editsFromWire(m map[string]any) (Edits, error) {
@@ -315,10 +315,10 @@ func editsFromWire(m map[string]any) (Edits, error) {
 	}
 	if p, err := fromWire(m["parent"]); err != nil {
 		return e, err
-	} else if ref, ok := p.(TaskRef); ok {
+	} else if ref, ok := p.(WorkItemRef); ok {
 		e.Parent = &ref
 	} else if p != nil {
-		return e, errors.New("parent: must be a task or nil")
+		return e, errors.New("parent: must be a work item or nil")
 	}
 	e.Fields = map[string]any{}
 	if fv, ok := m["fields"].(map[string]any); ok {
@@ -340,7 +340,7 @@ func SplitEdits(res []any) ([]any, Edits, error) {
 			return res[:len(res)-1], e, nil
 		}
 	}
-	return res, Edits{}, errors.New("engine: the call didn't return its proposed task")
+	return res, Edits{}, errors.New("engine: the call didn't return its proposed work item")
 }
 
 func sortedKeys(m map[string]any) []string {

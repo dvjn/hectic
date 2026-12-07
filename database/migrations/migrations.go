@@ -9,7 +9,7 @@ var All = []db.Migration{
 	{Name: "2026_12_04_000000_add_handle_to_users_table", Run: addHandleToUsersTable},
 	{Name: "2026_12_04_000001_create_workspaces_table", Run: createWorkspacesTable},
 	{Name: "2026_12_04_000002_create_projects_table", Run: createProjectsTable},
-	{Name: "2026_12_04_000003_create_tasks_table", Run: createTasksTable},
+	{Name: "2026_12_04_000003_create_work_items_table", Run: createWorkItemsTable},
 	{Name: "2026_12_06_000000_create_job_runs_table", Run: createJobRunsTable},
-	{Name: "2026_12_07_000000_add_type_keys_to_tasks_table", Run: addTypeKeysToTasksTable},
+	{Name: "2026_12_07_000000_add_type_keys_to_work_items_table", Run: addTypeKeysToWorkItemsTable},
 }

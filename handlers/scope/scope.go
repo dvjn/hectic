@@ -53,18 +53,18 @@ func Find(r *web.Request) (*Project, error) {
 	return s, nil
 }
 
-// Task is the task the request's {task} names, by its key ("SPRINT-4"), or
-// by number for a task under the project's own key.
-func (s *Project) Task(r *web.Request) (*models.Task, error) {
-	key := r.PathValue("task")
+// WorkItem is the work item the request's {item} names, by its key ("SPRINT-4"), or
+// by number for a work item under the project's own key.
+func (s *Project) WorkItem(r *web.Request) (*models.WorkItem, error) {
+	key := r.PathValue("item")
 	if _, err := strconv.Atoi(key); err == nil {
 		key = s.Project.Key + "-" + key
 	}
-	task, err := actions.FindTaskByKey(r, s.Project, key)
+	item, err := actions.FindWorkItemByKey(r, s.Project, key)
 	if err != nil {
 		return nil, err
 	}
-	return &task, nil
+	return &item, nil
 }
 
 // Locate finds the project without loading its config, which may not load.
@@ -121,12 +121,12 @@ func Shell(r *web.Request, workspace *models.Workspace, open *Project) (inertia.
 	return props, nil
 }
 
-// Choices are the tasks each task field with a choices query offers, by
+// Choices are the work items each work item field with a choices query offers, by
 // field name. Fields without one offer every target of their types.
 func Choices(r *web.Request, project *models.Project, p *engine.Project) (map[string][]int64, error) {
 	out := map[string][]int64{}
 	for _, f := range p.Fields {
-		if f.Kind != engine.TaskKind || f.Choices == nil {
+		if f.Kind != engine.WorkItemKind || f.Choices == nil {
 			continue
 		}
 		q := f.Choices
@@ -137,7 +137,7 @@ func Choices(r *web.Request, project *models.Project, p *engine.Project) (map[st
 			}
 			q = append(engine.Query{{Key: "type", Op: "in", Values: types}}, q...)
 		}
-		found, err := actions.FindTasks(r, project, q, models.CurrentUser(r))
+		found, err := actions.FindWorkItems(r, project, q, models.CurrentUser(r))
 		if err != nil {
 			return nil, err
 		}
@@ -150,13 +150,13 @@ func Choices(r *web.Request, project *models.Project, p *engine.Project) (map[st
 	return out, nil
 }
 
-// Targets are the tasks task fields can point to by type (sprints,
+// Targets are the work items work item fields can point to by type (sprints,
 // milestones, epics), for their pickers, in their workflow's status order:
 // each with its status label, to group by.
 func Targets(r *web.Request, project *models.Project, p *engine.Project) ([]map[string]any, error) {
 	var types []string
 	for _, f := range p.Fields {
-		if f.Kind == engine.TaskKind {
+		if f.Kind == engine.WorkItemKind {
 			for _, t := range f.To {
 				if !slices.Contains(types, t) {
 					types = append(types, t)
@@ -168,17 +168,17 @@ func Targets(r *web.Request, project *models.Project, p *engine.Project) ([]map[
 	if len(types) == 0 {
 		return out, nil
 	}
-	found, err := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereIn("type", types).OrderBy("id").Get(r)
+	found, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereIn("type", types).OrderBy("id").Get(r)
 	if err != nil {
 		return nil, err
 	}
-	position := func(t models.Task) int {
+	position := func(t models.WorkItem) int {
 		if w := p.WorkflowFor(t.Type); w != nil {
 			return slices.IndexFunc(w.Statuses, func(st engine.Status) bool { return st.Name == t.Status })
 		}
 		return 0
 	}
-	slices.SortStableFunc(found, func(a, b models.Task) int { return cmp.Compare(position(a), position(b)) })
+	slices.SortStableFunc(found, func(a, b models.WorkItem) int { return cmp.Compare(position(a), position(b)) })
 	for _, t := range found {
 		label := t.Status
 		if w := p.WorkflowFor(t.Type); w != nil {

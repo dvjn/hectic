@@ -14,7 +14,7 @@ type Query []Cond
 // Cond is one condition. With Op "in", the value matches any of Values,
 // which may include None and Me. The comparisons ("ne", "lt", "lte", "gt",
 // "gte") hold their operand in Values[0]. "where" is a query on the linked
-// task, in Sub.
+// work item, in Sub.
 type Cond struct {
 	Key    string
 	Op     string
@@ -33,7 +33,7 @@ const (
 	vType
 	vOption
 	vUser
-	vTask
+	vWorkItem
 )
 
 type keySpec struct {
@@ -45,14 +45,14 @@ type queryContext struct {
 	view bool // q.me() is allowed
 }
 
-func (p *Project) taskKeys() map[string]keySpec {
+func (p *Project) workItemKeys() map[string]keySpec {
 	keys := map[string]keySpec{
 		"key":               {kind: vString},
 		"title":             {kind: vString},
 		"type":              {kind: vType},
 		"status":            {kind: vStatus},
 		"tags":              {kind: vString},
-		"parent":            {kind: vTask},
+		"parent":            {kind: vWorkItem},
 		"created_at":        {kind: vTime},
 		"updated_at":        {kind: vTime},
 		"status_changed_at": {kind: vTime},
@@ -75,28 +75,28 @@ func fieldSpec(f *Field) keySpec {
 		return keySpec{kind: vDate}
 	case UserKind:
 		return keySpec{kind: vUser}
-	case TaskKind:
-		return keySpec{kind: vTask}
+	case WorkItemKind:
+		return keySpec{kind: vWorkItem}
 	}
 	return keySpec{kind: vString}
 }
 
-// TaskQuery checks a query a function passed to tasks.find or tasks.count.
-func (p *Project) TaskQuery(v any) (Query, error) {
+// WorkItemQuery checks a query a function passed to work_items.find or work_items.count.
+func (p *Project) WorkItemQuery(v any) (Query, error) {
 	d := &decoder{}
 	q := d.query(p, "", 0, v, queryContext{})
 	return q, d.err()
 }
 
-// FindOptions is how tasks.find orders and cuts its result: sort keys as a
-// view's `sort` takes them, "-" for descending, and at most Limit tasks.
+// FindOptions is how work_items.find orders and cuts its result: sort keys as a
+// view's `sort` takes them, "-" for descending, and at most Limit work items.
 type FindOptions struct {
 	Sort  []string
 	Limit int
 }
 
-// TaskFindOptions checks the options a function passed to tasks.find.
-func (p *Project) TaskFindOptions(v any) (FindOptions, error) {
+// WorkItemFindOptions checks the options a function passed to work_items.find.
+func (p *Project) WorkItemFindOptions(v any) (FindOptions, error) {
 	var o FindOptions
 	m, ok := asMap(v)
 	if !ok {
@@ -115,8 +115,8 @@ func (p *Project) TaskFindOptions(v any) (FindOptions, error) {
 			if !ok {
 				return o, fmt.Errorf("sort must be a list of names, got %s", describe(m[k]))
 			}
-			for _, item := range list {
-				name, _ := item.(string)
+			for _, el := range list {
+				name, _ := el.(string)
 				bare := strings.TrimPrefix(name, "-")
 				f := p.Field(bare)
 				if !slices.Contains(showable, bare) && (f == nil || f.Kind == Computed) {
@@ -131,17 +131,17 @@ func (p *Project) TaskFindOptions(v any) (FindOptions, error) {
 			}
 			o.Limit = int(n)
 		default:
-			return o, fmt.Errorf("%s: unknown option; tasks.find takes sort and limit", k)
+			return o, fmt.Errorf("%s: unknown option; work_items.find takes sort and limit", k)
 		}
 	}
 	return o, nil
 }
 
 func (d *decoder) query(p *Project, path string, line int, v any, ctx queryContext) Query {
-	return d.queryWith(p, path, line, v, ctx, p.taskKeys(), true)
+	return d.queryWith(p, path, line, v, ctx, p.workItemKeys(), true)
 }
 
-func (d *decoder) queryWith(p *Project, path string, line int, v any, ctx queryContext, keys map[string]keySpec, tasks bool) Query {
+func (d *decoder) queryWith(p *Project, path string, line int, v any, ctx queryContext, keys map[string]keySpec, items bool) Query {
 	m, ok := asMap(v)
 	if !ok {
 		d.addf(line, path, "must be a query table, got %s", describe(v))
@@ -152,7 +152,7 @@ func (d *decoder) queryWith(p *Project, path string, line int, v any, ctx queryC
 		kp := join(path, key)
 		spec, ok := keys[key]
 		if !ok {
-			if f := p.Field(key); tasks && f != nil && f.Kind == Computed {
+			if f := p.Field(key); items && f != nil && f.Kind == Computed {
 				d.addf(line, kp, "computed fields can't be queried")
 			} else {
 				d.addf(line, kp, "unknown key")
@@ -183,9 +183,9 @@ func (d *decoder) cond(p *Project, path string, line int, key string, spec keySp
 		}
 		c.Values = x
 	case map[string]any:
-		if spec.kind == vTask && x["$kind"] == nil {
+		if spec.kind == vWorkItem && x["$kind"] == nil {
 			c.Op = "where"
-			c.Sub = d.queryWith(p, path, line, x, ctx, p.taskKeys(), true)
+			c.Sub = d.queryWith(p, path, line, x, ctx, p.workItemKeys(), true)
 			return c, true
 		}
 		c.Values = []any{x}
@@ -228,8 +228,8 @@ func kindLabel(k valueKind) string {
 		return "an option key"
 	case vUser:
 		return "a user or a handle"
-	case vTask:
-		return "a task or a task key"
+	case vWorkItem:
+		return "a work item or a work item key"
 	}
 	return "a value"
 }
@@ -288,8 +288,8 @@ func checkValue(p *Project, spec keySpec, v any, ctx queryContext) error {
 		if !slices.ContainsFunc(spec.field.Options, func(o Option) bool { return o.Name == s }) {
 			return fmt.Errorf("%s has no option %v", spec.field.Name, quoted(v))
 		}
-	case vUser, vTask:
-		// A user may also be given by handle and a task by key; neither is
+	case vUser, vWorkItem:
+		// A user may also be given by handle and a work item by key; neither is
 		// checked against real data, so one that matches nothing finds nothing.
 		if _, ok := v.(string); ok {
 			return nil
@@ -299,8 +299,8 @@ func checkValue(p *Project, spec keySpec, v any, ctx queryContext) error {
 			if spec.kind == vUser {
 				return nil
 			}
-		case TaskRef:
-			if spec.kind == vTask {
+		case WorkItemRef:
+			if spec.kind == vWorkItem {
 				return nil
 			}
 		}

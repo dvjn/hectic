@@ -15,7 +15,7 @@ import {
 } from '@/components/schema';
 import { useKeys } from '@/components/keys';
 import { lastView } from '@/components/lastView';
-import { MoveDialog, type PendingMove } from '@/components/TaskDialogs';
+import { MoveDialog, type PendingMove } from '@/components/WorkItemDialogs';
 import { Button } from '@/components/ui/button';
 import { MultiPicker, Picker } from '@/components/ui/combobox';
 import { ConfirmDialog, Modal } from '@/components/ui/dialog';
@@ -23,7 +23,7 @@ import { Field as Row } from '@/components/ui/field';
 import { focusRing } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
-import type { Command, Field, Json, Schema, Shell, Task, TaskRef, UserRef } from '@/types';
+import type { Command, Field, Json, Schema, Shell, WorkItem, WorkItemRef, UserRef } from '@/types';
 
 interface Change {
     id: number;
@@ -41,23 +41,23 @@ interface Change {
 
 interface Props extends Shell {
     schema: Schema;
-    task: Task;
+    item: WorkItem;
     computed: Record<string, { value: unknown; error?: string }>;
     history: Change[];
-    candidates: TaskRef[];
+    candidates: WorkItemRef[];
     members: UserRef[];
     tags: string[];
 }
 
-export default function Show({ schema, task, computed, history, candidates: others, members, tags, ...shell }: Props) {
+export default function Show({ schema, item, computed, history, candidates: others, members, tags, ...shell }: Props) {
     const candidates = [...shell.targets, ...others].filter(
-        (t, i, all) => t.id !== task.id && all.findIndex((x) => x.id === t.id) === i,
+        (t, i, all) => t.id !== item.id && all.findIndex((x) => x.id === t.id) === i,
     );
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
-    const url = `${base}/tasks/${task.key}`;
+    const url = `${base}/items/${item.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [running, setRunning] = useState<Command | null>(null);
-    const commands = schema.commands.filter((c) => !c.types || c.types.includes(task.type));
+    const commands = schema.commands.filter((c) => !c.types || c.types.includes(item.type));
     const run = (name: string, input: Json, onError?: (e: Record<string, string>) => void) =>
         router.post(
             `${url}/commands`,
@@ -74,7 +74,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
             },
         );
     const [pending, setPending] = useState<PendingMove | null>(null);
-    const wf = workflowFor(schema, task.type);
+    const wf = workflowFor(schema, item.type);
 
     const save = (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) =>
         router.patch(url, data, {
@@ -94,11 +94,11 @@ export default function Show({ schema, task, computed, history, candidates: othe
 
     const move = (to: string, via?: string) => {
         if (!wf) return;
-        const options = transitionsTo(wf, task.status, to).filter((t) => !via || t.name === via);
+        const options = transitionsTo(wf, item.status, to).filter((t) => !via || t.name === via);
         if (options.length === 0) return;
-        const names = moveForm(options[0], task);
+        const names = moveForm(options[0], item);
         if (names.length > 0) {
-            setPending({ task, to, options, names });
+            setPending({ item, to, options, names });
             return;
         }
         router.post(
@@ -107,7 +107,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
             {
                 preserveScroll: true,
                 onError: (e) =>
-                    toast.error(`Couldn't move to ${statusLabel(schema, task.type, to)}`, {
+                    toast.error(`Couldn't move to ${statusLabel(schema, item.type, to)}`, {
                         description: Object.values(e).join(' '),
                     }),
             },
@@ -126,17 +126,17 @@ export default function Show({ schema, task, computed, history, candidates: othe
             () => toast.error(`Couldn't copy the ${what.toLowerCase()}`),
         );
 
-    const parents = candidates.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(task.type));
-    const fields = fieldsFor(schema, task.type, task.status);
+    const parents = candidates.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(item.type));
+    const fields = fieldsFor(schema, item.type, item.status);
 
     return (
         <AppShell
             shell={shell}
-            trail={task.parent ? [{ label: task.parent.key, href: `${base}/tasks/${task.parent.key}` }] : []}
-            title={task.key}
+            trail={item.parent ? [{ label: item.parent.key, href: `${base}/items/${item.parent.key}` }] : []}
+            title={item.key}
             titleMenu={[
                 { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
-                { label: 'Copy Key', icon: Copy, onSelect: () => copy(task.key, 'Key') },
+                { label: 'Copy Key', icon: Copy, onSelect: () => copy(item.key, 'Key') },
                 ...commands.map((c, i) => ({
                     label: c.input ? `${c.name}…` : c.name,
                     icon: Play,
@@ -149,14 +149,14 @@ export default function Show({ schema, task, computed, history, candidates: othe
                 <ConfirmDialog
                     open={deleting}
                     onOpenChange={setDeleting}
-                    title={`Delete ${task.key}?`}
-                    description="Deleting a task can't be undone. Its history keeps a copy."
+                    title={`Delete ${item.key}?`}
+                    description="Deleting a work item can't be undone. Its history keeps a copy."
                     confirmLabel="Delete"
-                    typeToConfirm={task.key}
+                    typeToConfirm={item.key}
                     onConfirm={() =>
                         router.delete(from ? `${url}?view=${encodeURIComponent(from.name)}` : url, {
                             onError: (e) =>
-                                toast.error(`Couldn't delete ${task.key}`, { description: Object.values(e).join(' ') }),
+                                toast.error(`Couldn't delete ${item.key}`, { description: Object.values(e).join(' ') }),
                         })
                     }
                 />
@@ -174,23 +174,23 @@ export default function Show({ schema, task, computed, history, candidates: othe
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2 text-mute">
-                            <span>{typeLabel(schema, task.type)}</span>
+                            <span>{typeLabel(schema, item.type)}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-fg">{statusLabel(schema, task.type, task.status)}</span>
+                            <span className="font-semibold text-fg">{statusLabel(schema, item.type, item.status)}</span>
                         </div>
                         <input
-                            key={`title-${task.title}`}
+                            key={`title-${item.title}`}
                             className={`w-full bg-transparent px-1 py-1 -mx-1 text-xl leading-tight font-semibold ${focusRing}`}
-                            defaultValue={task.title}
+                            defaultValue={item.title}
                             onBlur={(e) => {
                                 const input = e.target;
-                                if (input.value === task.title) return;
+                                if (input.value === item.title) return;
                                 save({ title: input.value }, undefined, (err) => {
-                                    if (err.change) input.value = task.title;
+                                    if (err.change) input.value = item.title;
                                 });
                             }}
                             onKeyDown={(e) => {
-                                if (e.key === 'Escape') e.currentTarget.value = task.title;
+                                if (e.key === 'Escape') e.currentTarget.value = item.title;
                                 if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
                             }}
                         />
@@ -199,14 +199,14 @@ export default function Show({ schema, task, computed, history, candidates: othe
 
                     <div className="flex flex-wrap items-center gap-2">
                         {wf &&
-                            actionsFrom(wf, task.status).map(({ transition, to }) => (
+                            actionsFrom(wf, item.status).map(({ transition, to }) => (
                                 <Button key={`${transition.name}-${to}`} onClick={() => move(to, transition.name)}>
                                     {transition.label}
                                 </Button>
                             ))}
                         {wf &&
                             wf.statuses
-                                .filter((st) => transitionsTo(wf, task.status, st.name).some((t) => !t.name))
+                                .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
                                 .map((st) => (
                                     <Button key={st.name} onClick={() => move(st.name)}>
                                         Move to {st.label}
@@ -224,7 +224,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                     <Row label="Description" error={errors.description}>
                         <LongText
                             label="Description"
-                            value={task.description ?? ''}
+                            value={item.description ?? ''}
                             draftKey={`${url}/description`}
                             placeholder="Add a description"
                             onSave={(v, done, failed) => save({ description: v }, done, failed)}
@@ -235,8 +235,8 @@ export default function Show({ schema, task, computed, history, candidates: othe
                             label="Tags"
                             create
                             placeholder="Add a tag…"
-                            options={[...new Set([...tags, ...task.tags])].map((t) => ({ value: t, label: t }))}
-                            value={task.tags}
+                            options={[...new Set([...tags, ...item.tags])].map((t) => ({ value: t, label: t }))}
+                            value={item.tags}
                             onChange={(next) => save({ tags: next })}
                         />
                     </Row>
@@ -244,7 +244,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                     <h2 className="mt-2 border-b border-line pb-1 font-semibold">Activity</h2>
                     <ol className="flex flex-col gap-3">
                         {history.map((c) => (
-                            <HistoryEntry key={c.id} change={c} lines={describe(schema, task, c, candidates)} />
+                            <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, candidates)} />
                         ))}
                     </ol>
                 </section>
@@ -254,7 +254,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                         <Row label="Parent" error={errors.parent}>
                             <Picker
                                 options={parents.map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }))}
-                                value={task.parent ? String(task.parent.id) : null}
+                                value={item.parent ? String(item.parent.id) : null}
                                 onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
                             />
                         </Row>
@@ -275,7 +275,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                                 {f.kind === 'text' && f.multiline ? (
                                     <LongText
                                         label={f.label}
-                                        value={(task.fields[f.name] as string | null) ?? ''}
+                                        value={(item.fields[f.name] as string | null) ?? ''}
                                         draftKey={`${url}/fields.${f.name}`}
                                         placeholder={`Add ${f.label.toLowerCase()}`}
                                         onSave={(v, done, failed) =>
@@ -285,7 +285,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                                 ) : (
                                     <FieldEditor
                                         field={f}
-                                        task={task}
+                                        item={item}
                                         members={members}
                                         candidates={candidates}
                                         save={save}
@@ -302,7 +302,7 @@ export default function Show({ schema, task, computed, history, candidates: othe
                 onClose={() => setPending(null)}
                 schema={schema}
                 members={members}
-                tasks={candidates}
+                items={candidates}
                 action={() => `${url}/moves`}
             />
         </AppShell>
@@ -312,18 +312,18 @@ export default function Show({ schema, task, computed, history, candidates: othe
 // Text, number and list fields save when focus leaves them; the rest save on change.
 function FieldEditor({
     field,
-    task,
+    item,
     members,
     candidates,
     save,
 }: {
     field: Field;
-    task: Task;
+    item: WorkItem;
     members: UserRef[];
-    candidates: TaskRef[];
+    candidates: WorkItemRef[];
     save: (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) => void;
 }) {
-    const stored = task.fields[field.name];
+    const stored = item.fields[field.name];
     const [value, setValue] = useState<unknown>(stored);
     const [seen, setSeen] = useState<unknown>(stored);
     if (seen !== stored) {
@@ -358,7 +358,7 @@ function FieldEditor({
 // text edit carries both versions, to show as a diff on request.
 type Line = (string | { value: string } | { edited: string; before: string; after: string })[];
 
-function describe(schema: Schema, task: Task, c: Change, tasks: TaskRef[]): Line[] {
+function describe(schema: Schema, item: WorkItem, c: Change, items: WorkItemRef[]): Line[] {
     const label = (key: string) => {
         if (key.startsWith('fields.')) return schema.fields.find((f) => f.name === key.slice(7))?.label ?? key.slice(7);
         return key[0].toUpperCase() + key.slice(1);
@@ -366,9 +366,9 @@ function describe(schema: Schema, task: Task, c: Change, tasks: TaskRef[]): Line
     const value = (key: string, v: unknown) => {
         const f = key.startsWith('fields.') ? schema.fields.find((x) => x.name === key.slice(7)) : undefined;
         if (f?.kind === 'select') return showValue(f, v);
-        if (f?.kind === 'task' && typeof v === 'number') {
-            const t = tasks.find((x) => x.id === v);
-            return t ? `${t.key} ${t.title}` : 'a deleted task';
+        if (f?.kind === 'work_item' && typeof v === 'number') {
+            const t = items.find((x) => x.id === v);
+            return t ? `${t.key} ${t.title}` : 'a deleted work item';
         }
         return Array.isArray(v) ? v.map(showOne).join(', ') : showOne(v);
     };
@@ -397,8 +397,8 @@ function describe(schema: Schema, task: Task, c: Change, tasks: TaskRef[]): Line
         case 'create':
             return [['created it']];
         case 'transition': {
-            const named = workflowFor(schema, task.type)?.transitions.find((t) => t.name === c.transition);
-            const status = (s: string | null) => statusLabel(schema, task.type, s ?? '');
+            const named = workflowFor(schema, item.type)?.transitions.find((t) => t.name === c.transition);
+            const status = (s: string | null) => statusLabel(schema, item.type, s ?? '');
             const line: Line = ['moved from ', { value: status(c.from) }, ' to ', { value: status(c.to) }];
             if (c.transition) line.push(' through ', { value: named?.label || c.transition });
             return [line, ...changes];
@@ -556,7 +556,7 @@ function CommandDialog({
     command: Command | null;
     onClose: () => void;
     members: UserRef[];
-    candidates: TaskRef[];
+    candidates: WorkItemRef[];
     run: (name: string, input: Json, onError: (e: Record<string, string>) => void) => void;
 }) {
     const [value, setValue] = useState<unknown>(null);
@@ -601,7 +601,7 @@ function CommandDialog({
 
 // An editor's output (ids) in the form it reads back: { id } objects.
 function asDisplay(field: Field, v: unknown): unknown {
-    if (field.kind !== 'user' && field.kind !== 'task') return v;
+    if (field.kind !== 'user' && field.kind !== 'work_item') return v;
     if (Array.isArray(v)) return v.map((id) => ({ id }));
     return typeof v === 'number' ? { id: v } : null;
 }

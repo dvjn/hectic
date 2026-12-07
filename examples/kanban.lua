@@ -59,7 +59,7 @@ local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds and presets
 local q = require("hectic.query") -- query operators
 local time = require("hectic.time")
-local tasks = require("hectic.tasks") -- data; not while the config loads
+local work_items = require("hectic.work_items") -- data; not while the config loads
 
 -- Max cards in progress per person.
 local WIP_LIMIT = 3
@@ -77,23 +77,23 @@ local FINISHED = { "done", "wontdo", "fixed", "invalid" }
 -- Guard: block finishing while children are unfinished.
 --  • used by both workflows
 --  • return false, msg → blocked · return nothing → allowed
-local function no_open_children(task)
-  local open = tasks.count { parent = task, status = OPEN }
+local function no_open_children(item)
+  local open = work_items.count { parent = item, status = OPEN }
   if open > 0 then
-    return false, ("%d open child tasks"):format(open)
+    return false, ("%d open child work items"):format(open)
   end
 end
 
 -- "[Web] Fix login" → "web" · "Fix login" → nil
-local function area_from_title(task)
-  local prefix = task.title:match("^%[(%w+)%]")
+local function area_from_title(item)
+  local prefix = item.title:match("^%[(%w+)%]")
   if prefix then
     return prefix:lower()
   end
 end
 
 return h.project {
-  key = "SHOP", -- task keys: SHOP-1, SHOP-2, …
+  key = "SHOP", -- work item keys: SHOP-1, SHOP-2, …
   name = "Online Shop",
 
   -- ── Types ──────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ return h.project {
   },
 
   -- ── Fields ─────────────────────────────────────────────────────────────
-  --  built in on every task: title · description · tags
+  --  built in on every work item: title · description · tags
   --
   --    field            kind      on            notes
   --    assignee         preset    all           who's doing it
@@ -149,19 +149,19 @@ return h.project {
 
     days_in_status = f.computed {
       label = "Days in Status",
-      value = function(task)
-        return (q.now() - task.status_changed_at):days()
+      value = function(item)
+        return (q.now() - item.status_changed_at):days()
       end,
     },
 
     progress = f.computed {
       label = "Progress",
-      value = function(task)
-        local total = tasks.count { parent = task }
+      value = function(item)
+        local total = work_items.count { parent = item }
         if total == 0 then
           return nil
         end
-        return tasks.count { parent = task, status = FINISHED } / total
+        return work_items.count { parent = item, status = FINISHED } / total
       end,
     },
   },
@@ -277,11 +277,11 @@ return h.project {
 
   -- ── Automations ────────────────────────────────────────────────────────
   --  before   runs on the proposed change, before saving
-  --           • edit the task, or return false, msg to cancel
+  --           • edit the work item, or return false, msg to cancel
   --  after    runs once the change is saved
-  --           • can't undo it; changes other tasks instead
+  --           • can't undo it; changes other work items instead
   --           • those changes run hooks too → cascades work
-  --  events   object.action: task.create · task.transition · …
+  --  events   object.action: work_item.create · work_item.transition · …
   --  filter   { types = …, to = … } → the hook runs only for those
   automations = {
     -- WIP limit: pull, don't push
@@ -292,22 +292,22 @@ return h.project {
     --  • starting a task starts its story without counting twice
     h.before {
       name = "WIP Limit",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "story", "task" },
       from = "todo",
       to = "doing",
-      run = function(task, change)
+      run = function(item, change)
         if change.source.kind == "hook" then
           return
         end
-        if task.fields.assignee == nil then
-          task.fields.assignee = change.actor
+        if item.fields.assignee == nil then
+          item.fields.assignee = change.actor
         end
-        local who = task.fields.assignee
+        local who = item.fields.assignee
         if who == nil then
           return
         end
-        local open = tasks.count { type = { "story", "task" }, status = IN_PROGRESS, assignee = who }
+        local open = work_items.count { type = { "story", "task" }, status = IN_PROGRESS, assignee = who }
         if open >= WIP_LIMIT then
           local whose = if who == change.actor then "You have" else who.name .. " has"
           return false, ("%s %d cards in progress. Finish one first."):format(whose, open)
@@ -318,16 +318,16 @@ return h.project {
     -- area from title, when left empty
     h.before {
       name = "Area from Title",
-      on = "task.create",
-      run = function(task)
-        task.fields.area = task.fields.area or area_from_title(task)
+      on = "work_item.create",
+      run = function(item)
+        item.fields.area = item.fields.area or area_from_title(item)
       end,
     },
 
     -- critical bugs need an owner before fixing starts
     h.before {
       name = "Owner for Critical Bugs",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "bug" },
       to = "fixing",
       run = function(bug)
@@ -344,7 +344,7 @@ return h.project {
     --  • a bug still `new` isn't confirmed yet → left alone
     h.after {
       name = "Start the Parent",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "task" },
       to = IN_PROGRESS,
       run = function(task)
@@ -363,8 +363,8 @@ return h.project {
       name = "Send Back Stale Reviews",
       when = "daily 03:00",
       run = function()
-        for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
-          task:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
+        for _, item in ipairs(work_items.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
+          item:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
         end
       end,
     },
@@ -378,7 +378,7 @@ return h.project {
       input = f.list { label = "Subtasks", min = 1 },
       run = function(story, subtasks)
         for _, title in ipairs(subtasks) do
-          tasks.create { type = "task", parent = story, title = title }
+          work_items.create { type = "task", parent = story, title = title }
         end
       end,
     },

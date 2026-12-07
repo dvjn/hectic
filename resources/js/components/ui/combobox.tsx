@@ -70,7 +70,7 @@ function List({ options, onCreate }: { options: Option[]; onCreate?: (query: str
     );
 }
 
-/** Search a long list and pick one, such as a person or a task. */
+/** Search a long list and pick one, such as a person or a work item. */
 export function Picker({
     options,
     value,

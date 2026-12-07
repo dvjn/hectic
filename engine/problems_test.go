@@ -265,7 +265,7 @@ func TestFieldProblems(t *testing.T) {
 		},
 		"attribute name": {
 			`status = f.text { label = "Status" },`,
-			[]want{{"status = f.text", "fields.status", `"status" is a task attribute`}},
+			[]want{{"status = f.text", "fields.status", `"status" is a work item attribute`}},
 		},
 		"name case": {
 			`myField = f.text { label = "Mine" },`,
@@ -326,9 +326,9 @@ func TestFieldProblems(t *testing.T) {
 			`area = f.select { label = "Area", options = { { "api" } } },`,
 			[]want{{"area = f.select", "fields.area.options[1].label", "is required"}},
 		},
-		"task to": {
-			`blocks = f.task { label = "Blocks", to = { "epic" } },`,
-			[]want{{"blocks = f.task", "fields.blocks.to", `no type named "epic"`}},
+		"work item to": {
+			`blocks = f.work_item { label = "Blocks", to = { "epic" } },`,
+			[]want{{"blocks = f.work_item", "fields.blocks.to", `no type named "epic"`}},
 		},
 		"computed value": {
 			`age = f.computed { label = "Age" },`,
@@ -356,32 +356,32 @@ func TestAutomationProblems(t *testing.T) {
 		wants       []want
 	}{
 		"plain table": {
-			`{ event = "task.create" },`,
+			`{ event = "work_item.create" },`,
 			[]want{{projectLine, "automations[1]", "must be h.before, h.after, h.schedule or h.command"}},
 		},
 		"unknown event": {
-			`h.before { name = "Hook", on = "task.moved", run = function() end },`,
-			[]want{{`h.before { name = "Hook", on = "task.moved"`, "automations[1].on", `unknown event "task.moved"`}},
+			`h.before { name = "Hook", on = "work_item.moved", run = function() end },`,
+			[]want{{`h.before { name = "Hook", on = "work_item.moved"`, "automations[1].on", `unknown event "work_item.moved"`}},
 		},
 		"filter key for another event": {
-			`h.after { name = "Hook", on = "task.create", to = "done", run = function() end },`,
-			[]want{{`h.after { name = "Hook", on = "task.create"`, "automations[1].to", "doesn't apply to task.create"}},
+			`h.after { name = "Hook", on = "work_item.create", to = "done", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "work_item.create"`, "automations[1].to", "doesn't apply to work_item.create"}},
 		},
 		"filter type": {
-			`h.after { name = "Hook", on = "task.create", types = { "bug" }, run = function() end },`,
-			[]want{{`h.after { name = "Hook", on = "task.create"`, "automations[1].types", `no type named "bug"`}},
+			`h.after { name = "Hook", on = "work_item.create", types = { "bug" }, run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "work_item.create"`, "automations[1].types", `no type named "bug"`}},
 		},
 		"filter status": {
-			`h.after { name = "Hook", on = "task.transition", from = "todo", to = "closed", run = function() end },`,
-			[]want{{`h.after { name = "Hook", on = "task.transition"`, "automations[1].to", `no status named "closed"`}},
+			`h.after { name = "Hook", on = "work_item.transition", from = "todo", to = "closed", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "work_item.transition"`, "automations[1].to", `no status named "closed"`}},
 		},
 		"filter transition": {
-			`h.after { name = "Hook", on = "task.transition", transition = "approve", run = function() end },`,
-			[]want{{`h.after { name = "Hook", on = "task.transition"`, "automations[1].transition", `no transition named "approve"`}},
+			`h.after { name = "Hook", on = "work_item.transition", transition = "approve", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "work_item.transition"`, "automations[1].transition", `no transition named "approve"`}},
 		},
 		"filter fields": {
-			`h.before { name = "Hook", on = "task.update", fields = { "status", "title" }, run = function() end },`,
-			[]want{{`h.before { name = "Hook", on = "task.update"`, "automations[1].fields", `no field or attribute named "status"`}},
+			`h.before { name = "Hook", on = "work_item.update", fields = { "status", "title" }, run = function() end },`,
+			[]want{{`h.before { name = "Hook", on = "work_item.update"`, "automations[1].fields", `no field or attribute named "status"`}},
 		},
 		"schedule": {
 			`h.schedule { name = "Hook", when = "every day", run = function() end },`,

@@ -46,13 +46,13 @@ func newKanban(t *testing.T) kanban {
 	return kanban{client: client, project: project, user: &user}
 }
 
-func (k kanban) create(t *testing.T, in actions.NewTask) *models.Task {
+func (k kanban) create(t *testing.T, in actions.NewWorkItem) *models.WorkItem {
 	t.Helper()
-	task, err := actions.CreateTask(k.client.Context(), k.project, k.user, in)
+	item, err := actions.CreateWorkItem(k.client.Context(), k.project, k.user, in)
 	if err != nil {
 		t.Fatalf("create %+v: %v", in, err)
 	}
-	return task
+	return item
 }
 
 func (k kanban) query(t *testing.T, q map[string]any) engine.Query {
@@ -61,7 +61,7 @@ func (k kanban) query(t *testing.T, q map[string]any) engine.Query {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked, err := cfg.Project.TaskQuery(q)
+	checked, err := cfg.Project.WorkItemQuery(q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,13 @@ func (k kanban) query(t *testing.T, q map[string]any) engine.Query {
 
 func (k kanban) keys(t *testing.T, q map[string]any) string {
 	t.Helper()
-	found, err := actions.FindTasks(k.client.Context(), k.project, k.query(t, q), k.user)
+	found, err := actions.FindWorkItems(k.client.Context(), k.project, k.query(t, q), k.user)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var keys []string
-	for _, task := range found {
-		keys = append(keys, task.Key(k.project))
+	for _, item := range found {
+		keys = append(keys, item.Key(k.project))
 	}
 	return fmt.Sprint(keys)
 }
@@ -90,11 +90,11 @@ func problems(t *testing.T, err error) map[string]string {
 	return invalid.Problems
 }
 
-func TestTasksAreNumberedInTheirProject(t *testing.T) {
+func TestWorkItemsAreNumberedInTheirProject(t *testing.T) {
 	k := newKanban(t)
 
-	first := k.create(t, actions.NewTask{Type: "story", Title: "  Checkout  ", Tags: []string{"web", " ", "web"}})
-	second := k.create(t, actions.NewTask{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "high"}})
+	first := k.create(t, actions.NewWorkItem{Type: "story", Title: "  Checkout  ", Tags: []string{"web", " ", "web"}})
+	second := k.create(t, actions.NewWorkItem{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "high"}})
 
 	if first.Key(k.project) != "SHOP-1" || second.Key(k.project) != "SHOP-2" {
 		t.Fatalf("keys %s %s", first.Key(k.project), second.Key(k.project))
@@ -102,52 +102,52 @@ func TestTasksAreNumberedInTheirProject(t *testing.T) {
 	if first.Title != "Checkout" || fmt.Sprint(first.Tags.V) != "[web]" || first.Status != "todo" || second.Status != "new" {
 		t.Fatalf("first %+v second %+v", first, second)
 	}
-	k.client.AssertDatabaseHas("task_changes", db.Values{"task_id": first.ID, "kind": "create", "actor_id": k.user.ID})
+	k.client.AssertDatabaseHas("work_item_changes", db.Values{"work_item_id": first.ID, "kind": "create", "actor_id": k.user.ID})
 
-	change, _ := model.Query[models.TaskChange]().WhereEq("task_id", second.ID).First(k.client.Context())
+	change, _ := model.Query[models.WorkItemChange]().WhereEq("work_item_id", second.ID).First(k.client.Context())
 	if d := change.Diff.V; d["title"].New != "Crash" || d["fields.severity"].New != "high" || d["title"].Old != nil {
 		t.Fatalf("diff %+v", d)
 	}
 }
 
-func TestCreatingATaskChecksTheProjectsRules(t *testing.T) {
+func TestCreatingAWorkItemChecksTheProjectsRules(t *testing.T) {
 	k := newKanban(t)
 	outsider := k.client.Create(factories.User)
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Story"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Story"})
 
 	cases := []struct {
-		in   actions.NewTask
+		in   actions.NewWorkItem
 		key  string
 		want string
 	}{
-		{actions.NewTask{Type: "epic", Title: "x"}, "type", `no type named "epic"`},
-		{actions.NewTask{Type: "story", Title: " "}, "title", "can't be empty"},
-		{actions.NewTask{Type: "bug", Title: "x"}, "fields.severity", "is required"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"area": "mobile"}}, "fields.area", `has no option "mobile"`},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"estimate": "big"}}, "fields.estimate", "must be a number"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"due": "soon"}}, "fields.due", "must be a date such as 2026-12-31"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"assignee": outsider.ID}}, "fields.assignee", "must be people in this workspace"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"severity": "low"}}, "fields.severity", "doesn't apply to story"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"progress": 1}}, "fields.progress", "is computed and can't be set"},
-		{actions.NewTask{Type: "story", Title: "x", Fields: map[string]any{"colour": "red"}}, "fields.colour", "no field named colour"},
-		{actions.NewTask{Type: "story", Title: "x", ParentID: &story.ID}, "parent", "a story can't hold a story"},
+		{actions.NewWorkItem{Type: "epic", Title: "x"}, "type", `no type named "epic"`},
+		{actions.NewWorkItem{Type: "story", Title: " "}, "title", "can't be empty"},
+		{actions.NewWorkItem{Type: "bug", Title: "x"}, "fields.severity", "is required"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"area": "mobile"}}, "fields.area", `has no option "mobile"`},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"estimate": "big"}}, "fields.estimate", "must be a number"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"due": "soon"}}, "fields.due", "must be a date such as 2026-12-31"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"assignee": outsider.ID}}, "fields.assignee", "must be people in this workspace"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"severity": "low"}}, "fields.severity", "doesn't apply to story"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"progress": 1}}, "fields.progress", "is computed and can't be set"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"colour": "red"}}, "fields.colour", "no field named colour"},
+		{actions.NewWorkItem{Type: "story", Title: "x", ParentID: &story.ID}, "parent", "a story can't hold a story"},
 	}
 	for _, c := range cases {
-		_, err := actions.CreateTask(k.client.Context(), k.project, k.user, c.in)
+		_, err := actions.CreateWorkItem(k.client.Context(), k.project, k.user, c.in)
 		if got := problems(t, err)[c.key]; got != c.want {
 			t.Errorf("%+v: %s = %q, want %q", c.in, c.key, got, c.want)
 		}
 	}
-	k.client.AssertDatabaseCount("tasks", 1)
+	k.client.AssertDatabaseCount("work_items", 1)
 }
 
-func TestUpdatingATaskRecordsWhatChanged(t *testing.T) {
+func TestUpdatingAWorkItemRecordsWhatChanged(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
-	bug := k.create(t, actions.NewTask{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "low", "area": "web"}})
+	bug := k.create(t, actions.NewWorkItem{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "low", "area": "web"}})
 
 	title := "Crash on checkout"
-	err := actions.UpdateTask(ctx, k.project, k.user, bug, actions.TaskEdit{
+	err := actions.UpdateWorkItem(ctx, k.project, k.user, bug, actions.WorkItemEdit{
 		Title:   &title,
 		Fields:  map[string]any{"severity": "critical", "area": nil, "assignee": k.user.ID, "due": date.Date{Year: 2026, Month: 12, Day: 24}},
 		Comment: "Seen in production",
@@ -157,9 +157,9 @@ func TestUpdatingATaskRecordsWhatChanged(t *testing.T) {
 	}
 
 	if bug.Title != title || bug.Fields.V["area"] != nil || bug.Fields.V["due"] != "2026-12-24" {
-		t.Fatalf("task %+v", bug)
+		t.Fatalf("work item %+v", bug)
 	}
-	changes, _ := model.Query[models.TaskChange]().WhereEq("task_id", bug.ID).OrderBy("id").Get(ctx)
+	changes, _ := model.Query[models.WorkItemChange]().WhereEq("work_item_id", bug.ID).OrderBy("id").Get(ctx)
 	update := changes[1]
 	if update.Kind != models.Updated || *update.Comment != "Seen in production" || len(update.Diff.V) != 5 {
 		t.Fatalf("change %+v", update)
@@ -171,12 +171,12 @@ func TestUpdatingATaskRecordsWhatChanged(t *testing.T) {
 		t.Fatalf("assignee diff %+v", d)
 	}
 
-	if err := actions.UpdateTask(ctx, k.project, k.user, bug, actions.TaskEdit{Title: &title}); err != nil {
+	if err := actions.UpdateWorkItem(ctx, k.project, k.user, bug, actions.WorkItemEdit{Title: &title}); err != nil {
 		t.Fatal(err)
 	}
-	k.client.AssertDatabaseCount("task_changes", 2)
+	k.client.AssertDatabaseCount("work_item_changes", 2)
 
-	err = actions.UpdateTask(ctx, k.project, k.user, bug, actions.TaskEdit{Fields: map[string]any{"severity": nil}})
+	err = actions.UpdateWorkItem(ctx, k.project, k.user, bug, actions.WorkItemEdit{Fields: map[string]any{"severity": nil}})
 	if got := problems(t, err)["fields.severity"]; got != "is required and can't be cleared" {
 		t.Fatalf("severity: %q", got)
 	}
@@ -185,76 +185,76 @@ func TestUpdatingATaskRecordsWhatChanged(t *testing.T) {
 func TestTransitionsFollowTheWorkflow(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
 
-	err := actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "review"})
+	err := actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "review"})
 	if got := problems(t, err)["status"]; got != "no transition moves todo to review" {
 		t.Fatalf("todo → review: %q", got)
 	}
 
 	k.client.TravelTo(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
 	for _, to := range []string{"doing", "review"} {
-		if err := actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: to}); err != nil {
+		if err := actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: to}); err != nil {
 			t.Fatalf("→ %s: %v", to, err)
 		}
 	}
 	if story.Status != "review" || !story.StatusChangedAt.Equal(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)) {
 		t.Fatalf("story %+v", story)
 	}
-	k.client.AssertDatabaseHas("task_changes", db.Values{"task_id": story.ID, "kind": "transition", "from_status": "doing", "to_status": "review", "transition": "submit"})
+	k.client.AssertDatabaseHas("work_item_changes", db.Values{"work_item_id": story.ID, "kind": "transition", "from_status": "doing", "to_status": "review", "transition": "submit"})
 
-	err = actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "doing", Via: "send_back"})
+	err = actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "doing", Via: "send_back"})
 	if got := problems(t, err)["comment"]; got != "is required for this move" {
 		t.Fatalf("send back without a comment: %q", got)
 	}
-	err = actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "done", Via: "send_back"})
+	err = actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "done", Via: "send_back"})
 	if got := problems(t, err)["status"]; got != `the "send_back" transition doesn't move review to done` {
 		t.Fatalf("via the wrong transition: %q", got)
 	}
-	if err := actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "doing", Via: "send_back", Comment: "Tests fail"}); err != nil {
+	if err := actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "doing", Via: "send_back", Comment: "Tests fail"}); err != nil {
 		t.Fatal(err)
 	}
 
-	err = actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "wontdo"})
+	err = actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "wontdo"})
 	if got := problems(t, err)["fields.reason"]; got != "is required for this move" {
 		t.Fatalf("won't do without a reason: %q", got)
 	}
-	err = actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "wontdo", Fields: map[string]any{"reason": "Out of scope"}})
+	err = actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "wontdo", Fields: map[string]any{"reason": "Out of scope"}})
 	if err != nil || story.Status != "wontdo" || story.Fields.V["reason"] != "Out of scope" {
 		t.Fatalf("won't do: %v %+v", err, story)
 	}
 
-	before, _ := model.Query[models.TaskChange]().WhereEq("task_id", story.ID).Count(ctx)
-	if err := actions.TransitionTask(ctx, k.project, k.user, story, actions.Move{To: "wontdo"}); err != nil {
+	before, _ := model.Query[models.WorkItemChange]().WhereEq("work_item_id", story.ID).Count(ctx)
+	if err := actions.TransitionWorkItem(ctx, k.project, k.user, story, actions.Move{To: "wontdo"}); err != nil {
 		t.Fatal(err)
 	}
-	if after, _ := model.Query[models.TaskChange]().WhereEq("task_id", story.ID).Count(ctx); after != before {
+	if after, _ := model.Query[models.WorkItemChange]().WhereEq("work_item_id", story.ID).Count(ctx); after != before {
 		t.Fatal("a move to the current status is no change")
 	}
 }
 
-func TestDeletingATaskKeepsItsHistory(t *testing.T) {
+func TestDeletingAWorkItemKeepsItsHistory(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
-	task := k.create(t, actions.NewTask{Type: "task", Title: "Cart", ParentID: &story.ID})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	item := k.create(t, actions.NewWorkItem{Type: "task", Title: "Cart", ParentID: &story.ID})
 
-	err := actions.DeleteTask(ctx, k.project, k.user, story)
-	if got := problems(t, err)["children"]; got != "has 1 child tasks: delete or move them first" {
+	err := actions.DeleteWorkItem(ctx, k.project, k.user, story)
+	if got := problems(t, err)["children"]; got != "has 1 child work items: delete or move them first" {
 		t.Fatalf("children: %q", got)
 	}
-	if err := actions.DeleteTask(ctx, k.project, k.user, task); err != nil {
+	if err := actions.DeleteWorkItem(ctx, k.project, k.user, item); err != nil {
 		t.Fatal(err)
 	}
 
-	k.client.AssertModelMissing(task)
-	deleted, _ := model.Query[models.TaskChange]().WhereEq("task_id", task.ID).WhereEq("kind", "delete").First(ctx)
+	k.client.AssertModelMissing(item)
+	deleted, _ := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).WhereEq("kind", "delete").First(ctx)
 	if s := deleted.Snapshot.V; s["key"] != "SHOP-2" || s["title"] != "Cart" || s["parent"] != float64(story.ID) {
 		t.Fatalf("snapshot %+v", s)
 	}
 }
 
-func TestQueriesFindTasks(t *testing.T) {
+func TestQueriesFindWorkItems(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
 	other := k.client.Create(factories.User, func(u *models.User) { u.Handle = "ana" })
@@ -263,10 +263,10 @@ func TestQueriesFindTasks(t *testing.T) {
 	}
 
 	k.client.TravelTo(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Checkout", Tags: []string{"web", "urgent"}, Fields: map[string]any{"estimate": 5, "assignee": k.user.ID, "due": "2026-11-30"}})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout", Tags: []string{"web", "urgent"}, Fields: map[string]any{"estimate": 5, "assignee": k.user.ID, "due": "2026-11-30"}})
 	k.client.TravelTo(time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC))
-	k.create(t, actions.NewTask{Type: "task", Title: "Cart", ParentID: &story.ID, Tags: []string{"web"}, Fields: map[string]any{"estimate": 2, "assignee": other.ID}})
-	k.create(t, actions.NewTask{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "high", "due": "2026-12-10"}})
+	k.create(t, actions.NewWorkItem{Type: "task", Title: "Cart", ParentID: &story.ID, Tags: []string{"web"}, Fields: map[string]any{"estimate": 2, "assignee": other.ID}})
+	k.create(t, actions.NewWorkItem{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "high", "due": "2026-12-10"}})
 	k.client.TravelTo(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
 
 	today := engine.Relative{Base: "today"}
@@ -280,7 +280,7 @@ func TestQueriesFindTasks(t *testing.T) {
 		{map[string]any{"tags": "urgent"}, "[SHOP-1]"},
 		{map[string]any{"tags": []any{"urgent", "web"}}, "[SHOP-1 SHOP-2]"},
 		{map[string]any{"tags": engine.None{}}, "[SHOP-3]"},
-		{map[string]any{"parent": engine.TaskRef{ID: story.ID}}, "[SHOP-2]"},
+		{map[string]any{"parent": engine.WorkItemRef{ID: story.ID}}, "[SHOP-2]"},
 		{map[string]any{"parent": "SHOP-1"}, "[SHOP-2]"},
 		{map[string]any{"parent": engine.None{}}, "[SHOP-1 SHOP-3]"},
 		{map[string]any{"parent": map[string]any{"tags": "urgent"}}, "[SHOP-2]"},
@@ -307,7 +307,7 @@ func TestQueriesFindTasks(t *testing.T) {
 		}
 	}
 
-	n, err := actions.CountTasks(ctx, k.project, k.query(t, map[string]any{"type": "story"}), nil)
+	n, err := actions.CountWorkItems(ctx, k.project, k.query(t, map[string]any{"type": "story"}), nil)
 	if err != nil || n != 1 {
 		t.Fatalf("count %d %v", n, err)
 	}
@@ -317,9 +317,9 @@ func TestComputedFieldsRunOnEveryRead(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
 	k.client.TravelTo(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
 	for _, title := range []string{"Cart", "Pay", "Ship", "Track"} {
-		k.create(t, actions.NewTask{Type: "task", Title: title, ParentID: &story.ID})
+		k.create(t, actions.NewWorkItem{Type: "task", Title: title, ParentID: &story.ID})
 	}
 	k.client.TravelTo(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC))
 
@@ -336,9 +336,9 @@ func TestComputedFieldsRunOnEveryRead(t *testing.T) {
 		t.Fatalf("values %+v", values)
 	}
 
-	cart, _ := model.Query[models.Task]().WhereEq("title", "Cart").First(ctx)
+	cart, _ := model.Query[models.WorkItem]().WhereEq("title", "Cart").First(ctx)
 	for _, to := range []string{"doing", "review", "done"} {
-		if err := actions.TransitionTask(ctx, k.project, k.user, &cart, actions.Move{To: to}); err != nil {
+		if err := actions.TransitionWorkItem(ctx, k.project, k.user, &cart, actions.Move{To: to}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -347,7 +347,7 @@ func TestComputedFieldsRunOnEveryRead(t *testing.T) {
 	}
 }
 
-func TestFunctionsSeeTasksAndUsers(t *testing.T) {
+func TestFunctionsSeeWorkItemsAndUsers(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User, func(u *models.User) { u.Handle = "dvjn"; u.Name = "Divya" })
@@ -355,7 +355,7 @@ func TestFunctionsSeeTasksAndUsers(t *testing.T) {
 	project, err := actions.CreateProject(ctx, workspace, &user, `
 local h = require("hectic")
 local f = require("hectic.fields")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 local users = require("hectic.users")
 
 return h.project {
@@ -369,13 +369,13 @@ return h.project {
     owner = f.user { label = "Owner" },
     summary = f.computed {
       label = "Summary",
-      value = function(task)
-        local parent = task.parent
+      value = function(item)
+        local parent = item.parent
         local open = parent and #parent:children { status = "todo" } or 0
         local me = users.get("dvjn")
-        local mine = tasks.count { owner = me }
+        local mine = work_items.count { owner = me }
         return ("%s under %s by %s, %d open, %d mine, %s"):format(
-          task.key, parent and parent.title or "-", task.fields.owner.name, open, mine, tostring(task.fields.owner == me))
+          item.key, parent and parent.title or "-", item.fields.owner.name, open, mine, tostring(item.fields.owner == me))
       end,
     },
   },
@@ -390,13 +390,13 @@ return h.project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	story, _ := actions.CreateTask(ctx, project, &user, actions.NewTask{Type: "story", Title: "Checkout"})
-	task, err := actions.CreateTask(ctx, project, &user, actions.NewTask{Type: "task", Title: "Cart", ParentID: &story.ID, Fields: map[string]any{"owner": user.ID}})
+	story, _ := actions.CreateWorkItem(ctx, project, &user, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	item, err := actions.CreateWorkItem(ctx, project, &user, actions.NewWorkItem{Type: "task", Title: "Cart", ParentID: &story.ID, Fields: map[string]any{"owner": user.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	values, err := actions.ComputedFields(ctx, project, task, &user)
+	values, err := actions.ComputedFields(ctx, project, item, &user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,13 +407,13 @@ return h.project {
 
 func TestMovesReturnToThePageTheyCameFrom(t *testing.T) {
 	k := newKanban(t)
-	task := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
+	item := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
 	workspace, err := model.Find[models.Workspace](k.client.Context(), k.project.WorkspaceID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	board := fmt.Sprintf("/w/%s/%s", workspace.Slug, k.project.Key)
-	page := fmt.Sprintf("%s/tasks/%d", board, task.Number)
+	page := fmt.Sprintf("%s/items/%d", board, item.Number)
 
 	client := k.client.ActingAs(k.user)
 	client.Get(board).AssertOK()
@@ -428,7 +428,7 @@ func TestMovesReturnToThePageTheyCameFrom(t *testing.T) {
 	visit.Post(page+"/moves", url.Values{"to": {"doing"}}).AssertRedirect(page)
 }
 
-func TestDeletingReturnsToTheViewTheTaskWasOpenedFrom(t *testing.T) {
+func TestDeletingReturnsToTheViewTheWorkItemWasOpenedFrom(t *testing.T) {
 	k := newKanban(t)
 	workspace, err := model.Find[models.Workspace](k.client.Context(), k.project.WorkspaceID)
 	if err != nil {
@@ -437,11 +437,11 @@ func TestDeletingReturnsToTheViewTheTaskWasOpenedFrom(t *testing.T) {
 	project := fmt.Sprintf("/w/%s/%s", workspace.Slug, k.project.Key)
 	client := k.client.ActingAs(k.user).WithoutRedirects()
 
-	first := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
-	client.Delete(fmt.Sprintf("%s/tasks/%d?view=bugs", project, first.Number)).AssertRedirect(project + "/views/bugs")
+	first := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	client.Delete(fmt.Sprintf("%s/items/%d?view=bugs", project, first.Number)).AssertRedirect(project + "/views/bugs")
 
-	second := k.create(t, actions.NewTask{Type: "story", Title: "Wishlist"})
-	client.Delete(fmt.Sprintf("%s/tasks/%d?view=https://example.org", project, second.Number)).AssertRedirect(project)
+	second := k.create(t, actions.NewWorkItem{Type: "story", Title: "Wishlist"})
+	client.Delete(fmt.Sprintf("%s/items/%d?view=https://example.org", project, second.Number)).AssertRedirect(project)
 }
 
 func TestFieldsWithStatusesHoldValuesOnlyThere(t *testing.T) {
@@ -471,30 +471,30 @@ return h.project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, err := actions.CreateTask(ctx, project, &user, actions.NewTask{Type: "task", Title: "Rotate keys"})
+	item, err := actions.CreateWorkItem(ctx, project, &user, actions.NewWorkItem{Type: "task", Title: "Rotate keys"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = actions.UpdateTask(ctx, project, &user, task, actions.TaskEdit{Fields: map[string]any{"reason": "Not needed"}})
+	err = actions.UpdateWorkItem(ctx, project, &user, item, actions.WorkItemEdit{Fields: map[string]any{"reason": "Not needed"}})
 	if got := problems(t, err)["fields.reason"]; got != "doesn't apply in todo" {
 		t.Fatalf("setting it in todo: %q", got)
 	}
 
-	if err := actions.TransitionTask(ctx, project, &user, task, actions.Move{To: "done", Fields: map[string]any{"reason": "Not needed"}}); err != nil {
+	if err := actions.TransitionWorkItem(ctx, project, &user, item, actions.Move{To: "done", Fields: map[string]any{"reason": "Not needed"}}); err != nil {
 		t.Fatal(err)
 	}
-	if task.Fields.V["reason"] != "Not needed" {
-		t.Fatalf("moving in: %v", task.Fields.V)
+	if item.Fields.V["reason"] != "Not needed" {
+		t.Fatalf("moving in: %v", item.Fields.V)
 	}
 
-	if err := actions.TransitionTask(ctx, project, &user, task, actions.Move{To: "todo"}); err != nil {
+	if err := actions.TransitionWorkItem(ctx, project, &user, item, actions.Move{To: "todo"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, held := task.Fields.V["reason"]; held {
-		t.Fatalf("moving out kept it: %v", task.Fields.V)
+	if _, held := item.Fields.V["reason"]; held {
+		t.Fatalf("moving out kept it: %v", item.Fields.V)
 	}
-	last, err := model.Query[models.TaskChange]().WhereEq("task_id", task.ID).OrderByDesc("id").First(ctx)
+	last, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").First(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +503,7 @@ return h.project {
 	}
 }
 
-func TestQueriesReachThroughTaskFields(t *testing.T) {
+func TestQueriesReachThroughWorkItemFields(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -519,8 +519,8 @@ return h.project {
   name = "App",
   types = { story = { label = "Story" }, release = { label = "Release" } },
   fields = {
-    fix = f.task { label = "Fix Versions", to = { "release" }, multiple = true },
-    sprint = f.task { label = "Sprint", to = { "release" } },
+    fix = f.work_item { label = "Fix Versions", to = { "release" }, multiple = true },
+    sprint = f.work_item { label = "Sprint", to = { "release" } },
   },
   workflows = {
     default = h.workflow {
@@ -534,13 +534,13 @@ return h.project {
 		t.Fatal(err)
 	}
 	k := kanban{client: client, project: project, user: &user}
-	shipped := k.create(t, actions.NewTask{Type: "release", Title: "1.0"})
-	if err := actions.TransitionTask(ctx, project, &user, shipped, actions.Move{To: "done"}); err != nil {
+	shipped := k.create(t, actions.NewWorkItem{Type: "release", Title: "1.0"})
+	if err := actions.TransitionWorkItem(ctx, project, &user, shipped, actions.Move{To: "done"}); err != nil {
 		t.Fatal(err)
 	}
-	next := k.create(t, actions.NewTask{Type: "release", Title: "1.1"})
-	k.create(t, actions.NewTask{Type: "story", Title: "Both", Fields: map[string]any{"fix": []any{shipped.ID, next.ID}, "sprint": next.ID}})
-	k.create(t, actions.NewTask{Type: "story", Title: "Old", Fields: map[string]any{"fix": []any{shipped.ID}, "sprint": shipped.ID}})
+	next := k.create(t, actions.NewWorkItem{Type: "release", Title: "1.1"})
+	k.create(t, actions.NewWorkItem{Type: "story", Title: "Both", Fields: map[string]any{"fix": []any{shipped.ID, next.ID}, "sprint": next.ID}})
+	k.create(t, actions.NewWorkItem{Type: "story", Title: "Old", Fields: map[string]any{"fix": []any{shipped.ID}, "sprint": shipped.ID}})
 
 	cases := []struct {
 		q    map[string]any
@@ -561,9 +561,9 @@ return h.project {
 func TestFindSortsAndLimits(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
-	k.create(t, actions.NewTask{Type: "bug", Title: "Low", Fields: map[string]any{"severity": "low", "due": "2026-12-20"}})
-	k.create(t, actions.NewTask{Type: "bug", Title: "Critical", Fields: map[string]any{"severity": "critical"}})
-	k.create(t, actions.NewTask{Type: "bug", Title: "High", Fields: map[string]any{"severity": "high", "due": "2026-12-10"}})
+	k.create(t, actions.NewWorkItem{Type: "bug", Title: "Low", Fields: map[string]any{"severity": "low", "due": "2026-12-20"}})
+	k.create(t, actions.NewWorkItem{Type: "bug", Title: "Critical", Fields: map[string]any{"severity": "critical"}})
+	k.create(t, actions.NewWorkItem{Type: "bug", Title: "High", Fields: map[string]any{"severity": "high", "due": "2026-12-10"}})
 
 	cfg, err := actions.LoadedConfig(ctx, k.project)
 	if err != nil {
@@ -580,17 +580,17 @@ func TestFindSortsAndLimits(t *testing.T) {
 		{map[string]any{"limit": 1.0}, "Low"},
 	}
 	for _, c := range cases {
-		opts, err := cfg.Project.TaskFindOptions(c.opts)
+		opts, err := cfg.Project.WorkItemFindOptions(c.opts)
 		if err != nil {
 			t.Fatalf("%v: %v", c.opts, err)
 		}
-		found, err := actions.FindTasksBy(ctx, k.project, nil, nil, opts)
+		found, err := actions.FindWorkItemsBy(ctx, k.project, nil, nil, opts)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var titles []string
-		for _, task := range found {
-			titles = append(titles, task.Title)
+		for _, item := range found {
+			titles = append(titles, item.Title)
 		}
 		if got := strings.Join(titles, " "); got != c.want {
 			t.Errorf("%v: got %s, want %s", c.opts, got, c.want)
@@ -602,7 +602,7 @@ func TestFindSortsAndLimits(t *testing.T) {
 		"limit must be a whole number":                  {"limit": 0.5},
 		"unknown option":                                {"order": "due"},
 	} {
-		if _, err := cfg.Project.TaskFindOptions(want); err == nil || !strings.Contains(err.Error(), opts) {
+		if _, err := cfg.Project.WorkItemFindOptions(want); err == nil || !strings.Contains(err.Error(), opts) {
 			t.Errorf("%v: %v", want, err)
 		}
 	}

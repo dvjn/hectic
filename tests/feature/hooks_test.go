@@ -20,7 +20,7 @@ type hooked struct {
 }
 
 // newHooked is a project whose automations are the given Lua, with a story
-// that holds tasks, and statuses todo, doing and done.
+// that holds work items, and statuses todo, doing and done.
 func newHooked(t *testing.T, automations string) hooked {
 	t.Helper()
 	client := tests.New(t)
@@ -33,7 +33,7 @@ func newHooked(t *testing.T, automations string) hooked {
 	project, err := actions.CreateProject(ctx, workspace, &user, `
 local h = require("hectic")
 local f = require("hectic.fields")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 
 return h.project {
   key = "APP",
@@ -51,9 +51,9 @@ return h.project {
       initial = "todo",
       statuses = { { "todo", label = "To Do" }, { "doing", label = "Doing" }, { "done", label = "Done" } },
       transitions = {
-        { "finish", label = "Finish", from = "doing", to = "done", guard = function(task)
-          if tasks.count { parent = task, status = { "todo", "doing" } } > 0 then
-            return false, "open child tasks"
+        { "finish", label = "Finish", from = "doing", to = "done", guard = function(item)
+          if work_items.count { parent = item, status = { "todo", "doing" } } > 0 then
+            return false, "open child work items"
           end
         end },
         { from = "*", to = "*" },
@@ -70,67 +70,67 @@ return h.project {
 	return hooked{ctx: ctx, project: project, user: &user}
 }
 
-func (h hooked) create(t *testing.T, typ, title string, parent *models.Task) *models.Task {
+func (h hooked) create(t *testing.T, typ, title string, parent *models.WorkItem) *models.WorkItem {
 	t.Helper()
-	in := actions.NewTask{Type: typ, Title: title}
+	in := actions.NewWorkItem{Type: typ, Title: title}
 	if parent != nil {
 		in.ParentID = &parent.ID
 	}
-	task, err := actions.CreateTask(h.ctx, h.project, h.user, in)
+	item, err := actions.CreateWorkItem(h.ctx, h.project, h.user, in)
 	if err != nil {
 		t.Fatalf("create %s: %v", title, err)
 	}
-	return task
+	return item
 }
 
-func (h hooked) move(task *models.Task, to string) error {
-	return actions.TransitionTask(h.ctx, h.project, h.user, task, actions.Move{To: to})
+func (h hooked) move(item *models.WorkItem, to string) error {
+	return actions.TransitionWorkItem(h.ctx, h.project, h.user, item, actions.Move{To: to})
 }
 
-func (h hooked) reload(t *testing.T, task *models.Task) *models.Task {
+func (h hooked) reload(t *testing.T, item *models.WorkItem) *models.WorkItem {
 	t.Helper()
-	got, err := model.Find[models.Task](h.ctx, task.ID)
+	got, err := model.Find[models.WorkItem](h.ctx, item.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &got
 }
 
-func (h hooked) changes(t *testing.T, task *models.Task) []models.TaskChange {
+func (h hooked) changes(t *testing.T, item *models.WorkItem) []models.WorkItemChange {
 	t.Helper()
-	rows, err := model.Query[models.TaskChange]().WhereEq("task_id", task.ID).OrderBy("id").Get(h.ctx)
+	rows, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderBy("id").Get(h.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return rows
 }
 
-func TestBeforeHooksEditTheProposedTask(t *testing.T) {
+func TestBeforeHooksEditTheProposedWorkItem(t *testing.T) {
 	h := newHooked(t, `
-    h.before { name = "Hook", on = "task.create", run = function(task, change)
-      task.title = task.title:gsub("^%s*api:%s*", "")
-      task.fields.area = task.fields.area or "api"
-      task.fields.owner = change.actor
-      table.insert(task.tags, change.source.kind)
+    h.before { name = "Hook", on = "work_item.create", run = function(item, change)
+      item.title = item.title:gsub("^%s*api:%s*", "")
+      item.fields.area = item.fields.area or "api"
+      item.fields.owner = change.actor
+      table.insert(item.tags, change.source.kind)
     end },`)
-	task := h.create(t, "task", "api: Rate limits", nil)
-	if task.Title != "Rate limits" || task.Fields.V["area"] != "api" || strings.Join(task.Tags.V, ",") != "user" {
-		t.Fatalf("task %q %v %v", task.Title, task.Fields.V, task.Tags.V)
+	item := h.create(t, "task", "api: Rate limits", nil)
+	if item.Title != "Rate limits" || item.Fields.V["area"] != "api" || strings.Join(item.Tags.V, ",") != "user" {
+		t.Fatalf("work item %q %v %v", item.Title, item.Fields.V, item.Tags.V)
 	}
-	if owner, _ := task.Fields.V["owner"].(float64); int64(owner) != h.user.ID {
-		t.Fatalf("owner %v", task.Fields.V["owner"])
+	if owner, _ := item.Fields.V["owner"].(float64); int64(owner) != h.user.ID {
+		t.Fatalf("owner %v", item.Fields.V["owner"])
 	}
-	if d := h.changes(t, task)[0].Diff.V; d["title"].New != "Rate limits" {
+	if d := h.changes(t, item)[0].Diff.V; d["title"].New != "Rate limits" {
 		t.Fatalf("the history holds what was saved: %v", d)
 	}
 }
 
 func TestBeforeHooksAreCheckedLikeAnyEdit(t *testing.T) {
 	h := newHooked(t, `
-    h.before { name = "Hook", on = "task.create", run = function(task)
-      task.fields.area = "mobile"
+    h.before { name = "Hook", on = "work_item.create", run = function(item)
+      item.fields.area = "mobile"
     end },`)
-	_, err := actions.CreateTask(h.ctx, h.project, h.user, actions.NewTask{Type: "task", Title: "Push"})
+	_, err := actions.CreateWorkItem(h.ctx, h.project, h.user, actions.NewWorkItem{Type: "task", Title: "Push"})
 	if got := problems(t, err)["fields.area"]; got != `has no option "mobile"` {
 		t.Fatalf("got %q", got)
 	}
@@ -138,16 +138,16 @@ func TestBeforeHooksAreCheckedLikeAnyEdit(t *testing.T) {
 
 func TestBeforeHooksAndGuardsRefuseChanges(t *testing.T) {
 	h := newHooked(t, `
-    h.before { name = "Hook", on = "task.transition", to = "doing", run = function(task)
-      if task.fields.owner == nil then
+    h.before { name = "Hook", on = "work_item.transition", to = "doing", run = function(item)
+      if item.fields.owner == nil then
         return false, "Assign it before starting"
       end
     end },
-    h.before { name = "Hook", on = "task.update", fields = { "area" }, run = function(task, change)
+    h.before { name = "Hook", on = "work_item.update", fields = { "area" }, run = function(item, change)
       return change.old.fields.area == nil
     end },
-    h.before { name = "Hook", on = "task.delete", run = function(task)
-      error("tasks are kept")
+    h.before { name = "Hook", on = "work_item.delete", run = function(item)
+      error("work items are kept")
     end },`)
 	story := h.create(t, "story", "Checkout", nil)
 	if got := problems(t, h.move(story, "doing"))["change"]; got != "Assign it before starting" {
@@ -155,7 +155,7 @@ func TestBeforeHooksAndGuardsRefuseChanges(t *testing.T) {
 	}
 
 	area := func(v string) error {
-		return actions.UpdateTask(h.ctx, h.project, h.user, story, actions.TaskEdit{Fields: map[string]any{"area": v}})
+		return actions.UpdateWorkItem(h.ctx, h.project, h.user, story, actions.WorkItemEdit{Fields: map[string]any{"area": v}})
 	}
 	if err := area("web"); err != nil {
 		t.Fatal(err)
@@ -164,19 +164,19 @@ func TestBeforeHooksAndGuardsRefuseChanges(t *testing.T) {
 		t.Fatalf("a bare false names the hook: %q", got)
 	}
 
-	if got := problems(t, actions.DeleteTask(h.ctx, h.project, h.user, story))["change"]; !strings.Contains(got, "tasks are kept") {
+	if got := problems(t, actions.DeleteWorkItem(h.ctx, h.project, h.user, story))["change"]; !strings.Contains(got, "work items are kept") {
 		t.Fatalf("an error refuses with its message: %q", got)
 	}
 
-	owner := actions.TaskEdit{Fields: map[string]any{"owner": h.user.ID}}
-	if err := actions.UpdateTask(h.ctx, h.project, h.user, story, owner); err != nil {
+	owner := actions.WorkItemEdit{Fields: map[string]any{"owner": h.user.ID}}
+	if err := actions.UpdateWorkItem(h.ctx, h.project, h.user, story, owner); err != nil {
 		t.Fatal(err)
 	}
 	h.create(t, "task", "Cart", story)
 	if err := h.move(story, "doing"); err != nil {
 		t.Fatal(err)
 	}
-	if got := problems(t, h.move(story, "done"))["change"]; got != "open child tasks" {
+	if got := problems(t, h.move(story, "done"))["change"]; got != "open child work items" {
 		t.Fatalf("guard: %q", got)
 	}
 	if h.reload(t, story).Status != "doing" {
@@ -186,21 +186,21 @@ func TestBeforeHooksAndGuardsRefuseChanges(t *testing.T) {
 
 func TestAfterHooksCascadeInOneChain(t *testing.T) {
 	h := newHooked(t, `
-    h.after { name = "Hook", on = "task.transition", types = { "task" }, to = "doing", run = function(task)
-      local parent = task.parent
+    h.after { name = "Hook", on = "work_item.transition", types = { "task" }, to = "doing", run = function(item)
+      local parent = item.parent
       if parent and parent.status == "todo" then
-        parent:transition("doing", { comment = "Started via " .. task.key })
+        parent:transition("doing", { comment = "Started via " .. item.key })
       end
     end },`)
 	story := h.create(t, "story", "Checkout", nil)
-	task := h.create(t, "task", "Cart", story)
-	if err := h.move(task, "doing"); err != nil {
+	item := h.create(t, "task", "Cart", story)
+	if err := h.move(item, "doing"); err != nil {
 		t.Fatal(err)
 	}
 	if h.reload(t, story).Status != "doing" {
 		t.Fatal("the story didn't start")
 	}
-	moved := h.changes(t, task)[1]
+	moved := h.changes(t, item)[1]
 	started := h.changes(t, story)[1]
 	if started.ChainID != moved.ChainID || moved.Depth != 1 || started.Depth != 2 {
 		t.Fatalf("chain %v/%d and %v/%d", moved.ChainID, moved.Depth, started.ChainID, started.Depth)
@@ -212,13 +212,13 @@ func TestAfterHooksCascadeInOneChain(t *testing.T) {
 
 func TestChainsStopFiveChangesDeep(t *testing.T) {
 	h := newHooked(t, `
-    h.after { name = "Hook", on = "task.transition", to = "doing", run = function(task) task:transition("todo") end },
-    h.after { name = "Hook", on = "task.transition", to = "todo", run = function(task) task:transition("doing") end },`)
-	task := h.create(t, "task", "Loop", nil)
-	if err := h.move(task, "doing"); err != nil {
+    h.after { name = "Hook", on = "work_item.transition", to = "doing", run = function(item) item:transition("todo") end },
+    h.after { name = "Hook", on = "work_item.transition", to = "todo", run = function(item) item:transition("doing") end },`)
+	item := h.create(t, "task", "Loop", nil)
+	if err := h.move(item, "doing"); err != nil {
 		t.Fatalf("the first change stands: %v", err)
 	}
-	rows := h.changes(t, task)
+	rows := h.changes(t, item)
 	last := rows[len(rows)-1]
 	if len(rows) != 6 || last.Depth != 5 || last.Error == nil {
 		t.Fatalf("%d rows, last at depth %d with error %v", len(rows), last.Depth, last.Error)
@@ -231,37 +231,37 @@ func TestChainsStopFiveChangesDeep(t *testing.T) {
 
 func TestChangesThatChangeNothingRunNoHooks(t *testing.T) {
 	h := newHooked(t, `
-    h.after { name = "Hook", on = "task.update", run = function(task)
-      task:update { fields = { area = "web" } }
+    h.after { name = "Hook", on = "work_item.update", run = function(item)
+      item:update { fields = { area = "web" } }
     end },`)
-	task := h.create(t, "task", "Cart", nil)
-	edit := actions.TaskEdit{Fields: map[string]any{"area": "web"}}
-	if err := actions.UpdateTask(h.ctx, h.project, h.user, task, edit); err != nil {
+	item := h.create(t, "task", "Cart", nil)
+	edit := actions.WorkItemEdit{Fields: map[string]any{"area": "web"}}
+	if err := actions.UpdateWorkItem(h.ctx, h.project, h.user, item, edit); err != nil {
 		t.Fatal(err)
 	}
-	if rows := h.changes(t, task); len(rows) != 2 || rows[1].Error != nil {
+	if rows := h.changes(t, item); len(rows) != 2 || rows[1].Error != nil {
 		t.Fatalf("rows %d, error %v", len(rows), rows[len(rows)-1].Error)
 	}
 }
 
 func TestBeforeHooksCantMakeChanges(t *testing.T) {
 	h := newHooked(t, `
-    h.before { name = "Hook", on = "task.create", run = function(task)
-      task:update { title = "x" }
+    h.before { name = "Hook", on = "work_item.create", run = function(item)
+      item:update { title = "x" }
     end },`)
-	_, err := actions.CreateTask(h.ctx, h.project, h.user, actions.NewTask{Type: "task", Title: "Cart"})
-	if got := problems(t, err)["change"]; !strings.Contains(got, "task:update can't be called here") {
+	_, err := actions.CreateWorkItem(h.ctx, h.project, h.user, actions.NewWorkItem{Type: "task", Title: "Cart"})
+	if got := problems(t, err)["change"]; !strings.Contains(got, "item:update can't be called here") {
 		t.Fatalf("before hooks can't write: %q", got)
 	}
 }
 
 func TestAfterHookErrorsAreRecorded(t *testing.T) {
 	h := newHooked(t, `
-    h.after { name = "Hook", on = "task.create", run = function(task)
-      task:update { fields = { area = "mobile" } }
+    h.after { name = "Hook", on = "work_item.create", run = function(item)
+      item:update { fields = { area = "mobile" } }
     end },`)
-	task := h.create(t, "task", "Cart", nil)
-	rows := h.changes(t, task)
+	item := h.create(t, "task", "Cart", nil)
+	rows := h.changes(t, item)
 	if len(rows) != 1 || rows[0].Error == nil {
 		t.Fatalf("rows %d, error %v", len(rows), rows[0].Error)
 	}
@@ -273,17 +273,17 @@ func TestAfterHookErrorsAreRecorded(t *testing.T) {
 
 func TestChangesFromAViewSayWhichView(t *testing.T) {
 	h := newHooked(t, `
-    h.before { name = "Hook", on = "task.transition", run = function(task, change)
+    h.before { name = "Hook", on = "work_item.transition", run = function(item, change)
       if change.source.view == "board" then
         return false, "not from the board"
       end
     end },`)
-	task := h.create(t, "task", "Cart", nil)
-	err := actions.TransitionTask(actions.FromView(h.ctx, "board"), h.project, h.user, task, actions.Move{To: "doing"})
+	item := h.create(t, "task", "Cart", nil)
+	err := actions.TransitionWorkItem(actions.FromView(h.ctx, "board"), h.project, h.user, item, actions.Move{To: "doing"})
 	if got := problems(t, err)["change"]; got != "not from the board" {
 		t.Fatalf("got %q", got)
 	}
-	if err := h.move(task, "doing"); err != nil {
+	if err := h.move(item, "doing"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -296,19 +296,19 @@ func TestCommandsRunAsWhoeverRunsThem(t *testing.T) {
       input = f.text { label = "One per Line", multiline = true },
       run = function(story, input)
         for line in input:gmatch("[^\n]+") do
-          tasks.create { type = "task", parent = story, title = line }
+          work_items.create { type = "task", parent = story, title = line }
         end
       end,
     },
     h.command {
       name = "Fail",
-      run = function(task) error("no luck") end,
+      run = function(item) error("no luck") end,
     },`)
 	story := h.create(t, "story", "Checkout", nil)
 	if err := actions.RunCommand(h.ctx, h.project, h.user, story, "Split into Tasks", "Cart\nPay"); err != nil {
 		t.Fatal(err)
 	}
-	children, err := model.Query[models.Task]().WhereEq("parent_id", story.ID).OrderBy("id").Get(h.ctx)
+	children, err := model.Query[models.WorkItem]().WhereEq("parent_id", story.ID).OrderBy("id").Get(h.ctx)
 	if err != nil || len(children) != 2 || children[1].Title != "Pay" {
 		t.Fatalf("children %v, %v", children, err)
 	}
@@ -317,11 +317,11 @@ func TestCommandsRunAsWhoeverRunsThem(t *testing.T) {
 		t.Fatalf("source %+v, actor %v", made.Source.V, made.ActorID)
 	}
 
-	task := &children[0]
-	if got := problems(t, actions.RunCommand(h.ctx, h.project, h.user, task, "Split into Tasks", "x"))["command"]; got != "Split into Tasks isn't offered for a task" {
+	item := &children[0]
+	if got := problems(t, actions.RunCommand(h.ctx, h.project, h.user, item, "Split into Tasks", "x"))["command"]; got != "Split into Tasks isn't offered for a task" {
 		t.Fatalf("types: %q", got)
 	}
-	if got := problems(t, actions.RunCommand(h.ctx, h.project, h.user, task, "Fail", nil))["change"]; !strings.Contains(got, "no luck") {
+	if got := problems(t, actions.RunCommand(h.ctx, h.project, h.user, item, "Fail", nil))["change"]; !strings.Contains(got, "no luck") {
 		t.Fatalf("error: %q", got)
 	}
 }

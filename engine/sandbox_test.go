@@ -16,7 +16,7 @@ import (
 
 func TestModulesLoadByName(t *testing.T) {
 	res := mustProbe(t, `
-		local names = { "hectic", "hectic.fields", "hectic.query", "hectic.time", "hectic.tasks", "hectic.users" }
+		local names = { "hectic", "hectic.fields", "hectic.query", "hectic.time", "hectic.work_items", "hectic.users" }
 		local out = {}
 		for _, name in names do
 			table.insert(out, type(require(name)))
@@ -36,12 +36,12 @@ func TestRequireGivesTheSameModule(t *testing.T) {
 
 func TestModuleContents(t *testing.T) {
 	tests := map[string][]string{
-		"hectic":        {"project", "workflow", "view", "command", "before", "after", "schedule", "timed"},
-		"hectic.fields": {"text", "number", "select", "date", "list", "user", "task", "computed", "assignee", "due", "estimate"},
-		"hectic.query":  {"ne", "lt", "lte", "gt", "gte", "none", "me", "now", "today"},
-		"hectic.time":   {"hours", "days", "weeks"},
-		"hectic.tasks":  {"find", "count", "create"},
-		"hectic.users":  {"get"},
+		"hectic":            {"project", "workflow", "view", "command", "before", "after", "schedule", "timed"},
+		"hectic.fields":     {"text", "number", "select", "date", "list", "user", "work_item", "computed", "assignee", "due", "estimate"},
+		"hectic.query":      {"ne", "lt", "lte", "gt", "gte", "none", "me", "now", "today"},
+		"hectic.time":       {"hours", "days", "weeks"},
+		"hectic.work_items": {"find", "count", "create"},
+		"hectic.users":      {"get"},
 	}
 	for module, names := range tests {
 		t.Run(module, func(t *testing.T) {
@@ -189,9 +189,9 @@ func TestTheConfigCanSetGlobalsWhileLoading(t *testing.T) {
 
 func TestDataModulesAreRuntimeOnly(t *testing.T) {
 	for _, call := range []string{
-		`tasks.find { status = "todo" }`,
-		`tasks.count {}`,
-		`tasks.create { type = "task", title = "x" }`,
+		`work_items.find { status = "todo" }`,
+		`work_items.count {}`,
+		`work_items.create { type = "task", title = "x" }`,
 		`users.get("dvjn")`,
 	} {
 		t.Run(call, func(t *testing.T) {
@@ -205,15 +205,15 @@ func TestDataModulesAreRuntimeOnly(t *testing.T) {
 func TestDataModulesInsideAViewDeclaration(t *testing.T) {
 	src := config(`
   views = {
-    stale = h.view { label = "Stale", layout = "list", query = { key = tasks.find({})[1] } },
+    stale = h.view { label = "Stale", layout = "list", query = { key = work_items.find({})[1] } },
   },`)
-	expectProblems(t, src, want{marker: "stale = h.view", msg: "tasks.find is only available inside hooks"})
+	expectProblems(t, src, want{marker: "stale = h.view", msg: "work_items.find is only available inside hooks"})
 }
 
 func TestDeclarationsAreLoadOnly(t *testing.T) {
 	for _, call := range []string{
 		`h.view { label = "V", layout = "list" }`,
-		`h.before { name = "Hook", on = "task.create", run = function() end }`,
+		`h.before { name = "Hook", on = "work_item.create", run = function() end }`,
 		`h.schedule { name = "Hook", when = "hourly", run = function() end }`,
 		`f.text { label = "x" }`,
 		`f.assignee {}`,
@@ -317,7 +317,7 @@ func TestDeclarationsCheckTheirArguments(t *testing.T) {
 	tests := map[string]struct{ code, msg string }{
 		"h.workflow string":   {`h.workflow "default"`, "h.workflow takes a table"},
 		"h.view nothing":      {`h.view()`, "h.view takes a table"},
-		"h.before no table":   {`h.before("task.create", function() end)`, "h.before takes a table"},
+		"h.before no table":   {`h.before("work_item.create", function() end)`, "h.before takes a table"},
 		"h.schedule no table": {`h.schedule("hourly", function() end)`, "h.schedule takes a table"},
 		"f.text string":       {`f.text "Notes"`, "f.text takes a table"},
 		"f.assignee string":   {`f.assignee "me"`, "f.assignee takes a table"},

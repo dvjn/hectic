@@ -6,7 +6,7 @@ A project manager you configure in Lua.
 
 ```lua
 local h = require("hectic")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 
 return h.project {
   key = "APP",
@@ -29,10 +29,10 @@ return h.project {
   automations = {
     h.before {
       name = "WIP Limit",
-      on = "task.transition",
+      on = "work_item.transition",
       to = "doing",
       run = function()
-        if tasks.count { status = "doing" } >= 3 then
+        if work_items.count { status = "doing" } >= 3 then
           return false, "Finish something first: 3 cards in progress"
         end
       end,
@@ -85,7 +85,7 @@ types = {
 },
 
 fields = {
-  sprint = f.task { label = "Sprint", to = { "sprint" }, types = { "story" } },
+  sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = { "story" } },
   starts_on = f.date { label = "Starts", types = { "sprint" } },
   ends_on = f.date { label = "Ends", types = { "sprint" } },
 },
@@ -107,22 +107,22 @@ automations = {
 Ask anything about your work from code.
 
 ```lua
-local overdue = tasks.find { status = { "todo", "doing" }, due = q.lt(q.today()) }
-local this_sprint = tasks.find { sprint = { status = "active" } }
-local in_progress = tasks.count { status = "doing" }
+local overdue = work_items.find { status = { "todo", "doing" }, due = q.lt(q.today()) }
+local this_sprint = work_items.find { sprint = { status = "active" } }
+local in_progress = work_items.count { status = "doing" }
 ```
 
 ### Computed fields
 
-Fields that work themselves out from the task.
+Fields that work themselves out from the work item.
 
 ```lua
 progress = f.computed {
   label = "Progress",
-  value = function(task)
-    local total = tasks.count { parent = task }
+  value = function(item)
+    local total = work_items.count { parent = item }
     if total > 0 then
-      return tasks.count { parent = task, status = "done" } / total
+      return work_items.count { parent = item, status = "done" } / total
     end
   end,
 },
@@ -130,12 +130,12 @@ progress = f.computed {
 
 ### Hooks
 
-React to anything that happens to a task, and decide what happens next.
+React to anything that happens to a work item, and decide what happens next.
 
 ```lua
 h.before {
   name = "Owner for Critical Bugs",
-  on = "task.transition",
+  on = "work_item.transition",
   types = { "bug" },
   to = "fixing",
   run = function(bug)
@@ -147,7 +147,7 @@ h.before {
 
 h.after {
   name = "Start the Parent",
-  on = "task.transition",
+  on = "work_item.transition",
   types = { "task" },
   to = "doing",
   run = function(task)
@@ -167,8 +167,8 @@ h.schedule {
   name = "Send Back Stale Reviews",
   when = "daily 03:00",
   run = function()
-    for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
-      task:transition("doing", { comment = "Stale in review for 14 days" })
+    for _, item in ipairs(work_items.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
+      item:transition("doing", { comment = "Stale in review for 14 days" })
     end
   end,
 },
@@ -186,7 +186,7 @@ Every key is in the [configuration reference](docs/reference/configuration/READM
 
 - **Designed:** the configuration language, documented in the reference.
 - **Working:** sign-in through OpenID Connect.
-- **Next:** the engine that runs configurations, then tasks, boards and views.
+- **Next:** the engine that runs configurations, then work items, boards and views.
 
 ## Development
 

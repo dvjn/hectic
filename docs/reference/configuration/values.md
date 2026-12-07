@@ -4,7 +4,7 @@
 
 | Kind | Made by | Meaning |
 | --- | --- | --- |
-| time | `q.now()`, task timestamps | A point in time. |
+| time | `q.now()`, work item timestamps | A point in time. |
 | date | `q.today()`, `f.date` fields | A calendar day with no time of day. |
 | duration | `time.hours(n)`, `time.days(n)`, `time.weeks(n)` | A length of time. `n` may be negative or fractional. |
 
@@ -26,4 +26,4 @@ A date's day of the week is `d:weekday()`: `"monday"` to `"sunday"`.
 
 ## Users
 
-`users.get(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Tasks compare the same way.
+`users.get(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Work items compare the same way.

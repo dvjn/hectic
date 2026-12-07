@@ -8,15 +8,15 @@ import (
 	"uuid"
 )
 
-// Task is a task of a project. Fields holds the custom field values by
+// WorkItem is a work item of a project. Fields holds the custom field values by
 // name, in their stored form: strings, numbers, "YYYY-MM-DD" dates, lists
-// of strings, and user and task ids (lists of them for multiple fields). A
+// of strings, and user and work item ids (lists of them for multiple fields). A
 // field with no value has no key.
-type Task struct {
+type WorkItem struct {
 	ID        int64 `json:"id"`
 	ProjectID int64 `json:"project_id"`
 	Number    int   `json:"number"`
-	// Prefix is the key the task was numbered under when its type has one
+	// Prefix is the key the work item was numbered under when its type has one
 	// of its own; empty for the project's key.
 	Prefix          string                  `json:"prefix"`
 	Type            string                  `json:"type"`
@@ -32,9 +32,9 @@ type Task struct {
 	StatusChangedAt time.Time               `json:"status_changed_at"`
 }
 
-// Key is the task's key in its project, such as "APP-12", or "SPRINT-4"
+// Key is the work item's key in its project, such as "APP-12", or "SPRINT-4"
 // for a type keyed on its own.
-func (t *Task) Key(project *Project) string {
+func (t *WorkItem) Key(project *Project) string {
 	prefix := t.Prefix
 	if prefix == "" {
 		prefix = project.Key
@@ -51,13 +51,13 @@ const (
 	Deleted      ChangeKind = "delete"
 )
 
-// TaskChange is one saved change to a task, in its history. Diff holds the
+// WorkItemChange is one saved change to a work item, in its history. Diff holds the
 // attributes and fields that changed, as "title" or "fields.due", each with
 // its old and new stored value.
-type TaskChange struct {
+type WorkItemChange struct {
 	ID         int64                    `json:"id"`
 	ProjectID  int64                    `json:"project_id"`
-	TaskID     int64                    `json:"task_id"`
+	WorkItemID int64                    `json:"work_item_id"`
 	ChainID    uuid.UUID                `json:"chain_id"`
 	Depth      int                      `json:"depth"`
 	Kind       ChangeKind               `json:"kind"`

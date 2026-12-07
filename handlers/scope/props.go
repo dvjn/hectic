@@ -87,21 +87,21 @@ func Members(ctx context.Context, workspace *models.Workspace) ([]map[string]any
 	return out, nil
 }
 
-// Tasks are tasks as the pages show them: user and task fields hold the
-// people and tasks they point to, not ids.
-func Tasks(ctx context.Context, project *models.Project, p *engine.Project, tasks []models.Task) ([]map[string]any, error) {
-	var userIDs, taskIDs []int64
-	for _, t := range tasks {
+// WorkItems are work items as the pages show them: user and work item fields hold the
+// people and work items they point to, not ids.
+func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, items []models.WorkItem) ([]map[string]any, error) {
+	var userIDs, workItemIDs []int64
+	for _, t := range items {
 		if t.ParentID != nil {
-			taskIDs = append(taskIDs, *t.ParentID)
+			workItemIDs = append(workItemIDs, *t.ParentID)
 		}
 		for name, v := range t.Fields.V {
-			if f := p.Field(name); f != nil && (f.Kind == engine.UserKind || f.Kind == engine.TaskKind) {
+			if f := p.Field(name); f != nil && (f.Kind == engine.UserKind || f.Kind == engine.WorkItemKind) {
 				ids := idsOf(v)
 				if f.Kind == engine.UserKind {
 					userIDs = append(userIDs, ids...)
 				} else {
-					taskIDs = append(taskIDs, ids...)
+					workItemIDs = append(workItemIDs, ids...)
 				}
 			}
 		}
@@ -118,8 +118,8 @@ func Tasks(ctx context.Context, project *models.Project, p *engine.Project, task
 		}
 	}
 	refs := map[int64]map[string]any{}
-	if len(taskIDs) > 0 {
-		found, err := model.Query[models.Task]().WhereIn("id", taskIDs).Get(ctx)
+	if len(workItemIDs) > 0 {
+		found, err := model.Query[models.WorkItem]().WhereIn("id", workItemIDs).Get(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -128,8 +128,8 @@ func Tasks(ctx context.Context, project *models.Project, p *engine.Project, task
 		}
 	}
 
-	out := make([]map[string]any, len(tasks))
-	for i, t := range tasks {
+	out := make([]map[string]any, len(items))
+	for i, t := range items {
 		fields := map[string]any{}
 		for name, v := range t.Fields.V {
 			f := p.Field(name)
@@ -137,9 +137,9 @@ func Tasks(ctx context.Context, project *models.Project, p *engine.Project, task
 				continue
 			}
 			switch f.Kind {
-			case engine.UserKind, engine.TaskKind:
+			case engine.UserKind, engine.WorkItemKind:
 				lookup := users
-				if f.Kind == engine.TaskKind {
+				if f.Kind == engine.WorkItemKind {
 					lookup = refs
 				}
 				var list []map[string]any
@@ -182,8 +182,8 @@ func idsOf(v any) []int64 {
 		return []int64{x}
 	case []any:
 		var out []int64
-		for _, item := range x {
-			out = append(out, idsOf(item)...)
+		for _, el := range x {
+			out = append(out, idsOf(el)...)
 		}
 		return out
 	}

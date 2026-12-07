@@ -8,7 +8,7 @@
 --    task             any other piece of work
 --
 --  Time
---    milestones are tasks with a due date, keyed MS-1, MS-2, …, and may overlap
+--    milestones are work items with a due date, keyed MS-1, MS-2, …, and may overlap
 --    ──●── Content freeze ──────●── Beta ─────────●── Launch ──►
 --         due 12 Dec                due 9 Jan          due 30 Jan
 --
@@ -25,16 +25,16 @@
 --    • a milestone is reached only when all its work is done
 --
 --  Shows
---    • a task field pointing at another type: work → its milestone
+--    • a work item field pointing at another type: work → its milestone
 --    • a backlog split into a section per open milestone
 --    • a board with a lane per milestone
---    • a computed field counting other tasks
+--    • a computed field counting other work items
 --
 -- ════════════════════════════════════════════════════════════════════════
 
 local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds and presets
-local tasks = require("hectic.tasks") -- data; not while the config loads
+local work_items = require("hectic.work_items") -- data; not while the config loads
 
 local WORK = { "page", "task" }
 local UNFINISHED = { "todo", "doing" }
@@ -51,7 +51,7 @@ return h.project {
 
   fields = {
     assignee = f.assignee { types = WORK },
-    milestone = f.task { label = "Milestone", to = { "milestone" }, types = WORK, choices = { status = "open" } },
+    milestone = f.work_item { label = "Milestone", to = { "milestone" }, types = WORK, choices = { status = "open" } },
     due = f.date { label = "Due", types = { "milestone" } },
 
     -- how much of a milestone's work is done, 0–1
@@ -61,11 +61,11 @@ return h.project {
         if milestone.type ~= "milestone" then
           return nil
         end
-        local total = tasks.count { milestone = milestone }
+        local total = work_items.count { milestone = milestone }
         if total == 0 then
           return nil
         end
-        return tasks.count { milestone = milestone, status = "done" } / total
+        return work_items.count { milestone = milestone, status = "done" } / total
       end,
     },
   },
@@ -102,9 +102,9 @@ return h.project {
           from = "open",
           to = "reached",
           guard = function(milestone)
-            local left = tasks.count { milestone = milestone, status = UNFINISHED }
+            local left = work_items.count { milestone = milestone, status = UNFINISHED }
             if left > 0 then
-              return false, ("%d tasks still to do"):format(left)
+              return false, ("%d work items still to do"):format(left)
             end
           end,
         },

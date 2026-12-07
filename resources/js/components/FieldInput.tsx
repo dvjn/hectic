@@ -1,12 +1,12 @@
 import { usePage } from '@inertiajs/react';
-import type { Field, TaskRef, UserRef } from '@/types';
+import type { Field, WorkItemRef, UserRef } from '@/types';
 import { MultiPicker, Picker } from './ui/combobox';
 import { TextArea, TextInput } from './ui/field';
 import { DateField, NumberField } from './ui/inputs';
 import { Select } from './ui/select';
 
 /**
- * Edits one field. Values come in display form (users and tasks as objects)
+ * Edits one field. Values come in display form (users and work items as objects)
  * and go out in input form (ids), which is what the server takes.
  */
 export function FieldInput({
@@ -20,7 +20,7 @@ export function FieldInput({
     value: unknown;
     onChange: (v: unknown) => void;
     members: UserRef[];
-    candidates?: TaskRef[];
+    candidates?: WorkItemRef[];
 }) {
     const { choices } = usePage<{ choices?: Record<string, number[]> }>().props;
     switch (field.kind) {
@@ -63,10 +63,10 @@ export function FieldInput({
                 />
             );
         case 'user':
-        case 'task': {
+        case 'work_item': {
             const current = value as { id: number } | { id: number }[] | null | undefined;
             const held = Array.isArray(current) ? current.map((x) => x.id) : current ? [current.id] : [];
-            const allowed = field.kind === 'task' ? choices?.[field.name] : undefined;
+            const allowed = field.kind === 'work_item' ? choices?.[field.name] : undefined;
             const options =
                 field.kind === 'user'
                     ? members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }))
@@ -110,7 +110,7 @@ export function showValue(field: Field | undefined, value: unknown): string {
 
 export function showOne(v: unknown): string {
     if (v && typeof v === 'object') {
-        const o = v as Partial<UserRef & TaskRef>;
+        const o = v as Partial<UserRef & WorkItemRef>;
         if (o.handle) return o.name ?? o.handle;
         if (o.key) return o.key;
         if (o.name) return o.name;
@@ -120,9 +120,9 @@ export function showOne(v: unknown): string {
     return JSON.stringify(v);
 }
 
-/** The input form of a display value: ids for users and tasks. */
+/** The input form of a display value: ids for users and work items. */
 export function toInput(field: Field, value: unknown): unknown {
-    if (field.kind !== 'user' && field.kind !== 'task') return value ?? null;
+    if (field.kind !== 'user' && field.kind !== 'work_item') return value ?? null;
     if (Array.isArray(value)) return value.map((x: { id: number }) => x.id);
     return value && typeof value === 'object' ? (value as { id: number }).id : null;
 }

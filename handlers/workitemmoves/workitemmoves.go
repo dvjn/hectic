@@ -1,5 +1,5 @@
-// Package taskmoves moves tasks between statuses through their workflow.
-package taskmoves
+// Package workitemmoves moves work items between statuses through their workflow.
+package workitemmoves
 
 import (
 	"context"
@@ -26,7 +26,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	task, err := s.Task(r)
+	item, err := s.WorkItem(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -39,7 +39,7 @@ func Store(r *web.Request) *web.Response {
 	if in.View != "" {
 		ctx = actions.FromView(ctx, in.View)
 	}
-	err = actions.TransitionTask(ctx, s.Project, models.CurrentUser(r), task, actions.Move{
+	err = actions.TransitionWorkItem(ctx, s.Project, models.CurrentUser(r), item, actions.Move{
 		To: in.To, Via: in.Via, Comment: in.Comment, Description: in.Description, Tags: in.Tags, Fields: in.Fields,
 	})
 	if err != nil {

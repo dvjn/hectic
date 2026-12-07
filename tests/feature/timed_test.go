@@ -58,9 +58,9 @@ return h.project {
 		t.Fatal(err)
 	}
 	k := kanban{client: client, project: project, user: &user}
-	past := k.create(t, actions.NewTask{Type: "sprint", Title: "Past", Fields: map[string]any{"starts_on": "2026-12-21", "ends_on": "2027-01-01", "goal": "Old"}})
-	now := k.create(t, actions.NewTask{Type: "sprint", Title: "Now", Fields: map[string]any{"starts_on": "2027-01-04", "ends_on": "2027-01-15"}})
-	later := k.create(t, actions.NewTask{Type: "sprint", Title: "Later", Fields: map[string]any{"starts_on": "2027-01-18", "ends_on": "2027-01-29", "goal": "Next"}})
+	past := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Past", Fields: map[string]any{"starts_on": "2026-12-21", "ends_on": "2027-01-01", "goal": "Old"}})
+	now := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Now", Fields: map[string]any{"starts_on": "2027-01-04", "ends_on": "2027-01-15"}})
+	later := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Later", Fields: map[string]any{"starts_on": "2027-01-18", "ends_on": "2027-01-29", "goal": "Next"}})
 
 	pass := func() {
 		t.Helper()
@@ -68,9 +68,9 @@ return h.project {
 			t.Fatal(err)
 		}
 	}
-	status := func(task *models.Task) string {
+	status := func(item *models.WorkItem) string {
 		t.Helper()
-		got, err := model.Find[models.Task](ctx, task.ID)
+		got, err := model.Find[models.WorkItem](ctx, item.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,7 @@ return h.project {
 		t.Fatalf("first pass: %v", got)
 	}
 
-	if err := actions.UpdateTask(ctx, project, &user, now, actions.TaskEdit{Fields: map[string]any{"goal": "Checkout"}}); err != nil {
+	if err := actions.UpdateWorkItem(ctx, project, &user, now, actions.WorkItemEdit{Fields: map[string]any{"goal": "Checkout"}}); err != nil {
 		t.Fatal(err)
 	}
 	client.TravelTo(time.Date(2027, 1, 4, 9, 2, 0, 0, time.UTC))
@@ -93,7 +93,7 @@ return h.project {
 	if got := status(now); got != "active" {
 		t.Fatalf("with a goal: %s", got)
 	}
-	started, err := model.Query[models.TaskChange]().WhereEq("task_id", now.ID).WhereEq("to_status", "active").First(ctx)
+	started, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", now.ID).WhereEq("to_status", "active").First(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestJobsRunOncePerTimeTheyComeDue(t *testing.T) {
 	}
 	project, err := actions.CreateProject(ctx, workspace, &user, `
 local h = require("hectic")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 return h.project {
   key = "APP",
   name = "App",
@@ -133,7 +133,7 @@ return h.project {
   },
   automations = {
     h.schedule { name = "Hook", when = "daily 10:00", run = function()
-      tasks.create { type = "task", title = "Standup" }
+      work_items.create { type = "task", title = "Standup" }
     end },
   },
 }`)
@@ -142,7 +142,7 @@ return h.project {
 	}
 	count := func() int64 {
 		t.Helper()
-		n, err := model.Query[models.Task]().WhereEq("project_id", project.ID).Count(ctx)
+		n, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).Count(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ return h.project {
 	}
 }
 
-func TestBacklogSectionsByATaskField(t *testing.T) {
+func TestBacklogSectionsByAWorkItemField(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -188,7 +188,7 @@ return h.project {
   name = "App",
   types = { story = { label = "Story" }, sprint = { label = "Sprint", workflow = "sprint", key = "SPRINT" } },
   fields = {
-    sprint = f.task { label = "Sprint", to = { "sprint" }, types = { "story" } },
+    sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = { "story" } },
     goal = f.text { label = "Goal", types = { "sprint" } },
   },
   workflows = {
@@ -217,18 +217,18 @@ return h.project {
 		t.Fatal(err)
 	}
 	k := kanban{client: client, project: project, user: &user}
-	over := k.create(t, actions.NewTask{Type: "sprint", Title: "Over"})
-	if err := actions.TransitionTask(ctx, project, &user, over, actions.Move{To: "active"}); err != nil {
+	over := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Over"})
+	if err := actions.TransitionWorkItem(ctx, project, &user, over, actions.Move{To: "active"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := actions.TransitionTask(ctx, project, &user, over, actions.Move{To: "done"}); err != nil {
+	if err := actions.TransitionWorkItem(ctx, project, &user, over, actions.Move{To: "done"}); err != nil {
 		t.Fatal(err)
 	}
-	k.create(t, actions.NewTask{Type: "sprint", Title: "Finished and empty"}) // planned, so offered
-	next := k.create(t, actions.NewTask{Type: "sprint", Title: "Next", Fields: map[string]any{"goal": "Checkout"}})
-	carried := k.create(t, actions.NewTask{Type: "story", Title: "Carried", Fields: map[string]any{"sprint": over.ID}})
-	planned := k.create(t, actions.NewTask{Type: "story", Title: "Planned", Fields: map[string]any{"sprint": next.ID}})
-	loose := k.create(t, actions.NewTask{Type: "story", Title: "Loose"})
+	k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Finished and empty"}) // planned, so offered
+	next := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Next", Fields: map[string]any{"goal": "Checkout"}})
+	carried := k.create(t, actions.NewWorkItem{Type: "story", Title: "Carried", Fields: map[string]any{"sprint": over.ID}})
+	planned := k.create(t, actions.NewWorkItem{Type: "story", Title: "Planned", Fields: map[string]any{"sprint": next.ID}})
+	loose := k.create(t, actions.NewWorkItem{Type: "story", Title: "Loose"})
 	workspaceRow, err := model.Find[models.Workspace](ctx, project.WorkspaceID)
 	if err != nil {
 		t.Fatal(err)
@@ -239,13 +239,13 @@ return h.project {
 		AssertProp("view.new", []any{map[string]any{"type": "sprint", "label": "Plan a Sprint"}, map[string]any{"type": "story", "label": "New Story"}}).
 		AssertProp("view.sectionShow", []any{"status", "goal"}).
 		AssertProp("sections.0.label", "Over").
-		AssertProp("sections.0.tasks", []any{float64(carried.ID)}).
+		AssertProp("sections.0.items", []any{float64(carried.ID)}).
 		AssertProp("sections.1.label", "Finished and empty").
 		AssertProp("sections.2.label", "Next").
-		AssertProp("sections.2.task.fields.goal", "Checkout").
+		AssertProp("sections.2.item.fields.goal", "Checkout").
 		AssertProp("sections.2.drop.fields.sprint", float64(next.ID)).
-		AssertProp("sections.2.tasks", []any{float64(planned.ID)}).
+		AssertProp("sections.2.items", []any{float64(planned.ID)}).
 		AssertProp("sections.3.label", "No Sprint").
-		AssertProp("sections.3.tasks", []any{float64(loose.ID)}).
+		AssertProp("sections.3.items", []any{float64(loose.ID)}).
 		AssertPropMissing("sections.4")
 }

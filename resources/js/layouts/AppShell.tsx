@@ -26,7 +26,7 @@ export function AppShell({
 }: {
     shell: Shell;
     view?: string;
-    /** Crumbs between the project and the title, such as a task's parent. */
+    /** Crumbs between the project and the title, such as a work item's parent. */
     trail?: { label: string; href: string }[];
     title?: string;
     titleMenu?: MenuAction[];

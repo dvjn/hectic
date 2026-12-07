@@ -34,7 +34,7 @@
 --    • code freeze: once a release is frozen, only critical work joins it
 --    • a release that has shipped takes no more work
 --    • release day: the next release opens; unmerged work rides it
---    • "Bump to Next Release" moves a task onto the next train by hand
+--    • "Bump to Next Release" moves a work item onto the next train by hand
 --
 --  Shows
 --    • a release as a type: keys of its own, named "2.n" by a hook
@@ -50,7 +50,7 @@ local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds and presets
 local q = require("hectic.query") -- query operators and the clock
 local time = require("hectic.time")
-local tasks = require("hectic.tasks") -- data; not while the config loads
+local work_items = require("hectic.work_items") -- data; not while the config loads
 
 local WORK = { "feature", "bug", "chore" }
 local OPEN = { "todo", "doing", "review" }
@@ -59,8 +59,8 @@ local FREEZE = time.days(7)
 -- The release after this one, opening one if nobody has yet.
 local function next_release(release)
   local after = { type = "release", starts_on = q.gt(release.fields.starts_on) }
-  return tasks.find(after, { sort = { "starts_on" }, limit = 1 })[1]
-    or tasks.create {
+  return work_items.find(after, { sort = { "starts_on" }, limit = 1 })[1]
+    or work_items.create {
       type = "release",
       fields = {
         starts_on = release.fields.ships_on + time.days(1),
@@ -71,7 +71,7 @@ end
 
 -- One at a time: a release's weeks may not overlap another's.
 local function apart(release)
-  local overlapping = tasks.find {
+  local overlapping = work_items.find {
     type = "release",
     starts_on = q.lte(release.fields.ships_on),
     ships_on = q.gte(release.fields.starts_on),
@@ -96,7 +96,7 @@ return h.project {
 
   fields = {
     assignee = f.assignee { types = WORK },
-    release = f.task {
+    release = f.work_item {
       label = "Release",
       to = { "release" },
       types = WORK,
@@ -186,7 +186,7 @@ return h.project {
       label = "Changelog",
       layout = "list",
       query = { type = WORK, status = "merged" },
-      sections = { by = "release", show = { "ships_on" }, tasks = { type = "release", status = "shipped" } },
+      sections = { by = "release", show = { "ships_on" }, work_items = { type = "release", status = "shipped" } },
       show = { "type" },
       sort = { "key" },
     },
@@ -217,7 +217,7 @@ return h.project {
     -- REL-3 is "2.3", unless given a title; the freeze is its last week
     h.before {
       name = "Name the Release",
-      on = "task.create",
+      on = "work_item.create",
       types = { "release" },
       run = function(release)
         if release.title == "" then
@@ -228,7 +228,7 @@ return h.project {
     },
     h.before {
       name = "Move the Freeze",
-      on = "task.update",
+      on = "work_item.update",
       types = { "release" },
       fields = { "ships_on" },
       run = function(release)
@@ -239,13 +239,13 @@ return h.project {
     -- One release at a time
     h.before {
       name = "One Release at a Time",
-      on = "task.create",
+      on = "work_item.create",
       types = { "release" },
       run = apart,
     },
     h.before {
       name = "One Release at a Time",
-      on = "task.update",
+      on = "work_item.update",
       types = { "release" },
       fields = { "starts_on", "ships_on" },
       run = apart,
@@ -255,17 +255,17 @@ return h.project {
     --  • actor nil → carried over by the release-day hook: always allowed
     h.before {
       name = "Code Freeze",
-      on = "task.update",
+      on = "work_item.update",
       fields = { "release" },
-      run = function(task, change)
-        local release = task.fields.release
+      run = function(item, change)
+        local release = item.fields.release
         if not release or not change.actor then
           return
         end
         if release.status == "shipped" then
           return false, ("%s has shipped"):format(release.title)
         end
-        if release.status == "frozen" and task.fields.priority ~= "critical" then
+        if release.status == "frozen" and item.fields.priority ~= "critical" then
           return false, ("%s is in code freeze: only critical work joins it"):format(release.title)
         end
       end,
@@ -275,13 +275,13 @@ return h.project {
     --  • open work rides the next release, with a note in its history
     h.after {
       name = "Release Day",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "release" },
       to = "shipped",
       run = function(release)
         local following = next_release(release)
-        for _, task in ipairs(tasks.find { release = release, status = OPEN }) do
-          task:update({ fields = { release = following } }, { comment = ("Missed %s"):format(release.title) })
+        for _, item in ipairs(work_items.find { release = release, status = OPEN }) do
+          item:update({ fields = { release = following } }, { comment = ("Missed %s"):format(release.title) })
         end
       end,
     },
@@ -289,12 +289,12 @@ return h.project {
     h.command {
       name = "Bump to Next Release",
       types = WORK,
-      run = function(task)
-        local release = task.fields.release
+      run = function(item)
+        local release = item.fields.release
         if not release then
           error("Plan it into a release first")
         end
-        task:update({ fields = { release = next_release(release) } })
+        item:update({ fields = { release = next_release(release) } })
       end,
     },
   },

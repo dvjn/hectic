@@ -73,7 +73,7 @@ func (l lua) request(script luau.Chunk, limits luau.Limits, host Backend, args .
 }
 
 // Backend answers what Lua asks of the outside world: "now" and "today" while
-// loading, and the data calls (tasks.find and so on) inside functions.
+// loading, and the data calls (work_items.find and so on) inside functions.
 type Backend func(name string, args []any) (any, error)
 
 // wire adapts a Backend to the luau package: arguments arrive as Go values
@@ -196,8 +196,8 @@ func (c *ProjectConfig) checked(host Backend) Backend {
 	return func(name string, args []any) (any, error) {
 		var check func(any) (Query, error)
 		switch name {
-		case "tasks.find", "tasks.count":
-			check = c.Project.TaskQuery
+		case "work_items.find", "work_items.count":
+			check = c.Project.WorkItemQuery
 		}
 		at := 0
 		if check != nil && len(args) > at {
@@ -207,8 +207,8 @@ func (c *ProjectConfig) checked(host Backend) Backend {
 			}
 			args[at] = q
 		}
-		if name == "tasks.find" && len(args) > 1 && args[1] != nil {
-			o, err := c.Project.TaskFindOptions(args[1])
+		if name == "work_items.find" && len(args) > 1 && args[1] != nil {
+			o, err := c.Project.WorkItemFindOptions(args[1])
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}

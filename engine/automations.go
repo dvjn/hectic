@@ -8,14 +8,14 @@ type eventSpec struct {
 }
 
 var events = map[string]eventSpec{
-	"task.create":     {true, []string{"types"}},
-	"task.update":     {true, []string{"types", "fields"}},
-	"task.transition": {true, []string{"types", "from", "to", "transition"}},
-	"task.delete":     {true, []string{"types"}},
+	"work_item.create":     {true, []string{"types"}},
+	"work_item.update":     {true, []string{"types", "fields"}},
+	"work_item.transition": {true, []string{"types", "from", "to", "transition"}},
+	"work_item.delete":     {true, []string{"types"}},
 }
 
-// Attributes a task.update filter can name besides fields.
-var taskUpdateAttributes = []string{"title", "description", "tags", "parent"}
+// Attributes a work_item.update filter can name besides fields.
+var workItemUpdateAttributes = []string{"title", "description", "tags", "parent"}
 
 func (d *decoder) automation(p *Project, path string, line int, v any) {
 	m, _ := v.(map[string]any)
@@ -101,7 +101,7 @@ func (d *decoder) filter(p *Project, o *obj, h *Hook, spec eventSpec) {
 	if slices.Contains(spec.keys, "fields") {
 		h.Filter.Fields = check("fields", func(n string) bool {
 			f := p.Field(n)
-			return slices.Contains(taskUpdateAttributes, n) || (f != nil && f.Kind != Computed)
+			return slices.Contains(workItemUpdateAttributes, n) || (f != nil && f.Kind != Computed)
 		}, "field or attribute")
 	}
 	o.done()

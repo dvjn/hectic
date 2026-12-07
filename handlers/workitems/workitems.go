@@ -1,4 +1,4 @@
-package tasks
+package workitems
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"app/models"
 )
 
-type NewTask struct {
+type NewWorkItem struct {
 	Type        string         `json:"type"`
 	Title       string         `json:"title"`
 	Description string         `json:"description"`
@@ -29,12 +29,12 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	in, err := r.Bind[NewTask]()
+	in, err := r.Bind[NewWorkItem]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	_, err = actions.CreateTask(r, s.Project, models.CurrentUser(r), actions.NewTask{
+	_, err = actions.CreateWorkItem(r, s.Project, models.CurrentUser(r), actions.NewWorkItem{
 		Type: in.Type, Title: in.Title, Description: in.Description, Tags: in.Tags, ParentID: in.ParentID, Fields: in.Fields,
 	})
 	if err != nil {
@@ -44,17 +44,17 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	s, task, err := find(r)
+	s, item, err := find(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)
 
-	rows, err := scope.Tasks(r, s.Project, s.Config.Project, []models.Task{*task})
+	rows, err := scope.WorkItems(r, s.Project, s.Config.Project, []models.WorkItem{*item})
 	if err != nil {
 		return web.Fail(err)
 	}
-	computed, err := actions.ComputedFields(r, s.Project, task, user)
+	computed, err := actions.ComputedFields(r, s.Project, item, user)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -66,11 +66,11 @@ func Show(r *web.Request) *web.Response {
 		}
 		values[name] = v
 	}
-	history, err := history(r, task)
+	history, err := history(r, item)
 	if err != nil {
 		return web.Fail(err)
 	}
-	others, err := model.Query[models.Task]().WhereEq("project_id", s.Project.ID).WhereNe("id", task.ID).OrderBy("id").Get(r)
+	others, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereNe("id", item.ID).OrderBy("id").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -92,16 +92,16 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	props["schema"] = scope.Schema(s.Config.Project)
-	props["task"] = rows[0]
+	props["item"] = rows[0]
 	props["computed"] = values
 	props["history"] = history
 	props["candidates"] = candidates
 	props["members"] = members
 	props["tags"] = slices.Sorted(maps.Keys(used))
-	return inertia.Render("Tasks/Show", props)
+	return inertia.Render("WorkItems/Show", props)
 }
 
-type TaskEdit struct {
+type WorkItemEdit struct {
 	Title        *string        `json:"title"`
 	Description  *string        `json:"description"`
 	Tags         *[]string      `json:"tags"`
@@ -112,11 +112,11 @@ type TaskEdit struct {
 }
 
 func Update(r *web.Request) *web.Response {
-	s, task, err := find(r)
+	s, item, err := find(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	in, err := r.Bind[TaskEdit]()
+	in, err := r.Bind[WorkItemEdit]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -125,7 +125,7 @@ func Update(r *web.Request) *web.Response {
 	if in.View != "" {
 		ctx = actions.FromView(ctx, in.View)
 	}
-	err = actions.UpdateTask(ctx, s.Project, models.CurrentUser(r), task, actions.TaskEdit{
+	err = actions.UpdateWorkItem(ctx, s.Project, models.CurrentUser(r), item, actions.WorkItemEdit{
 		Title: in.Title, Description: in.Description, Tags: in.Tags, ParentID: in.ParentID, RemoveParent: in.RemoveParent, Fields: in.Fields,
 	})
 	if err != nil {
@@ -134,18 +134,18 @@ func Update(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-// Removal names the view to return to after a delete, the one the task was
+// Removal names the view to return to after a delete, the one the work item was
 // opened from.
 type Removal struct {
 	View string `json:"view"`
 }
 
 func Destroy(r *web.Request) *web.Response {
-	s, task, err := find(r)
+	s, item, err := find(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := actions.DeleteTask(r, s.Project, models.CurrentUser(r), task); err != nil {
+	if err := actions.DeleteWorkItem(r, s.Project, models.CurrentUser(r), item); err != nil {
 		return scope.Fail(err)
 	}
 	project := "/w/" + s.Workspace.Slug + "/" + s.Project.Key
@@ -158,20 +158,20 @@ func Destroy(r *web.Request) *web.Response {
 	return web.Redirect(project)
 }
 
-func find(r *web.Request) (*scope.Project, *models.Task, error) {
+func find(r *web.Request) (*scope.Project, *models.WorkItem, error) {
 	s, err := scope.Find(r)
 	if err != nil {
 		return nil, nil, err
 	}
-	task, err := s.Task(r)
+	item, err := s.WorkItem(r)
 	if err != nil {
 		return nil, nil, err
 	}
-	return s, task, nil
+	return s, item, nil
 }
 
-func history(r *web.Request, task *models.Task) ([]map[string]any, error) {
-	changes, err := model.Query[models.TaskChange]().WhereEq("task_id", task.ID).OrderByDesc("id").Get(r)
+func history(r *web.Request, item *models.WorkItem) ([]map[string]any, error) {
+	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Get(r)
 	if err != nil {
 		return nil, err
 	}

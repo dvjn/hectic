@@ -57,12 +57,12 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.Swimlanes = d.grouping(p, o.at("swimlanes"), o.line, s)
 		}
 	}
-	for i, item := range o.list("new", false) {
+	for i, el := range o.list("new", false) {
 		path := index(o.at("new"), i)
 		var b NewButton
-		if name, ok := item.(string); ok {
+		if name, ok := el.(string); ok {
 			b.Type = name
-		} else if eo := d.entry(path, o.line, item, `a type name, or { "bug", label = "Report a Bug" }`); eo != nil {
+		} else if eo := d.entry(path, o.line, el, `a type name, or { "bug", label = "Report a Bug" }`); eo != nil {
 			b.Type, _ = eo.positional()
 			b.Label = eo.str("label", false)
 			eo.done()
@@ -90,7 +90,7 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 	if m, ok := asMap(v); ok && m["by"] != nil {
-		o := d.object(path, line, v, `{ by = "...", show = { ... }, tasks = { ... } }`)
+		o := d.object(path, line, v, `{ by = "...", show = { ... }, work_items = { ... } }`)
 		by := o.str("by", true)
 		if by == "" {
 			o.done()
@@ -102,12 +102,12 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 			return nil
 		}
 		linked := by == "parent"
-		if f := p.Field(by); f != nil && f.Kind == TaskKind {
+		if f := p.Field(by); f != nil && f.Kind == WorkItemKind {
 			linked = true
 		}
-		if o.has("show") || o.has("tasks") {
+		if o.has("show") || o.has("work_items") {
 			if !linked {
-				o.errf("by", "show and tasks are for grouping by parent or a task field")
+				o.errf("by", "show and work_items are for grouping by parent or a work item field")
 			}
 		}
 		g.Show = o.names("show")
@@ -116,8 +116,8 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 				o.errf("show", "no attribute or field named %q", n)
 			}
 		}
-		if t := o.get("tasks"); t != nil {
-			g.Targets = d.query(p, o.at("tasks"), line, t, queryContext{view: true})
+		if t := o.get("work_items"); t != nil {
+			g.Targets = d.query(p, o.at("work_items"), line, t, queryContext{view: true})
 		}
 		o.done()
 		return g
@@ -129,8 +129,8 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 				d.addf(line, path, "no attribute or field named %q", by)
 				return nil
 			}
-			if !slices.Contains([]FieldKind{Select, UserKind, TaskKind}, f.Kind) {
-				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user or task field", by, f.Kind)
+			if !slices.Contains([]FieldKind{Select, UserKind, WorkItemKind}, f.Kind) {
+				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user or work item field", by, f.Kind)
 				return nil
 			}
 		}
@@ -142,9 +142,9 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 		return nil
 	}
 	g := &Grouping{}
-	for i, item := range list {
+	for i, el := range list {
 		cp := index(path, i)
-		o := d.object(cp, line, item, `a column: { label = "...", where = { ... } }`)
+		o := d.object(cp, line, el, `a column: { label = "...", where = { ... } }`)
 		if o == nil {
 			continue
 		}

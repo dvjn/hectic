@@ -4,10 +4,10 @@ import { useEffect, useRef, type ComponentProps } from 'react';
 
 type State = { focused: string | null };
 
-// One Tab stop for a page's tasks; the arrows move to the nearest task on screen,
+// One Tab stop for a page's work items; the arrows move to the nearest work item on screen,
 // so the same behavior walks a list's rows and a board's columns.
-const taskNav = definePrimitive({
-    name: 'task-nav',
+const workItemNav = definePrimitive({
+    name: 'work-item-nav',
     state: (): State => ({ focused: null }),
     api: (context) => ({
         roving: createRovingFocus<State, { value: string }>(context, {
@@ -34,13 +34,13 @@ const taskNav = definePrimitive({
     }),
 });
 
-const { Root, Item } = createParts(taskNav, { root: 'div', item: 'button' });
+const { Root, Item } = createParts(workItemNav, { root: 'div', item: 'button' });
 
 /**
- * The page's tasks as one keyboard group. While nothing on the page has focus,
+ * The page's work items as one keyboard group. While nothing on the page has focus,
  * Tab or an arrow key enters here first, ahead of the sidebar.
  */
-export function TaskNav(props: ComponentProps<typeof Root>) {
+export function WorkItemNav(props: ComponentProps<typeof Root>) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const enter = (e: KeyboardEvent) => {
@@ -58,4 +58,4 @@ export function TaskNav(props: ComponentProps<typeof Root>) {
     return <Root ref={ref} {...props} />;
 }
 
-export const TaskNavItem = Item;
+export const WorkItemNavItem = Item;

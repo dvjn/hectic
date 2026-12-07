@@ -19,7 +19,7 @@ func guardConfig(guard string) string {
     default = h.workflow {
       initial = "todo",
       statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
-      transitions = { { from = "todo", to = "done", guard = function(task, change)
+      transitions = { { from = "todo", to = "done", guard = function(item, change)
 `+guard+`
       end } },
     },
@@ -42,7 +42,7 @@ func TestGuardResults(t *testing.T) {
 	}{
 		"nothing":            {`return`, "[]"},
 		"true":               {`return true`, "[true]"},
-		"false and message":  {`return false, "3 open child tasks"`, "[false 3 open child tasks]"},
+		"false and message":  {`return false, "3 open child work items"`, "[false 3 open child work items]"},
 		"condition directly": {`return 1 == 2, "never"`, "[false never]"},
 		"nil then message":   {`return nil, "x"`, "[<nil> x]"},
 	}
@@ -60,8 +60,8 @@ func TestGuardResults(t *testing.T) {
 }
 
 func TestArgumentsReachTheFunction(t *testing.T) {
-	res, err := callGuard(t, `return task.key, task.fields.points, change.to, change.comment`, nil,
-		engine.Task{ID: 1, Key: "APP-1", Fields: map[string]any{"points": 3}},
+	res, err := callGuard(t, `return item.key, item.fields.points, change.to, change.comment`, nil,
+		engine.WorkItem{ID: 1, Key: "APP-1", Fields: map[string]any{"points": 3}},
 		map[string]any{"from": "todo", "to": "done"})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestValuesCrossBothWays(t *testing.T) {
 	day := date.Date{Year: 2026, Month: time.February, Day: 28}
 	at := time.Date(2026, 12, 3, 9, 15, 30, 500_000_000, time.UTC)
 	res, err := callGuard(t, `
-        local d, at, span = task, change.at, change.span
+        local d, at, span = item, change.at, change.span
         return d, d + time.days(1), at, at + time.hours(1), span, span * 2`, nil,
 		day, map[string]any{"at": at, "span": 90 * time.Minute})
 	if err != nil {
@@ -98,16 +98,16 @@ func TestValuesCrossBothWays(t *testing.T) {
 
 func TestDataCallsReachTheHost(t *testing.T) {
 	fake := &fakeHost{replies: map[string]any{
-		"tasks.count":  2,
-		"tasks.find":   []engine.Task{{ID: 2, Key: "APP-2", Fields: map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
-		"tasks.create": engine.Task{ID: 3, Key: "APP-3"},
-		"users.get":    engine.User{ID: 7, Handle: "dvjn", Name: "D"},
+		"work_items.count":  2,
+		"work_items.find":   []engine.WorkItem{{ID: 2, Key: "APP-2", Fields: map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
+		"work_items.create": engine.WorkItem{ID: 3, Key: "APP-3"},
+		"users.get":         engine.User{ID: 7, Handle: "dvjn", Name: "D"},
 	}}
 	res, err := callGuard(t, `
-        local open = tasks.count { parent = "APP-1", status = { "todo" } }
-        local overdue = tasks.find { due = q.lt(q.today()), owner = q.none }
-        local created = tasks.create { type = "task", title = "Split" }
-        local first = tasks.find({ type = "task" }, { sort = { "-due" }, limit = 1 })
+        local open = work_items.count { parent = "APP-1", status = { "todo" } }
+        local overdue = work_items.find { due = q.lt(q.today()), owner = q.none }
+        local created = work_items.create { type = "task", title = "Split" }
+        local first = work_items.find({ type = "task" }, { sort = { "-due" }, limit = 1 })
         local me = users.get("dvjn")
         return open, overdue[1].key, tostring(overdue[1].fields.due), created.key, #first, me.name`, fake.host())
 	if err != nil {
@@ -120,7 +120,7 @@ func TestDataCallsReachTheHost(t *testing.T) {
 	for _, c := range fake.calls {
 		names = append(names, c.name)
 	}
-	if fmt.Sprint(names) != "[tasks.count tasks.find tasks.create tasks.find users.get]" {
+	if fmt.Sprint(names) != "[work_items.count work_items.find work_items.create work_items.find users.get]" {
 		t.Fatalf("calls %v", names)
 	}
 	// The host gets checked queries holding Go values, not the wire form.
@@ -155,15 +155,15 @@ func TestHostErrorsAreLuaErrorsAtTheCaller(t *testing.T) {
 
 func TestQueriesAreCheckedBeforeTheHost(t *testing.T) {
 	tests := []struct{ code, msg string }{
-		{`tasks.find { colour = "red" }`, "tasks.find: colour: unknown key"},
-		{`tasks.count { status = "closed" }`, `tasks.count: status: no status named "closed"`},
-		{`tasks.find { status = q.lt("done") }`, "tasks.find: status: q.lt compares numbers, dates and times"},
-		{`tasks.find { owner = q.me() }`, "tasks.find: owner: q.me() works only in view queries"},
-		{`tasks.find { due = "tomorrow" }`, "tasks.find: due: must be a date, got a string"},
-		{`tasks.find { type = "task", status = {} }`, "tasks.find: status: an empty list matches nothing"},
-		{`tasks.find({}, { sort = { "colour" } })`, `tasks.find: sort: no attribute or stored field named "colour"`},
-		{`tasks.find({}, { limit = 0 })`, "tasks.find: limit must be a whole number from 1"},
-		{`tasks.find(3)`, "tasks.find: must be a query table, got a number"},
+		{`work_items.find { colour = "red" }`, "work_items.find: colour: unknown key"},
+		{`work_items.count { status = "closed" }`, `work_items.count: status: no status named "closed"`},
+		{`work_items.find { status = q.lt("done") }`, "work_items.find: status: q.lt compares numbers, dates and times"},
+		{`work_items.find { owner = q.me() }`, "work_items.find: owner: q.me() works only in view queries"},
+		{`work_items.find { due = "tomorrow" }`, "work_items.find: due: must be a date, got a string"},
+		{`work_items.find { type = "task", status = {} }`, "work_items.find: status: an empty list matches nothing"},
+		{`work_items.find({}, { sort = { "colour" } })`, `work_items.find: sort: no attribute or stored field named "colour"`},
+		{`work_items.find({}, { limit = 0 })`, "work_items.find: limit must be a whole number from 1"},
+		{`work_items.find(3)`, "work_items.find: must be a query table, got a number"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.code, func(t *testing.T) {
@@ -196,7 +196,7 @@ func TestHostErrorsCanBeCaught(t *testing.T) {
 }
 
 func TestRuntimeErrorsCarryTheConfigLine(t *testing.T) {
-	src := guardConfig(`        local f = task.fields.points
+	src := guardConfig(`        local f = item.fields.points
         return f.value`)
 	cfg := load(t, src)
 	_, err := cfg.Call(context.Background(), clock(), cfg.Project.Workflow("default").Transitions[0].Guard, map[string]any{"fields": map[string]any{}})
@@ -260,12 +260,12 @@ func TestComputedFieldThroughTheHost(t *testing.T) {
   fields = {
     progress = f.computed {
       label = "Progress",
-      value = function(task)
-        local total = tasks.count { parent = task }
+      value = function(item)
+        local total = work_items.count { parent = item }
         if total == 0 then
           return nil
         end
-        return tasks.count { parent = task, status = "done" } / total
+        return work_items.count { parent = item, status = "done" } / total
       end,
     },
   },`)
@@ -280,7 +280,7 @@ func TestComputedFieldThroughTheHost(t *testing.T) {
 			}
 			return tt.total, nil
 		}
-		res, err := cfg.Call(context.Background(), host, cfg.Project.Field("progress").Value, engine.Task{ID: 1, Key: "APP-1"})
+		res, err := cfg.Call(context.Background(), host, cfg.Project.Field("progress").Value, engine.WorkItem{ID: 1, Key: "APP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -300,8 +300,8 @@ func TestPresetHooksRun(t *testing.T) {
 	ctx := context.Background()
 
 	// assignee: the hook fills in an empty assignee with the actor. The
-	// task passed in is a copy, so it returns nothing; the edit is the
-	// engine's to read back once task objects exist.
+	// work item passed in is a copy, so it returns nothing; the edit is the
+	// engine's to read back once work item objects exist.
 	res, err := cfg.Call(ctx, clock(), p.Hooks[0].Fn,
 		map[string]any{"fields": map[string]any{}}, map[string]any{"actor": map[string]any{"handle": "dvjn"}})
 	if err != nil || len(res) != 0 {
@@ -330,14 +330,14 @@ func TestExampleGuardsRun(t *testing.T) {
 	for _, tt := range []struct {
 		open float64
 		want string
-	}{{0, "[]"}, {2, "[false 2 open child tasks]"}} {
+	}{{0, "[]"}, {2, "[false 2 open child work items]"}} {
 		host := func(name string, args []any) (any, error) {
-			if name != "tasks.count" {
+			if name != "work_items.count" {
 				return nil, fmt.Errorf("unexpected %s", name)
 			}
 			return tt.open, nil
 		}
-		res, err := cfg.Call(context.Background(), host, approve.Guard, engine.Task{ID: 1, Key: "SHOP-1"})
+		res, err := cfg.Call(context.Background(), host, approve.Guard, engine.WorkItem{ID: 1, Key: "SHOP-1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -363,10 +363,10 @@ func TestEveryHandlerCallsItsOwnFunction(t *testing.T) {
   fields = {
     a = f.computed { label = "A", value = function() return "field a" end },
     b = f.computed { label = "B", value = function() return "field b" end },
-    due = f.date { label = "Due", automations = function() return { h.after { name = "Hook", on = "task.create", run = function() return "from due" end } } end },
+    due = f.date { label = "Due", automations = function() return { h.after { name = "Hook", on = "work_item.create", run = function() return "from due" end } } end },
   },
   automations = {
-    h.before { name = "Hook", on = "task.create", run = function() return "hook" end },
+    h.before { name = "Hook", on = "work_item.create", run = function() return "hook" end },
     h.schedule { name = "Hook", when = "hourly", run = function() return "job" end },
     h.command { name = "Go", run = function() return "command" end },
   },
@@ -406,31 +406,31 @@ func TestEveryHandlerCallsItsOwnFunction(t *testing.T) {
 }
 
 func TestNilArgumentsKeepTheirPlace(t *testing.T) {
-	res, err := callGuard(t, `return task == nil, change.to`, nil, nil, map[string]any{"to": "done"})
+	res, err := callGuard(t, `return item == nil, change.to`, nil, nil, map[string]any{"to": "done"})
 	if err != nil || fmt.Sprint(res) != "[true done]" {
 		t.Fatalf("got %v %v", res, err)
 	}
 }
 
-func TestTasksLoadWhatTheyWereNotSent(t *testing.T) {
+func TestWorkItemsLoadWhatTheyWereNotSent(t *testing.T) {
 	fake := &fakeHost{replies: map[string]any{
-		"tasks.get":  engine.Task{ID: 9, Key: "APP-9", Title: "Story", Type: "story", Status: "doing"},
-		"tasks.find": []engine.Task{{ID: 10, Key: "APP-10", Title: "Child"}},
+		"work_items.get":  engine.WorkItem{ID: 9, Key: "APP-9", Title: "Story", Type: "story", Status: "doing"},
+		"work_items.find": []engine.WorkItem{{ID: 10, Key: "APP-10", Title: "Child"}},
 	}}
 	res, err := callGuard(t, `
-        local parent = task.parent
+        local parent = item.parent
         local key = parent.key
         local title, status = parent.title, parent.status
-        local kids = task:children { status = "todo" }
-        return key, title, status, parent == task.parent, task == parent, kids[1].title, tostring(task), task.description`, fake.host(),
-		engine.Task{ID: 5, Key: "APP-5", Title: "Sub", Parent: &engine.TaskRef{ID: 9, Key: "APP-9"}})
+        local kids = item:children { status = "todo" }
+        return key, title, status, parent == item.parent, item == parent, kids[1].title, tostring(item), item.description`, fake.host(),
+		engine.WorkItem{ID: 5, Key: "APP-5", Title: "Sub", Parent: &engine.WorkItemRef{ID: 9, Key: "APP-9"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(res) != "[APP-9 Story doing true false Child APP-5 <nil>]" {
 		t.Fatalf("got %v", res)
 	}
-	if len(fake.calls) != 2 || fake.calls[0].name != "tasks.get" || fmt.Sprint(fake.calls[0].args) != "[9]" {
+	if len(fake.calls) != 2 || fake.calls[0].name != "work_items.get" || fmt.Sprint(fake.calls[0].args) != "[9]" {
 		t.Fatalf("the parent must load once, on its first unsent attribute: %v", fake.calls)
 	}
 	if fmt.Sprint(fake.calls[1].args[0]) != "[{parent in [{5 APP-5}] []} {status in [todo] []}]" {
@@ -438,15 +438,15 @@ func TestTasksLoadWhatTheyWereNotSent(t *testing.T) {
 	}
 }
 
-func TestTasksAndUsersAreValues(t *testing.T) {
+func TestWorkItemsAndUsersAreValues(t *testing.T) {
 	fake := &fakeHost{replies: map[string]any{"users.get": engine.User{ID: 7, Handle: "dvjn", Name: "D"}}}
 	res, err := callGuard(t, `
         local me = users.get("dvjn")
-        local renamed = pcall(function() task.title = "x" end)
-        local edited = pcall(function() task.fields.points = 1 end)
-        local tagged = pcall(function() table.insert(task.tags, "x") end)
-        return me == task.fields.owner, me.name, tostring(me), renamed, edited, tagged`, fake.host(),
-		engine.Task{ID: 1, Key: "APP-1", Tags: []string{"a"}, Fields: map[string]any{"owner": engine.User{ID: 7}, "points": 3}})
+        local renamed = pcall(function() item.title = "x" end)
+        local edited = pcall(function() item.fields.points = 1 end)
+        local tagged = pcall(function() table.insert(item.tags, "x") end)
+        return me == item.fields.owner, me.name, tostring(me), renamed, edited, tagged`, fake.host(),
+		engine.WorkItem{ID: 1, Key: "APP-1", Tags: []string{"a"}, Fields: map[string]any{"owner": engine.User{ID: 7}, "points": 3}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,16 +455,16 @@ func TestTasksAndUsersAreValues(t *testing.T) {
 	}
 }
 
-func TestProposedTasksComeBackEdited(t *testing.T) {
-	task := engine.Task{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo", Tags: []string{"web"},
+func TestProposedWorkItemsComeBackEdited(t *testing.T) {
+	item := engine.WorkItem{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo", Tags: []string{"web"},
 		Fields: map[string]any{"due": date.Of(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))}, Proposed: true}
 	change := engine.Change{From: "todo", To: "done", Actor: &engine.User{ID: 1, Handle: "dvjn", Name: "Divya"}, Source: map[string]any{"kind": "user"}}
 	res, err := callGuard(t, `
-        task.title = task.title .. " page"
-        table.insert(task.tags, change.actor.handle)
-        task.fields.due = nil
-        task.fields.owner = change.actor
-        return true`, nil, task, change)
+        item.title = item.title .. " page"
+        table.insert(item.tags, change.actor.handle)
+        item.fields.due = nil
+        item.fields.owner = change.actor
+        return true`, nil, item, change)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,21 +483,21 @@ func TestProposedTasksComeBackEdited(t *testing.T) {
 	}
 }
 
-func TestOnlyProposedTasksAndNotChangesCanBeAssigned(t *testing.T) {
-	task := engine.Task{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo"}
+func TestOnlyProposedWorkItemsAndNotChangesCanBeAssigned(t *testing.T) {
+	item := engine.WorkItem{ID: 7, Key: "APP-7", Title: "Cart", Type: "task", Status: "todo"}
 	change := engine.Change{Source: map[string]any{"kind": "user"}}
 	for body, want := range map[string]string{
-		`task.title = "x"`:         "tasks can only be assigned to in a before hook",
+		`item.title = "x"`:         "work items can only be assigned to in a before hook",
 		`change.comment = "x"`:     "readonly",
 		`change.source.kind = "x"`: "readonly",
 	} {
-		_, err := callGuard(t, body, nil, task, change)
+		_, err := callGuard(t, body, nil, item, change)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", body, err, want)
 		}
 	}
-	task.Proposed = true
-	if _, err := callGuard(t, `task.status = "done"`, nil, task, change); err == nil || !strings.Contains(err.Error(), "status can't be assigned") {
+	item.Proposed = true
+	if _, err := callGuard(t, `item.status = "done"`, nil, item, change); err == nil || !strings.Contains(err.Error(), "status can't be assigned") {
 		t.Errorf("status: %v", err)
 	}
 }
