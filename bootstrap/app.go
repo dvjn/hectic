@@ -53,6 +53,7 @@ func Options() laravel.Options {
 		Seeders:    seeders.All,
 
 		Commands: commands.All,
+		Schedule: commands.Schedule,
 		Jobs:     jobs.All,
 
 		Services: laravel.BuildServices(services.New),

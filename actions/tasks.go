@@ -104,16 +104,16 @@ func CreateTask(ctx context.Context, project *models.Project, actor *models.User
 
 	var row *models.TaskChange
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		// The number comes first, so before hooks can name the task from it;
+		// a refused task rolls the count back.
+		if err := numberTask(ctx, project, &task, typ.Key); err != nil {
+			return err
+		}
 		if err := r.before(ctx, e, &task, engine.Change{}, true); err != nil {
 			return err
 		}
-		locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
-		if err != nil {
-			return err
-		}
-		task.Number = locked.NextTaskNumber
-		if err := model.Increment(ctx, &locked, "next_task_number", 1); err != nil {
-			return err
+		if task.Title == "" {
+			return invalid("title", "can't be empty")
 		}
 
 		now := date.Now(ctx)
@@ -299,6 +299,9 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 		if children > 0 {
 			return invalid("children", fmt.Sprintf("has %d child tasks: delete or move them first", children))
 		}
+		if err := notPointedTo(ctx, project, cfg.Project, &locked); err != nil {
+			return err
+		}
 
 		ch, err := link(ctx, actor, locked.Key(project)+" deleted")
 		if err != nil {
@@ -331,10 +334,59 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 	return nil
 }
 
+// notPointedTo refuses deleting a task other tasks point to through a task
+// field, as a sprint its stories are planned into: they'd point at nothing.
+func notPointedTo(ctx context.Context, project *models.Project, p *engine.Project, task *models.Task) error {
+	for _, f := range p.Fields {
+		if f.Kind != engine.TaskKind {
+			continue
+		}
+		col, err := fieldColumn(f)
+		if err != nil {
+			return err
+		}
+		sql, args := col.equals(task.ID)
+		n, err := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereRaw(sql, args...).Count(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			what := fmt.Sprintf("%d tasks point to it as their %s: move them first", n, strings.ToLower(f.Label))
+			if n == 1 {
+				what = fmt.Sprintf("1 task points to it as its %s: move it first", strings.ToLower(f.Label))
+			}
+			return invalid("fields."+f.Name, what)
+		}
+	}
+	return nil
+}
+
 func clone(t models.Task) models.Task {
 	t.Fields.V = maps.Clone(t.Fields.V)
 	t.Tags.V = slices.Clone(t.Tags.V)
 	return t
+}
+
+// numberTask gives a new task the next number of its project, or of its type's
+// own key.
+func numberTask(ctx context.Context, project *models.Project, task *models.Task, key string) error {
+	locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
+	if err != nil {
+		return err
+	}
+	if key == project.Key {
+		key = ""
+	}
+	task.Prefix = key
+	if key == "" {
+		task.Number = locked.NextTaskNumber
+		return model.Increment(ctx, &locked, "next_task_number", 1)
+	}
+	task.Number = max(locked.NextTypeNumbers.V[key], 1)
+	_, err = db.Table("projects").WhereEq("id", project.ID).Update(ctx, db.Values{
+		"next_type_numbers": db.Raw("jsonb_set(next_type_numbers, array[?], to_jsonb(?::int))", key, task.Number+1),
+	})
+	return err
 }
 
 // apply sets the edited attributes and fields on task and checks the
@@ -344,7 +396,9 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 
 	if edit.Title != nil {
 		task.Title = strings.TrimSpace(*edit.Title)
-		if task.Title == "" {
+		// A new task's title may come from a before hook; CreateTask checks
+		// it once they've run.
+		if task.Title == "" && !creating {
 			problems["title"] = "can't be empty"
 		}
 	}

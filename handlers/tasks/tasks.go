@@ -5,7 +5,6 @@ import (
 
 	"maps"
 	"slices"
-	"strconv"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -164,15 +163,11 @@ func find(r *web.Request) (*scope.Project, *models.Task, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	number, err := strconv.Atoi(r.PathValue("task"))
+	task, err := s.Task(r)
 	if err != nil {
 		return nil, nil, err
 	}
-	task, err := model.Query[models.Task]().WhereEq("project_id", s.Project.ID).WhereEq("number", number).First(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	return s, &task, nil
+	return s, task, nil
 }
 
 func history(r *web.Request, task *models.Task) ([]map[string]any, error) {

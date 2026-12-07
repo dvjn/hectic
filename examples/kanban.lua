@@ -237,6 +237,7 @@ return h.project {
     backlog = h.view {
       label = "Backlog",
       layout = "backlog",
+      new = { "story", "bug" },
       query = { type = "story", status = "todo" },
       show = { "estimate", "area", "tags" },
     },
@@ -244,6 +245,7 @@ return h.project {
     board = h.view {
       label = "Board",
       layout = "board",
+      new = { "story", "bug" },
       query = { type = { "story", "task" } },
       columns = {
         { label = "To Do", where = { status = "todo" } },
@@ -257,6 +259,7 @@ return h.project {
     bugs = h.view {
       label = "Bugs",
       layout = "backlog",
+      new = { { "bug", label = "Report a Bug" } },
       query = { type = "bug", status = { "new", "confirmed" } },
       show = { "severity", "area", "tags" },
     },
@@ -287,57 +290,84 @@ return h.project {
     --  • only starting new work is blocked: cards already in progress always move on
     --  • a card sent back from review never hits the limit
     --  • starting a task starts its story without counting twice
-    h.before("task.transition", { types = { "story", "task" }, from = "todo", to = "doing" }, function(task, change)
-      if change.source.kind == "hook" then
-        return
-      end
-      if task.fields.assignee == nil then
-        task.fields.assignee = change.actor
-      end
-      local who = task.fields.assignee
-      if who == nil then
-        return
-      end
-      local open = tasks.count { type = { "story", "task" }, status = IN_PROGRESS, assignee = who }
-      if open >= WIP_LIMIT then
-        local whose = if who == change.actor then "You have" else who.name .. " has"
-        return false, ("%s %d cards in progress. Finish one first."):format(whose, open)
-      end
-    end),
+    h.before {
+      name = "WIP Limit",
+      on = "task.transition",
+      types = { "story", "task" },
+      from = "todo",
+      to = "doing",
+      run = function(task, change)
+        if change.source.kind == "hook" then
+          return
+        end
+        if task.fields.assignee == nil then
+          task.fields.assignee = change.actor
+        end
+        local who = task.fields.assignee
+        if who == nil then
+          return
+        end
+        local open = tasks.count { type = { "story", "task" }, status = IN_PROGRESS, assignee = who }
+        if open >= WIP_LIMIT then
+          local whose = if who == change.actor then "You have" else who.name .. " has"
+          return false, ("%s %d cards in progress. Finish one first."):format(whose, open)
+        end
+      end,
+    },
 
     -- area from title, when left empty
-    h.before("task.create", function(task)
-      task.fields.area = task.fields.area or area_from_title(task)
-    end),
+    h.before {
+      name = "Area from Title",
+      on = "task.create",
+      run = function(task)
+        task.fields.area = task.fields.area or area_from_title(task)
+      end,
+    },
 
     -- critical bugs need an owner before fixing starts
-    h.before("task.transition", { types = { "bug" }, to = "fixing" }, function(bug)
-      if bug.fields.severity == "critical" and not bug.fields.assignee then
-        return false, "Critical bugs need an assignee before work starts"
-      end
-    end),
+    h.before {
+      name = "Owner for Critical Bugs",
+      on = "task.transition",
+      types = { "bug" },
+      to = "fixing",
+      run = function(bug)
+        if bug.fields.severity == "critical" and not bug.fields.assignee then
+          return false, "Critical bugs need an assignee before work starts"
+        end
+      end,
+    },
 
     -- starting a task starts its story or bug
     --    task   SHOP-12  todo ─► doing        ◄ you move it
     --    story  SHOP-7   todo ─► doing        ◄ hook: "Started via SHOP-12"
     --    bug    SHOP-9   confirmed ─► fixing  ◄ hook, the same way
     --  • a bug still `new` isn't confirmed yet → left alone
-    h.after("task.transition", { types = { "task" }, to = IN_PROGRESS }, function(task)
-      local parent = task.parent
-      local next_status = parent and ({ todo = "doing", confirmed = "fixing" })[parent.status]
-      if next_status then
-        parent:transition(next_status, { comment = ("Started via %s"):format(task.key) })
-      end
-    end),
+    h.after {
+      name = "Start the Parent",
+      on = "task.transition",
+      types = { "task" },
+      to = IN_PROGRESS,
+      run = function(task)
+        local parent = task.parent
+        local next_status = parent and ({ todo = "doing", confirmed = "fixing" })[parent.status]
+        if next_status then
+          parent:transition(next_status, { comment = ("Started via %s"):format(task.key) })
+        end
+      end,
+    },
 
     -- nightly 03:00: stale reviews → sent back
     --  • stale = in review, untouched for 14 days
     --  • `via` picks the named transition; its comment is required
-    h.schedule("daily 03:00", function()
-      for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
-        task:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
-      end
-    end),
+    h.schedule {
+      name = "Send Back Stale Reviews",
+      when = "daily 03:00",
+      run = function()
+        for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
+          task:transition("doing", { via = "send_back", comment = "Stale in review for 14 days" })
+        end
+      end,
+    },
 
     -- palette command on stories
     --    input:  a list, one item per subtask

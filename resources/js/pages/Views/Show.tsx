@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-react';
-import { router } from '@inertiajs/react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '@/layouts/AppShell';
 import { showValue } from '@/components/FieldInput';
@@ -50,32 +50,76 @@ interface Board {
     cells: number[][][];
 }
 
+interface NewButton {
+    type: string;
+    label: string;
+}
+
+// Creating in a place (a section, a board cell): the view's first new button,
+// for places that hold its type's first status.
+interface Create {
+    label: string;
+    initial: string;
+}
+
+const holds = (statuses: string[] | null | undefined, status: string) => !statuses || statuses.includes(status);
+
+// A list's section: its tasks in the view's order, and the task it stands
+// for when the list is split by parent or a task field.
+interface Section extends Group {
+    task?: Task;
+    tasks: number[];
+}
+
 interface Props extends Shell {
-    view: { name: string; label: string; layout: 'board' | 'list' | 'backlog'; show: string[] | null };
+    view: {
+        name: string;
+        label: string;
+        layout: 'board' | 'list' | 'backlog';
+        show: string[] | null;
+        sectionShow?: string[] | null;
+        new: NewButton[];
+    };
     schema: Schema;
     members: UserRef[];
     tasks: Task[];
     board?: Board;
-    skipped: string[] | null;
+    sections?: Section[];
 }
 
-export default function Show({ view, schema, members, tasks, board, skipped, ...shell }: Props) {
+export default function Show({ view, schema, members, tasks, board, sections, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const [creating, setCreating] = useState<NewTaskDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
     const [choosing, setChoosing] = useState<{ task: Task; plan: Plan } | null>(null);
-    const refs = useMemo(() => tasks.map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type })), [tasks]);
+    const refs = useMemo(
+        () => [...shell.targets, ...tasks.map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type }))],
+        [shell.targets, tasks],
+    );
     const firstType =
         schema.types.find((t) => tasks.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
 
+    const first = view.new[0];
+    const start = (b: NewButton, at?: Drop | null) =>
+        setCreating({
+            type: b.type,
+            title: '',
+            label: b.label,
+            fields: at?.fields,
+            parent_id: at?.parent_id ?? undefined,
+        });
+    const create: Create | null = first
+        ? { label: first.label, initial: workflowFor(schema, first.type)?.initial ?? '' }
+        : null;
+
     const keys = useMemo(
         () => ({
-            c: () => setCreating({ type: firstType, title: '' }),
+            c: () => (first ? start(first) : setCreating({ type: firstType, title: '' })),
             ...Object.fromEntries(
                 shell.views.slice(0, 9).map((v, i) => [String(i + 1), () => router.visit(`${base}/views/${v.name}`)]),
             ),
         }),
-        [base, firstType, shell.views],
+        [base, firstType, first, shell.views],
     );
     useKeys(keys);
     useEffect(() => rememberView(base, view.name), [base, view.name]);
@@ -100,7 +144,7 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
         if (d.fields) body.fields = d.fields;
         if (d.parent_id !== undefined) body.parent_id = d.parent_id;
         if (Object.keys(body).length > 1) {
-            router.patch(`${base}/tasks/${task.number}`, body, {
+            router.patch(`${base}/tasks/${task.key}`, body, {
                 preserveScroll: true,
                 onError: fail(`update ${task.key}`),
             });
@@ -114,7 +158,7 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
             return;
         }
         router.post(
-            `${base}/tasks/${task.number}/moves`,
+            `${base}/tasks/${task.key}/moves`,
             { to, via: t.name, fields: d.fields ?? {}, view: view.name },
             {
                 preserveScroll: true,
@@ -138,21 +182,21 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
         <AppShell
             shell={shell}
             view={view.name}
-            notice={
-                skipped &&
-                skipped.length > 0 && (
-                    <div className="flex h-control flex-none items-center border-b border-line px-4 text-mute">
-                        Not filtering by {skipped.join(', ')} yet: cycles aren't available.
-                    </div>
-                )
-            }
             actions={
-                <Button variant="primary" hint="C" onClick={() => keys.c()}>
-                    New Task
-                </Button>
+                <>
+                    {view.new.slice(1).map((b) => (
+                        <Button key={b.type} onClick={() => start(b)}>
+                            <Plus size={14} aria-hidden="true" />
+                            {b.label}
+                        </Button>
+                    ))}
+                    <Button variant="primary" hint="C" onClick={() => keys.c()}>
+                        {first?.label ?? 'New Task'}
+                    </Button>
+                </>
             }
             keys={[
-                ['C', 'new task'],
+                ['C', (first?.label ?? 'New Task').toLowerCase()],
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >
@@ -166,6 +210,22 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
                         base={base}
                         waysInto={waysInto}
                         onDrop={drop}
+                        create={create}
+                        onCreate={(at) => first && start(first, at)}
+                    />
+                ) : sections ? (
+                    <SectionsView
+                        schema={schema}
+                        tasks={tasks}
+                        sections={sections}
+                        show={view.show}
+                        base={base}
+                        storage={`sections:${base}:${view.name}`}
+                        headings={view.sectionShow ?? []}
+                        waysInto={waysInto}
+                        onDrop={drop}
+                        create={create}
+                        onCreate={(at) => first && start(first, at)}
                     />
                 ) : (
                     <ListView schema={schema} tasks={tasks} show={view.show} base={base} />
@@ -197,11 +257,19 @@ export default function Show({ view, schema, members, tasks, board, skipped, ...
                 schema={schema}
                 members={members}
                 tasks={refs}
-                action={(t) => `${base}/tasks/${t.number}/moves`}
+                action={(t) => `${base}/tasks/${t.key}/moves`}
                 view={view.name}
             />
         </AppShell>
     );
+}
+
+// A section heading's detail: dates read with their field's label ("Ends
+// Dec 10, 2026"), since a bare date doesn't say which one it is.
+function detail(schema: Schema, task: Task, name: string): string {
+    const v = attribute(schema, task, name);
+    const field = schema.fields.find((f) => f.name === name);
+    return v && field?.kind === 'date' ? `${field.label} ${v}` : v;
 }
 
 function attribute(schema: Schema, task: Task, name: string): string {
@@ -249,6 +317,8 @@ function BoardView({
     base,
     waysInto,
     onDrop,
+    create,
+    onCreate,
 }: {
     schema: Schema;
     tasks: Task[];
@@ -257,6 +327,8 @@ function BoardView({
     base: string;
     waysInto: (task: Task, statuses: string[]) => Way[];
     onDrop: (task: Task, plan: Plan) => void;
+    create: Create | null;
+    onCreate: (at: Drop | null) => void;
 }) {
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const [dragging, setDragging] = useState<{ task: Task; lane: number; column: number } | null>(null);
@@ -372,7 +444,7 @@ function BoardView({
                                                 key={t.id}
                                                 value={String(t.id)}
                                                 draggable
-                                                onClick={() => router.visit(`${base}/tasks/${t.number}`)}
+                                                onClick={() => router.visit(`${base}/tasks/${t.key}`)}
                                                 onDragStart={() => setDragging({ task: t, lane: i, column: j })}
                                                 onDragEnd={() => setDragging(null)}
                                                 className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${focusRing}`}
@@ -393,6 +465,23 @@ function BoardView({
                                             </TaskNavItem>
                                         );
                                     })}
+                                    {create &&
+                                        holds(board.columns[j].statuses, create.initial) &&
+                                        holds(lane.statuses, create.initial) && (
+                                            <AddRow
+                                                label={create.label}
+                                                onClick={() =>
+                                                    onCreate({
+                                                        fields: {
+                                                            ...board.columns[j].drop?.fields,
+                                                            ...lane.drop?.fields,
+                                                        },
+                                                        parent_id:
+                                                            lane.drop?.parent_id ?? board.columns[j].drop?.parent_id,
+                                                    })
+                                                }
+                                            />
+                                        )}
                                 </section>
                             );
                         })}
@@ -441,8 +530,8 @@ function ListView({
                         key={t.id}
                         value={String(t.id)}
                         render={<tr />}
-                        onClick={() => router.visit(`${base}/tasks/${t.number}`)}
-                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/tasks/${t.number}`)}
+                        onClick={() => router.visit(`${base}/tasks/${t.key}`)}
+                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/tasks/${t.key}`)}
                         className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
                     >
                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
@@ -456,6 +545,223 @@ function ListView({
                 ))}
             </TaskNav>
         </table>
+    );
+}
+
+// Which sections the viewer has collapsed, kept in this browser.
+function useCollapsed(key: string) {
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+        try {
+            return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]);
+        } catch {
+            return new Set();
+        }
+    });
+    const toggle = (label: string) =>
+        setCollapsed((prev) => {
+            const next = new Set(prev);
+            if (next.has(label)) next.delete(label);
+            else next.add(label);
+            try {
+                localStorage.setItem(key, JSON.stringify([...next]));
+            } catch {
+                // Private windows may refuse storage; collapsing still works until reload.
+            }
+            return next;
+        });
+    return [collapsed, toggle] as const;
+}
+
+function SectionsView({
+    schema,
+    tasks,
+    sections,
+    show,
+    base,
+    storage,
+    headings,
+    waysInto,
+    onDrop,
+    create,
+    onCreate,
+}: {
+    schema: Schema;
+    tasks: Task[];
+    sections: Section[];
+    show: string[] | null;
+    base: string;
+    storage: string;
+    headings: string[];
+    waysInto: (task: Task, statuses: string[]) => Way[];
+    onDrop: (task: Task, plan: Plan) => void;
+    create: Create | null;
+    onCreate: (at: Drop | null) => void;
+}) {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const [collapsed, toggle] = useCollapsed(storage);
+    const [dragging, setDragging] = useState<{ task: Task; from: number } | null>(null);
+    const [over, setOver] = useState<number | null>(null);
+    const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
+    const span = columns.length + 2;
+    const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
+    const target = (to: number): Plan | null => {
+        if (!dragging || to === dragging.from) return null;
+        const { task } = dragging;
+        const s = sections[to];
+        if (!s.drop && !s.statuses) return null;
+        const keep = !s.statuses || s.statuses.includes(task.status);
+        const ways = s.statuses
+            ? waysInto(
+                  task,
+                  s.statuses.filter((st) => st !== task.status),
+              )
+            : [];
+        if (!keep && ways.length === 0) return null;
+        return { edit: s.drop ?? {}, ways, keep };
+    };
+
+    return (
+        <TaskNav aria-label="Tasks" render={<table className="w-full border-collapse" />}>
+            <thead>
+                <tr className="h-control border-b border-line text-left text-mute">
+                    <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
+                    <th className="pr-4 font-normal">Title</th>
+                    {columns.map((n) => (
+                        <th key={n} className="pr-4 font-normal">
+                            {labelOf(schema, n)}
+                        </th>
+                    ))}
+                </tr>
+            </thead>
+            {sections.map((s, i) => {
+                const sum = total
+                    ? s.tasks.reduce((n, id) => {
+                          const v = byId.get(id)?.fields[total.name];
+                          return n + (typeof v === 'number' ? v : 0);
+                      }, 0)
+                    : null;
+                const plan = target(i);
+                const open = !collapsed.has(s.label);
+                return (
+                    <tbody
+                        key={s.label}
+                        onDragOver={(e) => {
+                            if (!plan) return;
+                            e.preventDefault();
+                            setOver(i);
+                        }}
+                        onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                        }}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setOver(null);
+                            if (dragging && plan) onDrop(dragging.task, plan);
+                        }}
+                        className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
+                    >
+                        <tr className="border-b border-line bg-soft">
+                            <td colSpan={span} className="p-0">
+                                <div className="flex min-h-control items-center gap-x-3 pl-4">
+                                    {s.task && headings.includes('key') && (
+                                        <span className="text-mute">{s.task.key}</span>
+                                    )}
+                                    {s.task ? (
+                                        <Link
+                                            href={`${base}/tasks/${s.task.key}`}
+                                            className={`font-semibold hover:text-accent-text hover:underline ${focusRing}`}
+                                        >
+                                            {s.label}
+                                        </Link>
+                                    ) : (
+                                        <span className="font-semibold">{s.label}</span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        aria-expanded={open}
+                                        aria-label={`${open ? 'Collapse' : 'Expand'} ${s.label}`}
+                                        onClick={() => toggle(s.label)}
+                                        className={`flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pr-4 text-left ${focusRing}`}
+                                    >
+                                        <span className="min-w-0 truncate text-mute">
+                                            {[
+                                                ...(s.task
+                                                    ? headings
+                                                          .filter((name) => name !== 'key')
+                                                          .map((name) => detail(schema, s.task!, name))
+                                                    : []),
+                                                `${s.tasks.length} ${s.tasks.length === 1 ? 'task' : 'tasks'}`,
+                                                ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                        <ChevronRight
+                                            size={14}
+                                            aria-hidden="true"
+                                            className={`flex-none text-mute transition-transform ${open ? 'rotate-90' : ''}`}
+                                        />
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {open && s.tasks.length === 0 && (
+                            <tr className="border-b border-line">
+                                <td colSpan={span} className="px-4 py-3 text-mute">
+                                    {s.drop || s.statuses ? 'Drag tasks here.' : 'No tasks.'}
+                                </td>
+                            </tr>
+                        )}
+                        {open &&
+                            s.tasks.map((id) => {
+                                const t = byId.get(id);
+                                if (!t) return null;
+                                return (
+                                    <TaskNavItem
+                                        key={t.id}
+                                        value={String(t.id)}
+                                        render={<tr />}
+                                        draggable
+                                        onDragStart={() => setDragging({ task: t, from: i })}
+                                        onDragEnd={() => setDragging(null)}
+                                        onClick={() => router.visit(`${base}/tasks/${t.key}`)}
+                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/tasks/${t.key}`)}
+                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
+                                    >
+                                        <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
+                                        <td className="pr-4">{t.title}</td>
+                                        {columns.map((n) => (
+                                            <td key={n} className="pr-4 text-mute">
+                                                {attribute(schema, t, n)}
+                                            </td>
+                                        ))}
+                                    </TaskNavItem>
+                                );
+                            })}
+                        {open && create && (s.drop || s.statuses) && holds(s.statuses, create.initial) && (
+                            <tr className="border-b border-line">
+                                <td colSpan={span} className="p-0">
+                                    <AddRow label={create.label} onClick={() => onCreate(s.drop)} />
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                );
+            })}
+        </TaskNav>
+    );
+}
+
+function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className={`flex h-control w-full cursor-pointer items-center gap-2 px-4 text-left text-mute hover:bg-soft ${focusRing}`}
+        >
+            <Plus size={14} aria-hidden="true" />
+            {label}
+        </button>
     );
 }
 

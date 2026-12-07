@@ -27,11 +27,16 @@ return h.project {
     },
   },
   automations = {
-    h.before("task.transition", { to = "doing" }, function()
-      if tasks.count { status = "doing" } >= 3 then
-        return false, "Finish something first: 3 cards in progress"
-      end
-    end),
+    h.before {
+      name = "WIP Limit",
+      on = "task.transition",
+      to = "doing",
+      run = function()
+        if tasks.count { status = "doing" } >= 3 then
+          return false, "Finish something first: 3 cards in progress"
+        end
+      end,
+    },
   },
   views = {
     board = h.view { label = "Board", layout = "board", columns = "status" },
@@ -69,22 +74,31 @@ transitions = {
 },
 ```
 
-### Cycles
+### Time-Boxes
 
-Plan in sprints, Shape Up cycles, or a rhythm of your own.
+Plan in sprints, Shape Up cycles, releases, or a rhythm of your own. A sprint is a type with dates and a workflow, keyed on its own, that moves on its dates.
 
 ```lua
-cycles = {
-  cycle = h.cycle_kind { label = "Cycle" },
-  cooldown = h.cycle_kind {
-    label = "Cool-Down",
-    fields = { notes = f.text { label = "Notes", multiline = true } },
-  },
+types = {
+  story = { label = "Story" },
+  sprint = { label = "Sprint", workflow = "sprint", key = "SPRINT" }, -- SPRINT-1, SPRINT-2, …
 },
 
 fields = {
-  cycle = f.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
-  cooldown = f.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+  sprint = f.task { label = "Sprint", to = { "sprint" }, types = { "story" } },
+  starts_on = f.date { label = "Starts", types = { "sprint" } },
+  ends_on = f.date { label = "Ends", types = { "sprint" } },
+},
+
+automations = {
+  h.timed {
+    name = "Sprint Dates",
+    types = { "sprint" },
+    moves = {
+      { field = "ends_on", after = true, from = "active", to = "done" },
+      { field = "starts_on", from = "planned", to = "active" },
+    },
+  },
 },
 ```
 
@@ -94,7 +108,7 @@ Ask anything about your work from code.
 
 ```lua
 local overdue = tasks.find { status = { "todo", "doing" }, due = q.lt(q.today()) }
-local this_sprint = tasks.find { sprint = { state = "running" } }
+local this_sprint = tasks.find { sprint = { status = "active" } }
 local in_progress = tasks.count { status = "doing" }
 ```
 
@@ -119,17 +133,29 @@ progress = f.computed {
 React to anything that happens to a task, and decide what happens next.
 
 ```lua
-h.before("task.transition", { types = { "bug" }, to = "fixing" }, function(bug)
-  if bug.fields.severity == "critical" and not bug.fields.assignee then
-    return false, "Critical bugs need an assignee before work starts"
-  end
-end),
+h.before {
+  name = "Owner for Critical Bugs",
+  on = "task.transition",
+  types = { "bug" },
+  to = "fixing",
+  run = function(bug)
+    if bug.fields.severity == "critical" and not bug.fields.assignee then
+      return false, "Critical bugs need an assignee before work starts"
+    end
+  end,
+},
 
-h.after("task.transition", { types = { "task" }, to = "doing" }, function(task)
-  if task.parent and task.parent.status == "todo" then
-    task.parent:transition("doing", { comment = ("Started via %s"):format(task.key) })
-  end
-end),
+h.after {
+  name = "Start the Parent",
+  on = "task.transition",
+  types = { "task" },
+  to = "doing",
+  run = function(task)
+    if task.parent and task.parent.status == "todo" then
+      task.parent:transition("doing", { comment = ("Started via %s"):format(task.key) })
+    end
+  end,
+},
 ```
 
 ### Scheduled jobs
@@ -137,11 +163,15 @@ end),
 Work that happens on its own over time.
 
 ```lua
-h.schedule("daily 03:00", function()
-  for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
-    task:transition("doing", { comment = "Stale in review for 14 days" })
-  end
-end),
+h.schedule {
+  name = "Send Back Stale Reviews",
+  when = "daily 03:00",
+  run = function()
+    for _, task in ipairs(tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }) do
+      task:transition("doing", { comment = "Stale in review for 14 days" })
+    end
+  end,
+},
 ```
 
 ## Templates

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -282,6 +283,8 @@ func TestQueriesFindTasks(t *testing.T) {
 		{map[string]any{"parent": engine.TaskRef{ID: story.ID}}, "[SHOP-2]"},
 		{map[string]any{"parent": "SHOP-1"}, "[SHOP-2]"},
 		{map[string]any{"parent": engine.None{}}, "[SHOP-1 SHOP-3]"},
+		{map[string]any{"parent": map[string]any{"tags": "urgent"}}, "[SHOP-2]"},
+		{map[string]any{"parent": map[string]any{"type": "bug"}}, "[]"},
 		{map[string]any{"key": "SHOP-3"}, "[SHOP-3]"},
 		{map[string]any{"key": "OPS-3"}, "[]"},
 		{map[string]any{"title": "Cart"}, "[SHOP-2]"},
@@ -497,5 +500,110 @@ return h.project {
 	}
 	if _, recorded := last.Diff.V["fields.reason"]; !recorded {
 		t.Fatalf("the move out didn't record the cleared reason: %v", last.Diff.V)
+	}
+}
+
+func TestQueriesReachThroughTaskFields(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+local f = require("hectic.fields")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { story = { label = "Story" }, release = { label = "Release" } },
+  fields = {
+    fix = f.task { label = "Fix Versions", to = { "release" }, multiple = true },
+    sprint = f.task { label = "Sprint", to = { "release" } },
+  },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := kanban{client: client, project: project, user: &user}
+	shipped := k.create(t, actions.NewTask{Type: "release", Title: "1.0"})
+	if err := actions.TransitionTask(ctx, project, &user, shipped, actions.Move{To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	next := k.create(t, actions.NewTask{Type: "release", Title: "1.1"})
+	k.create(t, actions.NewTask{Type: "story", Title: "Both", Fields: map[string]any{"fix": []any{shipped.ID, next.ID}, "sprint": next.ID}})
+	k.create(t, actions.NewTask{Type: "story", Title: "Old", Fields: map[string]any{"fix": []any{shipped.ID}, "sprint": shipped.ID}})
+
+	cases := []struct {
+		q    map[string]any
+		want string
+	}{
+		{map[string]any{"fix": map[string]any{"status": "todo"}}, "[APP-3]"},
+		{map[string]any{"fix": map[string]any{"status": "done"}}, "[APP-3 APP-4]"},
+		{map[string]any{"sprint": map[string]any{"title": "1.0"}}, "[APP-4]"},
+		{map[string]any{"sprint": map[string]any{"status": "todo", "title": "1.0"}}, "[]"},
+	}
+	for _, c := range cases {
+		if got := k.keys(t, c.q); got != c.want {
+			t.Errorf("%v: got %s, want %s", c.q, got, c.want)
+		}
+	}
+}
+
+func TestFindSortsAndLimits(t *testing.T) {
+	k := newKanban(t)
+	ctx := k.client.Context()
+	k.create(t, actions.NewTask{Type: "bug", Title: "Low", Fields: map[string]any{"severity": "low", "due": "2026-12-20"}})
+	k.create(t, actions.NewTask{Type: "bug", Title: "Critical", Fields: map[string]any{"severity": "critical"}})
+	k.create(t, actions.NewTask{Type: "bug", Title: "High", Fields: map[string]any{"severity": "high", "due": "2026-12-10"}})
+
+	cfg, err := actions.LoadedConfig(ctx, k.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		opts map[string]any
+		want string
+	}{
+		{map[string]any{"sort": []any{"severity"}}, "Low High Critical"},
+		{map[string]any{"sort": []any{"-severity"}, "limit": 2.0}, "Critical High"},
+		{map[string]any{"sort": "due"}, "High Low Critical"},
+		{map[string]any{"sort": []any{"-due"}}, "Low High Critical"},
+		{map[string]any{"limit": 1.0}, "Low"},
+	}
+	for _, c := range cases {
+		opts, err := cfg.Project.TaskFindOptions(c.opts)
+		if err != nil {
+			t.Fatalf("%v: %v", c.opts, err)
+		}
+		found, err := actions.FindTasksBy(ctx, k.project, nil, nil, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var titles []string
+		for _, task := range found {
+			titles = append(titles, task.Title)
+		}
+		if got := strings.Join(titles, " "); got != c.want {
+			t.Errorf("%v: got %s, want %s", c.opts, got, c.want)
+		}
+	}
+
+	for opts, want := range map[string]map[string]any{
+		`no attribute or stored field named "progress"`: {"sort": []any{"progress"}},
+		"limit must be a whole number":                  {"limit": 0.5},
+		"unknown option":                                {"order": "due"},
+	} {
+		if _, err := cfg.Project.TaskFindOptions(want); err == nil || !strings.Contains(err.Error(), opts) {
+			t.Errorf("%v: %v", want, err)
+		}
 	}
 }

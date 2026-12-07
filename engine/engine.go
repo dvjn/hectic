@@ -198,15 +198,21 @@ func (c *ProjectConfig) checked(host Backend) Backend {
 		switch name {
 		case "tasks.find", "tasks.count":
 			check = c.Project.TaskQuery
-		case "cycles.find", "cycles.count":
-			check = c.Project.CycleQuery
 		}
-		if check != nil && len(args) > 0 {
-			q, err := check(args[0])
+		at := 0
+		if check != nil && len(args) > at {
+			q, err := check(args[at])
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
-			args[0] = q
+			args[at] = q
+		}
+		if name == "tasks.find" && len(args) > 1 && args[1] != nil {
+			o, err := c.Project.TaskFindOptions(args[1])
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			args[1] = o
 		}
 		return host(name, args)
 	}

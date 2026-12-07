@@ -114,8 +114,6 @@ func storeField(ctx context.Context, project *models.Project, f *engine.Field, v
 		}
 		return ids[0], nil
 
-	case engine.Cycle:
-		return nil, fmt.Errorf("can't be set until cycles are available")
 	}
 	return nil, fmt.Errorf("is computed and can't be set")
 }

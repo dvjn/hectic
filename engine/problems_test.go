@@ -330,14 +330,6 @@ func TestFieldProblems(t *testing.T) {
 			`blocks = f.task { label = "Blocks", to = { "epic" } },`,
 			[]want{{"blocks = f.task", "fields.blocks.to", `no type named "epic"`}},
 		},
-		"cycle kind missing": {
-			`sprint = f.cycle { label = "Sprint" },`,
-			[]want{{"sprint = f.cycle", "fields.sprint.kind", "is required"}},
-		},
-		"cycle kind unknown": {
-			`sprint = f.cycle { label = "Sprint", kind = "sprint" },`,
-			[]want{{"sprint = f.cycle", "fields.sprint.kind", `no kind of cycle named "sprint"`}},
-		},
 		"computed value": {
 			`age = f.computed { label = "Age" },`,
 			[]want{{"age = f.computed", "fields.age.value", "is required"}},
@@ -358,43 +350,6 @@ func TestFieldProblems(t *testing.T) {
 	}
 }
 
-func TestCycleKindProblems(t *testing.T) {
-	tests := map[string]struct {
-		cycles string
-		wants  []want
-	}{
-		"plain table": {
-			`sprint = { label = "Sprint" },`,
-			[]want{{projectLine, "cycles.sprint", "must be h.cycle_kind{...}"}},
-		},
-		"label": {
-			`sprint = h.cycle_kind {},`,
-			[]want{{"sprint = h.cycle_kind", "cycles.sprint.label", "is required"}},
-		},
-		"name not a function": {
-			`sprint = h.cycle_kind { label = "Sprint", name = "Sprint" },`,
-			[]want{{"sprint = h.cycle_kind", "cycles.sprint.name", "must be a function"}},
-		},
-		"attribute as field": {
-			`sprint = h.cycle_kind { label = "Sprint", fields = { state = f.text { label = "State" } } },`,
-			[]want{{"sprint = h.cycle_kind", "cycles.sprint.fields.state", "is a cycle attribute"}},
-		},
-		"computed field": {
-			`sprint = h.cycle_kind { label = "Sprint", fields = { size = f.computed { label = "Size", value = function() end } } },`,
-			[]want{{"sprint = h.cycle_kind", "cycles.sprint.fields.size", "computed fields are only for tasks"}},
-		},
-		"types on a cycle field": {
-			`sprint = h.cycle_kind { label = "Sprint", fields = { goal = f.text { label = "Goal", types = { "task" } } } },`,
-			[]want{{"sprint = h.cycle_kind", "cycles.sprint.fields.goal.types", "unknown key"}},
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			expectProblems(t, config("  cycles = {\n    "+tt.cycles+"\n  },"), tt.wants...)
-		})
-	}
-}
-
 func TestAutomationProblems(t *testing.T) {
 	tests := map[string]struct {
 		automations string
@@ -405,52 +360,44 @@ func TestAutomationProblems(t *testing.T) {
 			[]want{{projectLine, "automations[1]", "must be h.before, h.after, h.schedule or h.command"}},
 		},
 		"unknown event": {
-			`h.before("task.moved", function() end),`,
-			[]want{{`h.before("task.moved"`, "automations[1]", `unknown event "task.moved"`}},
-		},
-		"before on time": {
-			`h.before("cycle.end", function() end),`,
-			[]want{{`h.before("cycle.end"`, "automations[1]", "cycle.end has no before hooks"}},
+			`h.before { name = "Hook", on = "task.moved", run = function() end },`,
+			[]want{{`h.before { name = "Hook", on = "task.moved"`, "automations[1].on", `unknown event "task.moved"`}},
 		},
 		"filter key for another event": {
-			`h.after("task.create", { to = "done" }, function() end),`,
-			[]want{{`h.after("task.create"`, "automations[1].filter.to", "doesn't apply to task.create"}},
+			`h.after { name = "Hook", on = "task.create", to = "done", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "task.create"`, "automations[1].to", "doesn't apply to task.create"}},
 		},
 		"filter type": {
-			`h.after("task.create", { types = { "bug" } }, function() end),`,
-			[]want{{`h.after("task.create"`, "automations[1].filter.types", `no type named "bug"`}},
+			`h.after { name = "Hook", on = "task.create", types = { "bug" }, run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "task.create"`, "automations[1].types", `no type named "bug"`}},
 		},
 		"filter status": {
-			`h.after("task.transition", { from = "todo", to = "closed" }, function() end),`,
-			[]want{{`h.after("task.transition"`, "automations[1].filter.to", `no status named "closed"`}},
+			`h.after { name = "Hook", on = "task.transition", from = "todo", to = "closed", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "task.transition"`, "automations[1].to", `no status named "closed"`}},
 		},
 		"filter transition": {
-			`h.after("task.transition", { transition = "approve" }, function() end),`,
-			[]want{{`h.after("task.transition"`, "automations[1].filter.transition", `no transition named "approve"`}},
+			`h.after { name = "Hook", on = "task.transition", transition = "approve", run = function() end },`,
+			[]want{{`h.after { name = "Hook", on = "task.transition"`, "automations[1].transition", `no transition named "approve"`}},
 		},
 		"filter fields": {
-			`h.before("task.update", { fields = { "status", "title" } }, function() end),`,
-			[]want{{`h.before("task.update"`, "automations[1].filter.fields", `no field or attribute named "status"`}},
-		},
-		"filter kind": {
-			`h.after("cycle.start", { kind = "sprint" }, function() end),`,
-			[]want{{`h.after("cycle.start"`, "automations[1].filter.kind", `no kind of cycle named "sprint"`}},
+			`h.before { name = "Hook", on = "task.update", fields = { "status", "title" }, run = function() end },`,
+			[]want{{`h.before { name = "Hook", on = "task.update"`, "automations[1].fields", `no field or attribute named "status"`}},
 		},
 		"schedule": {
-			`h.schedule("every day", function() end),`,
-			[]want{{`h.schedule("every day"`, "automations[1]", `"every day" is not a schedule`}},
+			`h.schedule { name = "Hook", when = "every day", run = function() end },`,
+			[]want{{`h.schedule { name = "Hook", when = "every day"`, "automations[1]", `"every day" is not a schedule`}},
 		},
 		"schedule weekday": {
-			`h.schedule("weekly someday 09:00", function() end),`,
-			[]want{{`h.schedule("weekly`, "automations[1]", `"someday" is not a weekday`}},
+			`h.schedule { name = "Hook", when = "weekly someday 09:00", run = function() end },`,
+			[]want{{`h.schedule { name = "Hook", when = "weekly`, "automations[1]", `"someday" is not a weekday`}},
 		},
 		"schedule time": {
-			`h.schedule("daily 25:00", function() end),`,
-			[]want{{`h.schedule("daily`, "automations[1]", `"25:00" is not a time of day`}},
+			`h.schedule { name = "Hook", when = "daily 25:00", run = function() end },`,
+			[]want{{`h.schedule { name = "Hook", when = "daily`, "automations[1]", `"25:00" is not a time of day`}},
 		},
 		"cron range": {
-			`h.schedule("0 24 * * *", function() end),`,
-			[]want{{`h.schedule("0 24`, "automations[1]", "hour"}},
+			`h.schedule { name = "Hook", when = "0 24 * * *", run = function() end },`,
+			[]want{{`h.schedule { name = "Hook", when = "0 24`, "automations[1]", "hour"}},
 		},
 		"command name": {
 			`h.command { run = function() end },`,
@@ -481,7 +428,7 @@ func TestAutomationProblems(t *testing.T) {
 }
 
 func TestAutomationsMustBeAList(t *testing.T) {
-	expectProblems(t, config(`  automations = h.schedule("hourly", function() end),`),
+	expectProblems(t, config(`  automations = h.schedule { name = "Hook", when = "hourly", run = function() end },`),
 		want{projectLine, "automations", "must be a list"})
 }
 
@@ -520,6 +467,14 @@ func TestViewProblems(t *testing.T) {
 		"swimlanes on a backlog": {
 			`v = h.view { label = "V", layout = "backlog", swimlanes = "status" },`,
 			[]want{{"v = h.view", "views.v.swimlanes", "only boards have swimlanes"}},
+		},
+		"sections on a board": {
+			`v = h.view { label = "V", layout = "board", columns = "status", sections = "status" },`,
+			[]want{{"v = h.view", "views.v.sections", "sections are for lists and backlogs"}},
+		},
+		"new type": {
+			`v = h.view { label = "V", layout = "list", new = { "story", { "epic", label = "Start an Epic" } } },`,
+			[]want{{"v = h.view", "views.v.new[2]", `no type named "epic"`}},
 		},
 		"sort on a board": {
 			`v = h.view { label = "V", layout = "board", columns = "status", sort = { "title" } },`,

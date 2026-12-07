@@ -58,7 +58,11 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 		switch name {
 		case "tasks.find":
 			q, _ := args[0].(engine.Query)
-			tasks, err := FindTasks(ctx, project, q, viewer)
+			var opts engine.FindOptions
+			if len(args) > 1 {
+				opts, _ = args[1].(engine.FindOptions)
+			}
+			tasks, err := FindTasksBy(ctx, project, q, viewer, opts)
 			if err != nil {
 				return nil, err
 			}
@@ -100,7 +104,9 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 	}
 }
 
-var writeNames = map[string]string{"task.transition": "task:transition", "task.update": "task:update", "tasks.create": "tasks.create"}
+var writeNames = map[string]string{
+	"task.transition": "task:transition", "task.update": "task:update", "tasks.create": "tasks.create",
+}
 
 // writer serves the calls that change tasks, for an after hook. Each is a
 // full change in the hook's chain.
@@ -291,25 +297,9 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 		}
 	}
 
-	users := map[int64]engine.User{}
-	if len(userIDs) > 0 {
-		found, err := model.Query[models.User]().WhereIn("id", userIDs).Get(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range found {
-			users[u.ID] = engine.User{ID: u.ID, Handle: u.Handle, Name: u.Name}
-		}
-	}
-	keys := map[int64]string{}
-	if len(taskIDs) > 0 {
-		found, err := model.Query[models.Task]().WhereIn("id", taskIDs).Get(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range found {
-			keys[t.ID] = t.Key(project)
-		}
+	r, err := loadRefs(ctx, project, userIDs, taskIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	out := make([]engine.Task, len(tasks))
@@ -317,6 +307,7 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 		v := engine.Task{
 			ID:              t.ID,
 			Key:             t.Key(project),
+			Number:          t.Number,
 			Title:           t.Title,
 			Type:            t.Type,
 			Status:          t.Status,
@@ -330,14 +321,14 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 			v.Description = *t.Description
 		}
 		if t.ParentID != nil {
-			v.Parent = &engine.TaskRef{ID: *t.ParentID, Key: keys[*t.ParentID]}
+			v.Parent = &engine.TaskRef{ID: *t.ParentID, Key: r.keys[*t.ParentID]}
 		}
 		for name, stored := range t.Fields.V {
 			f := cfg.Project.Field(name)
 			if f == nil {
 				continue
 			}
-			if value, ok := fieldValue(f, stored, users, keys); ok {
+			if value, ok := fieldValue(f, stored, r); ok {
 				v.Fields[name] = value
 			}
 		}
@@ -346,7 +337,36 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 	return out, nil
 }
 
-func fieldValue(f *engine.Field, stored any, users map[int64]engine.User, keys map[int64]string) (any, bool) {
+// refs are what stored ids stand for: users, and tasks by key.
+type refs struct {
+	users map[int64]engine.User
+	keys  map[int64]string
+}
+
+func loadRefs(ctx context.Context, project *models.Project, userIDs, taskIDs []int64) (refs, error) {
+	r := refs{users: map[int64]engine.User{}, keys: map[int64]string{}}
+	if len(userIDs) > 0 {
+		found, err := model.Query[models.User]().WhereIn("id", userIDs).Get(ctx)
+		if err != nil {
+			return r, err
+		}
+		for _, u := range found {
+			r.users[u.ID] = engine.User{ID: u.ID, Handle: u.Handle, Name: u.Name}
+		}
+	}
+	if len(taskIDs) > 0 {
+		found, err := model.Query[models.Task]().WhereIn("id", taskIDs).Get(ctx)
+		if err != nil {
+			return r, err
+		}
+		for _, t := range found {
+			r.keys[t.ID] = t.Key(project)
+		}
+	}
+	return r, nil
+}
+
+func fieldValue(f *engine.Field, stored any, r refs) (any, bool) {
 	switch f.Kind {
 	case engine.Text, engine.Select:
 		s, ok := stored.(string)
@@ -362,23 +382,23 @@ func fieldValue(f *engine.Field, stored any, users map[int64]engine.User, keys m
 		items, ok := stringList(stored)
 		return items, ok
 	case engine.UserKind, engine.TaskKind:
-		var refs []any
+		var found []any
 		for _, id := range storedIDs(stored) {
 			if f.Kind == engine.UserKind {
-				if u, ok := users[id]; ok {
-					refs = append(refs, u)
+				if u, ok := r.users[id]; ok {
+					found = append(found, u)
 				}
-			} else if key, ok := keys[id]; ok {
-				refs = append(refs, engine.TaskRef{ID: id, Key: key})
+			} else if key, ok := r.keys[id]; ok {
+				found = append(found, engine.TaskRef{ID: id, Key: key})
 			}
 		}
 		if f.Multiple {
-			return refs, len(refs) > 0
+			return found, len(found) > 0
 		}
-		if len(refs) == 0 {
+		if len(found) == 0 {
 			return nil, false
 		}
-		return refs[0], true
+		return found[0], true
 	}
 	return nil, false
 }

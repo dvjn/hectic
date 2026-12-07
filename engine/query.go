@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -12,8 +13,8 @@ type Query []Cond
 
 // Cond is one condition. With Op "in", the value matches any of Values,
 // which may include None and Me. The comparisons ("ne", "lt", "lte", "gt",
-// "gte") hold their operand in Values[0]. "where" is a query on a linked
-// cycle, in Sub.
+// "gte") hold their operand in Values[0]. "where" is a query on the linked
+// task, in Sub.
 type Cond struct {
 	Key    string
 	Op     string
@@ -33,14 +34,11 @@ const (
 	vOption
 	vUser
 	vTask
-	vCycle
-	vState
-	vKind
 )
 
 type keySpec struct {
 	kind  valueKind
-	field *Field // for vOption, and vCycle's sub-queries
+	field *Field // for vOption
 }
 
 type queryContext struct {
@@ -79,32 +77,8 @@ func fieldSpec(f *Field) keySpec {
 		return keySpec{kind: vUser}
 	case TaskKind:
 		return keySpec{kind: vTask}
-	case Cycle:
-		return keySpec{kind: vCycle, field: f}
 	}
 	return keySpec{kind: vString}
-}
-
-// cycleKeys is what a query on cycles can name: the fields of one kind, or
-// of every kind when kind is empty.
-func (p *Project) cycleKeys(kind string) map[string]keySpec {
-	keys := map[string]keySpec{
-		"kind":      {kind: vKind},
-		"number":    {kind: vNumber},
-		"name":      {kind: vString},
-		"starts_on": {kind: vDate},
-		"ends_on":   {kind: vDate},
-		"state":     {kind: vState},
-	}
-	for _, k := range p.CycleKinds {
-		if kind != "" && k.Name != kind {
-			continue
-		}
-		for _, f := range k.Fields {
-			keys[f.Name] = fieldSpec(f)
-		}
-	}
-	return keys
 }
 
 // TaskQuery checks a query a function passed to tasks.find or tasks.count.
@@ -114,11 +88,53 @@ func (p *Project) TaskQuery(v any) (Query, error) {
 	return q, d.err()
 }
 
-// CycleQuery checks a query a function passed to cycles.find or cycles.count.
-func (p *Project) CycleQuery(v any) (Query, error) {
-	d := &decoder{}
-	q := d.queryWith(p, "", 0, v, queryContext{}, p.cycleKeys(""), false)
-	return q, d.err()
+// FindOptions is how tasks.find orders and cuts its result: sort keys as a
+// view's `sort` takes them, "-" for descending, and at most Limit tasks.
+type FindOptions struct {
+	Sort  []string
+	Limit int
+}
+
+// TaskFindOptions checks the options a function passed to tasks.find.
+func (p *Project) TaskFindOptions(v any) (FindOptions, error) {
+	var o FindOptions
+	m, ok := asMap(v)
+	if !ok {
+		return o, fmt.Errorf("options must be a table such as { sort = { \"due\" }, limit = 10 }, got %s", describe(v))
+	}
+	for _, k := range sortedKeys(m) {
+		switch k {
+		case "$kind", "$line":
+		case "sort":
+			list, ok := asList(m[k])
+			if !ok {
+				if s, isStr := m[k].(string); isStr {
+					list, ok = []any{s}, true
+				}
+			}
+			if !ok {
+				return o, fmt.Errorf("sort must be a list of names, got %s", describe(m[k]))
+			}
+			for _, item := range list {
+				name, _ := item.(string)
+				bare := strings.TrimPrefix(name, "-")
+				f := p.Field(bare)
+				if !slices.Contains(showable, bare) && (f == nil || f.Kind == Computed) {
+					return o, fmt.Errorf("sort: no attribute or stored field named %q", bare)
+				}
+				o.Sort = append(o.Sort, name)
+			}
+		case "limit":
+			n, ok := m[k].(float64)
+			if !ok || n < 1 || n != float64(int(n)) {
+				return o, fmt.Errorf("limit must be a whole number from 1, got %s", describe(m[k]))
+			}
+			o.Limit = int(n)
+		default:
+			return o, fmt.Errorf("%s: unknown option; tasks.find takes sort and limit", k)
+		}
+	}
+	return o, nil
 }
 
 func (d *decoder) query(p *Project, path string, line int, v any, ctx queryContext) Query {
@@ -167,13 +183,9 @@ func (d *decoder) cond(p *Project, path string, line int, key string, spec keySp
 		}
 		c.Values = x
 	case map[string]any:
-		if spec.kind == vCycle && x["$kind"] == nil {
-			kind := ""
-			if spec.field != nil {
-				kind = spec.field.CycleKind
-			}
+		if spec.kind == vTask && x["$kind"] == nil {
 			c.Op = "where"
-			c.Sub = d.queryWith(p, path, line, x, ctx, p.cycleKeys(kind), false)
+			c.Sub = d.queryWith(p, path, line, x, ctx, p.taskKeys(), true)
 			return c, true
 		}
 		c.Values = []any{x}
@@ -218,12 +230,6 @@ func kindLabel(k valueKind) string {
 		return "a user or a handle"
 	case vTask:
 		return "a task or a task key"
-	case vCycle:
-		return "a cycle"
-	case vState:
-		return `"upcoming", "running" or "past"`
-	case vKind:
-		return "a kind of cycle"
 	}
 	return "a value"
 }
@@ -282,20 +288,10 @@ func checkValue(p *Project, spec keySpec, v any, ctx queryContext) error {
 		if !slices.ContainsFunc(spec.field.Options, func(o Option) bool { return o.Name == s }) {
 			return fmt.Errorf("%s has no option %v", spec.field.Name, quoted(v))
 		}
-	case vState:
-		s, _ := v.(string)
-		if s != "upcoming" && s != "running" && s != "past" {
-			return fmt.Errorf("must be %s, got %v", want, quoted(v))
-		}
-	case vKind:
-		s, _ := v.(string)
-		if p.CycleKind(s) == nil {
-			return fmt.Errorf("no kind of cycle named %v", quoted(v))
-		}
-	case vUser, vTask, vCycle:
+	case vUser, vTask:
 		// A user may also be given by handle and a task by key; neither is
 		// checked against real data, so one that matches nothing finds nothing.
-		if _, ok := v.(string); ok && spec.kind != vCycle {
+		if _, ok := v.(string); ok {
 			return nil
 		}
 		switch v.(type) {
@@ -305,10 +301,6 @@ func checkValue(p *Project, spec keySpec, v any, ctx queryContext) error {
 			}
 		case TaskRef:
 			if spec.kind == vTask {
-				return nil
-			}
-		case map[string]any:
-			if spec.kind == vCycle && v.(map[string]any)["$kind"] == nil {
 				return nil
 			}
 		}

@@ -1,6 +1,6 @@
 # Queries
 
-`tasks.find`, `tasks.count`, `task:children` and `cycle:tasks` take a query: a table of conditions that must all hold.
+`tasks.find`, `tasks.count` and `task:children` take a query: a table of conditions that must all hold.
 
 ```lua
 tasks.find { status = "review", updated_at = q.lt(q.now() - time.days(14)) }
@@ -31,21 +31,21 @@ View queries also accept `q.me()`, the person looking at the view. See [Views](v
 | --- | --- |
 | A single value | Equal to it. |
 | A list | Equal to any item in it. |
-| `q.none` | No value. It stands in for `nil`, which a table cannot hold: `{ assignee = nil }` is the same as `{}`. It also clears a value in `task:update` and `cycle:update`. |
+| `q.none` | No value. It stands in for `nil`, which a table cannot hold: `{ assignee = nil }` is the same as `{}`. It also clears a value in `task:update`. |
 | `q.ne(v)` | Not equal to `v`, including no value. |
 | `q.lt(v)`, `q.lte(v)` | Less than, or at most, `v`. |
 | `q.gt(v)`, `q.gte(v)` | Greater than, or at least, `v`. |
 | `q.now()`, `q.today()` | The moment or day the query runs, shifted with durations: `q.lt(q.now() - time.days(14))`. See [Values](values.md#times-dates-and-durations). |
 
-The comparison operators work on numbers, dates and times. Tasks, users and cycles are given as objects: `{ parent = task }`, `{ assignee = users.get("dvjn") }` for an `assignee` field, `{ sprint = cycle.next }` for a `sprint` field. A task can also be given by its key and a user by handle: `{ parent = "APP-12" }`, `{ assignee = "dvjn" }`.
+The comparison operators work on numbers, dates and times. Tasks and users are given as objects: `{ parent = task }`, `{ assignee = users.get("dvjn") }` for an `assignee` field, `{ sprint = next_sprint }` for a `sprint` field. A task can also be given by its key and a user by handle: `{ parent = "APP-12" }`, `{ assignee = "dvjn" }`.
 
-## Queries on Linked Cycles
+## Queries on Linked Tasks
 
-An `f.cycle` field also takes a query on the cycle itself, as a table: `{ sprint = { state = "running" } }` finds tasks in the running sprint. It takes the keys `cycles.find` takes; see [Cycles](cycles.md#querying-tasks-by-cycle).
+`parent` and `f.task` fields also take a query on the task they point to, as a table: `{ sprint = { status = "active" } }` finds tasks in the active sprint, and `{ parent = { type = "epic", tags = "q3" } }` finds the children of Q3 epics. It takes the same keys as any query, and nests further.
 
 ## Results
 
-A list of tasks ordered by creation, oldest first. An empty query matches every task in scope.
+A list of tasks ordered by creation, oldest first. An empty query matches every task in scope. `tasks.find` takes options to order and cut the list; see [`tasks.find`](tasks.md#tasksfindquery-opts).
 
 To count without loading the tasks, use [`tasks.count`](tasks.md#taskscountquery).
 

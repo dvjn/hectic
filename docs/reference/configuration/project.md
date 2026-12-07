@@ -6,12 +6,11 @@ The value a configuration returns.
 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `key` | string | yes | Uppercase letters, 2–10 long. Prefixes task keys: `APP-12`. |
+| `key` | string | yes | Uppercase letters, 2–10 long. Prefixes task keys: `APP-12`, unless a type has a key of its own. |
 | `name` | string | yes | Display name. |
 | `types` | table | yes | Work types, by name. See below. |
 | `fields` | table | no | Custom fields, by name. See [Fields](fields.md). |
 | `workflows` | table | yes | Workflows, by name. Must include `default`. See [Workflows](workflows.md). |
-| `cycles` | table | no | Kinds of cycle, by name. See [Cycles](cycles.md). |
 | `automations` | list | no | Hooks, jobs and commands. See [Automations](automations.md). |
 | `views` | table | no | Lists, boards and backlogs, by name. See [Views](views.md). |
 | `home` | view name | no | The view the project opens on. |
@@ -37,6 +36,9 @@ types = {
 | `label` | string | required | Display name. |
 | `children` | list of type names | `{}` | Types allowed as direct children. |
 | `workflow` | workflow name | `"default"` | The workflow tasks of this type follow. |
+| `key` | string | the project's | Uppercase letters, 2–10 long. Tasks of this type are keyed and numbered on their own: `SPRINT-1`, `SPRINT-2`. Types with the same key share its numbers; the project's key numbers them with the project. |
+
+A task's number is given when it's created, before its `before` hooks run, so a hook can name it from `task.number`. A task keeps the key it was given, even if its type's `key` changes later.
 
 ### Hierarchy
 

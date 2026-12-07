@@ -33,20 +33,42 @@ func Schema(p *engine.Project) map[string]any {
 		workflows[i] = map[string]any{"name": w.Name, "initial": w.Initial, "statuses": statuses, "transitions": transitions}
 	}
 
-	fields := make([]map[string]any, len(p.Fields))
-	for i, f := range p.Fields {
-		options := make([]map[string]any, len(f.Options))
-		for j, o := range f.Options {
-			options[j] = map[string]any{"name": o.Name, "label": o.Label}
-		}
-		fields[i] = map[string]any{
-			"name": f.Name, "label": f.Label, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
-			"multiline": f.Multiline, "options": options, "multiple": f.Multiple,
-			"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To),
-		}
+	return map[string]any{
+		"key": p.Key, "name": p.Name, "types": types, "workflows": workflows, "fields": fieldProps(p.Fields),
+		"commands": commandProps(p.Commands),
 	}
+}
 
-	return map[string]any{"key": p.Key, "name": p.Name, "types": types, "workflows": workflows, "fields": fields}
+func fieldProps(list []*engine.Field) []map[string]any {
+	fields := make([]map[string]any, len(list))
+	for i, f := range list {
+		fields[i] = fieldProp(f)
+	}
+	return fields
+}
+
+func fieldProp(f *engine.Field) map[string]any {
+	options := make([]map[string]any, len(f.Options))
+	for j, o := range f.Options {
+		options[j] = map[string]any{"name": o.Name, "label": o.Label}
+	}
+	return map[string]any{
+		"name": f.Name, "label": f.Label, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
+		"multiline": f.Multiline, "options": options, "multiple": f.Multiple,
+		"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To),
+	}
+}
+
+func commandProps(list []*engine.Command) []map[string]any {
+	out := make([]map[string]any, len(list))
+	for i, c := range list {
+		cmd := map[string]any{"name": c.Name, "types": orAll(c.Types), "input": nil}
+		if c.Input != nil {
+			cmd["input"] = fieldProp(c.Input)
+		}
+		out[i] = cmd
+	}
+	return out
 }
 
 // Members are the workspace's people, for user fields.
@@ -102,7 +124,7 @@ func Tasks(ctx context.Context, project *models.Project, p *engine.Project, task
 			return nil, err
 		}
 		for _, t := range found {
-			refs[t.ID] = map[string]any{"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title}
+			refs[t.ID] = map[string]any{"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title, "type": t.Type}
 		}
 	}
 

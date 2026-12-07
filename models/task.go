@@ -13,9 +13,12 @@ import (
 // of strings, and user and task ids (lists of them for multiple fields). A
 // field with no value has no key.
 type Task struct {
-	ID              int64                   `json:"id"`
-	ProjectID       int64                   `json:"project_id"`
-	Number          int                     `json:"number"`
+	ID        int64 `json:"id"`
+	ProjectID int64 `json:"project_id"`
+	Number    int   `json:"number"`
+	// Prefix is the key the task was numbered under when its type has one
+	// of its own; empty for the project's key.
+	Prefix          string                  `json:"prefix"`
 	Type            string                  `json:"type"`
 	Status          string                  `json:"status"`
 	Title           string                  `json:"title"`
@@ -29,9 +32,14 @@ type Task struct {
 	StatusChangedAt time.Time               `json:"status_changed_at"`
 }
 
-// Key is the task's key in its project, such as "APP-12".
+// Key is the task's key in its project, such as "APP-12", or "SPRINT-4"
+// for a type keyed on its own.
 func (t *Task) Key(project *Project) string {
-	return project.Key + "-" + strconv.Itoa(t.Number)
+	prefix := t.Prefix
+	if prefix == "" {
+		prefix = project.Key
+	}
+	return prefix + "-" + strconv.Itoa(t.Number)
 }
 
 type ChangeKind string
@@ -71,10 +79,10 @@ type Diff struct {
 }
 
 // ChangeSource is where a change came from: "user", with the view it was
-// made from if any, or "hook", with the hook's event and line.
+// made from if any, or a "hook", "job" or "command", with its name.
 type ChangeSource struct {
 	Kind  string `json:"kind"`
+	Name  string `json:"name,omitempty"`
 	View  string `json:"view,omitempty"`
 	Event string `json:"event,omitempty"`
-	Line  int    `json:"line,omitempty"`
 }

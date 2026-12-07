@@ -10,6 +10,8 @@ export interface TaskRef {
     key: string;
     title: string;
     type?: string;
+    // A status label, on the targets task fields pick from.
+    status?: string;
 }
 
 export interface Option {
@@ -20,7 +22,7 @@ export interface Option {
 export interface Field {
     name: string;
     label: string;
-    kind: 'text' | 'number' | 'select' | 'date' | 'list' | 'user' | 'task' | 'cycle' | 'computed';
+    kind: 'text' | 'number' | 'select' | 'date' | 'list' | 'user' | 'task' | 'computed';
     types: string[] | null;
     statuses: string[] | null;
     required: boolean;
@@ -57,12 +59,19 @@ export interface TaskType {
     workflow: string;
 }
 
+export interface Command {
+    name: string;
+    types: string[] | null;
+    input: Field | null;
+}
+
 export interface Schema {
     key: string;
     name: string;
     types: TaskType[];
     workflows: Workflow[];
     fields: Field[];
+    commands: Command[];
 }
 
 export interface Task {
@@ -92,6 +101,9 @@ export interface Shell {
     projects: { key: string; name: string }[];
     current: string;
     views: ViewLink[];
+    targets: TaskRef[];
+    // Per task field with a choices query: the task ids its picker offers.
+    choices: Record<string, number[]>;
 }
 
 export interface SharedProps {

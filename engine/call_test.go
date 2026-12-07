@@ -98,34 +98,29 @@ func TestValuesCrossBothWays(t *testing.T) {
 
 func TestDataCallsReachTheHost(t *testing.T) {
 	fake := &fakeHost{replies: map[string]any{
-		"tasks.count":   2,
-		"tasks.find":    []engine.Task{{ID: 2, Key: "APP-2", Fields: map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
-		"tasks.create":  engine.Task{ID: 3, Key: "APP-3"},
-		"cycles.find":   []any{},
-		"cycles.count":  0,
-		"cycles.create": map[string]any{"name": "Sprint 4"},
-		"users.get":     engine.User{ID: 7, Handle: "dvjn", Name: "D"},
+		"tasks.count":  2,
+		"tasks.find":   []engine.Task{{ID: 2, Key: "APP-2", Fields: map[string]any{"due": date.Date{Year: 2026, Month: 12, Day: 1}}}},
+		"tasks.create": engine.Task{ID: 3, Key: "APP-3"},
+		"users.get":    engine.User{ID: 7, Handle: "dvjn", Name: "D"},
 	}}
 	res, err := callGuard(t, `
         local open = tasks.count { parent = "APP-1", status = { "todo" } }
         local overdue = tasks.find { due = q.lt(q.today()), owner = q.none }
         local created = tasks.create { type = "task", title = "Split" }
-        local running = cycles.find { state = "running" }
-        local n = cycles.count {}
-        local sprint = cycles.create { kind = "sprint", starts_on = q.today() }
+        local first = tasks.find({ type = "task" }, { sort = { "-due" }, limit = 1 })
         local me = users.get("dvjn")
-        return open, overdue[1].key, tostring(overdue[1].fields.due), created.key, #running, n, sprint.name, me.name`, fake.host())
+        return open, overdue[1].key, tostring(overdue[1].fields.due), created.key, #first, me.name`, fake.host())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(res) != "[2 APP-2 2026-12-01 APP-3 0 0 Sprint 4 D]" {
+	if fmt.Sprint(res) != "[2 APP-2 2026-12-01 APP-3 1 D]" {
 		t.Fatalf("got %v", res)
 	}
 	var names []string
 	for _, c := range fake.calls {
 		names = append(names, c.name)
 	}
-	if fmt.Sprint(names) != "[tasks.count tasks.find tasks.create cycles.find cycles.count cycles.create users.get]" {
+	if fmt.Sprint(names) != "[tasks.count tasks.find tasks.create tasks.find users.get]" {
 		t.Fatalf("calls %v", names)
 	}
 	// The host gets checked queries holding Go values, not the wire form.
@@ -139,11 +134,11 @@ func TestDataCallsReachTheHost(t *testing.T) {
 	if fmt.Sprint(fake.calls[0].args[0]) != "[{parent in [APP-1] []} {status in [todo] []}]" {
 		t.Fatalf("count query %v", fake.calls[0].args[0])
 	}
-	if fmt.Sprint(fake.calls[3].args[0]) != "[{state in [running] []}]" {
-		t.Fatalf("cycles query %v", fake.calls[3].args[0])
+	if opts := fake.calls[3].args[1].(engine.FindOptions); fmt.Sprint(opts) != "{[-due] 1}" {
+		t.Fatalf("find options %+v", opts)
 	}
-	if fake.calls[6].args[0] != "dvjn" {
-		t.Fatalf("users.get args %v", fake.calls[6].args)
+	if fake.calls[4].args[0] != "dvjn" {
+		t.Fatalf("users.get args %v", fake.calls[4].args)
 	}
 }
 
@@ -166,8 +161,8 @@ func TestQueriesAreCheckedBeforeTheHost(t *testing.T) {
 		{`tasks.find { owner = q.me() }`, "tasks.find: owner: q.me() works only in view queries"},
 		{`tasks.find { due = "tomorrow" }`, "tasks.find: due: must be a date, got a string"},
 		{`tasks.find { type = "task", status = {} }`, "tasks.find: status: an empty list matches nothing"},
-		{`cycles.find { state = "soon" }`, `cycles.find: state: must be "upcoming", "running" or "past"`},
-		{`cycles.count { colour = "red" }`, "cycles.count: colour: unknown key"},
+		{`tasks.find({}, { sort = { "colour" } })`, `tasks.find: sort: no attribute or stored field named "colour"`},
+		{`tasks.find({}, { limit = 0 })`, "tasks.find: limit must be a whole number from 1"},
 		{`tasks.find(3)`, "tasks.find: must be a query table, got a number"},
 	}
 	for _, tt := range tests {
@@ -328,15 +323,6 @@ func TestPresetHooksRun(t *testing.T) {
 	}
 }
 
-func TestCycleNameFunction(t *testing.T) {
-	cfg := load(t, config(`
-  cycles = { sprint = h.cycle_kind { label = "Sprint", name = function(n) return ("Sprint %d"):format(n) end } },`))
-	res, err := cfg.Call(context.Background(), clock(), cfg.Project.CycleKind("sprint").NameFn, 3)
-	if err != nil || fmt.Sprint(res) != "[Sprint 3]" {
-		t.Fatalf("got %v %v", res, err)
-	}
-}
-
 func TestExampleGuardsRun(t *testing.T) {
 	src := mustRead(t, "../examples/kanban.lua")
 	cfg := load(t, src)
@@ -374,37 +360,34 @@ func TestEveryHandlerCallsItsOwnFunction(t *testing.T) {
       },
     },
   },`, `
-  cycles = { sprint = h.cycle_kind { label = "Sprint", name = function() return "cycle name" end } },
   fields = {
     a = f.computed { label = "A", value = function() return "field a" end },
     b = f.computed { label = "B", value = function() return "field b" end },
-    due = f.date { label = "Due", automations = function() return { h.after("task.create", function() return "from due" end) } end },
+    due = f.date { label = "Due", automations = function() return { h.after { name = "Hook", on = "task.create", run = function() return "from due" end } } end },
   },
   automations = {
-    h.before("task.create", function() return "hook" end),
-    h.schedule("hourly", function() return "job" end),
+    h.before { name = "Hook", on = "task.create", run = function() return "hook" end },
+    h.schedule { name = "Hook", when = "hourly", run = function() return "job" end },
     h.command { name = "Go", run = function() return "command" end },
   },
   views = { v = h.view { label = "V", layout = "list", query = { due = q.lt(q.today()) } } },`))
 	p := cfg.Project
 	w := p.Workflow("default")
 	refs := map[string]engine.Handler{
-		"guard 1":    w.Transitions[0].Guard,
-		"guard 2":    w.Transitions[1].Guard,
-		"cycle name": p.CycleKind("sprint").NameFn,
-		"field a":    p.Field("a").Value,
-		"field b":    p.Field("b").Value,
-		"from due":   p.Hooks[0].Fn,
-		"hook":       p.Hooks[1].Fn,
-		"job":        p.Jobs[0].Fn,
-		"command":    p.Commands[0].Run,
+		"guard 1":  w.Transitions[0].Guard,
+		"guard 2":  w.Transitions[1].Guard,
+		"field a":  p.Field("a").Value,
+		"field b":  p.Field("b").Value,
+		"from due": p.Hooks[0].Fn,
+		"hook":     p.Hooks[1].Fn,
+		"job":      p.Jobs[0].Fn,
+		"command":  p.Commands[0].Run,
 	}
 	paths := map[string]engine.Handler{
-		"guard 1":    "workflows.default.transitions[1].guard",
-		"cycle name": "cycles.sprint.name",
-		"field a":    "fields.a.value",
-		"from due":   "automations[1].fn",
-		"command":    "automations[4].run",
+		"guard 1":  "workflows.default.transitions[1].guard",
+		"field a":  "fields.a.value",
+		"from due": "automations[1].run",
+		"command":  "automations[4].run",
 	}
 	for name, path := range paths {
 		if refs[name] != path {

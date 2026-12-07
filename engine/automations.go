@@ -12,18 +12,10 @@ var events = map[string]eventSpec{
 	"task.update":     {true, []string{"types", "fields"}},
 	"task.transition": {true, []string{"types", "from", "to", "transition"}},
 	"task.delete":     {true, []string{"types"}},
-	"cycle.create":    {true, []string{"kind"}},
-	"cycle.update":    {true, []string{"kind", "fields"}},
-	"cycle.delete":    {true, []string{"kind"}},
-	"cycle.start":     {false, []string{"kind"}},
-	"cycle.end":       {false, []string{"kind"}},
 }
 
-// Attributes a task.update or cycle.update filter can name besides fields.
-var (
-	taskUpdateAttributes  = []string{"title", "description", "tags", "parent"}
-	cycleUpdateAttributes = []string{"starts_on", "ends_on"}
-)
+// Attributes a task.update filter can name besides fields.
+var taskUpdateAttributes = []string{"title", "description", "tags", "parent"}
 
 func (d *decoder) automation(p *Project, path string, line int, v any) {
 	m, _ := v.(map[string]any)
@@ -34,7 +26,7 @@ func (d *decoder) automation(p *Project, path string, line int, v any) {
 		}
 	case "job":
 		o := d.object(path, line, v, "")
-		job := &Job{Fn: o.fn("fn", true), Line: o.line}
+		job := &Job{Name: o.str("name", true), Fn: o.fn("run", true), Line: o.line}
 		when := o.str("when", true)
 		s, err := ParseSchedule(when)
 		if err != nil {
@@ -54,28 +46,26 @@ func (d *decoder) automation(p *Project, path string, line int, v any) {
 
 func (d *decoder) hook(p *Project, path string, line int, v any) *Hook {
 	o := d.object(path, line, v, "")
-	h := &Hook{Phase: o.str("phase", true), Event: o.str("event", true), Fn: o.fn("fn", true), Line: o.line}
+	h := &Hook{Phase: o.str("phase", true), Name: o.str("name", true), Event: o.str("on", true), Fn: o.fn("run", true), Line: o.line}
 	name := "h." + h.Phase
 	spec, ok := events[h.Event]
 	switch {
+	case h.Event == "":
 	case !ok:
-		o.errf("", "%s: unknown event %q", name, h.Event)
+		o.errf("on", "%s: unknown event %q", name, h.Event)
 	case h.Phase == "before" && !spec.before:
-		o.errf("", "%s: %s has no before hooks: time passing can't be rejected", name, h.Event)
+		o.errf("on", "%s: %s has no before hooks: time passing can't be rejected", name, h.Event)
 	}
-	if fv := o.get("filter"); fv != nil && ok {
-		fo := d.object(o.at("filter"), o.line, fv, "a filter table")
-		if fo != nil {
-			d.filter(p, fo, h, spec)
-		}
+	if ok {
+		d.filter(p, o, h, spec)
 	}
-	o.done()
 	return h
 }
 
+// filter reads the keys of a hook's table besides name, on and run.
 func (d *decoder) filter(p *Project, o *obj, h *Hook, spec eventSpec) {
 	for _, key := range sortedKeys(o.m) {
-		if key == "$kind" || key == "$line" {
+		if o.used[key] || key == "$kind" || key == "$line" {
 			continue
 		}
 		if !slices.Contains(spec.keys, key) {
@@ -108,24 +98,10 @@ func (d *decoder) filter(p *Project, o *obj, h *Hook, spec eventSpec) {
 			return false
 		}, "transition")
 	}
-	if slices.Contains(spec.keys, "kind") {
-		h.Filter.Kinds = check("kind", func(n string) bool { return p.CycleKind(n) != nil }, "kind of cycle")
-	}
 	if slices.Contains(spec.keys, "fields") {
 		h.Filter.Fields = check("fields", func(n string) bool {
-			if h.Event == "task.update" {
-				f := p.Field(n)
-				return slices.Contains(taskUpdateAttributes, n) || (f != nil && f.Kind != Computed)
-			}
-			if slices.Contains(cycleUpdateAttributes, n) {
-				return true
-			}
-			for _, k := range p.CycleKinds {
-				if k.Field(n) != nil {
-					return true
-				}
-			}
-			return false
+			f := p.Field(n)
+			return slices.Contains(taskUpdateAttributes, n) || (f != nil && f.Kind != Computed)
 		}, "field or attribute")
 	}
 	o.done()

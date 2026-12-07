@@ -19,42 +19,81 @@ end
 
 h.project = declaration("project")
 h.workflow = declaration("workflow")
-h.cycle_kind = declaration("cycle_kind")
 h.view = declaration("view")
 h.command = declaration("command")
 
+-- h.before { name = ..., on = "task.update", types = ..., run = fn }: the
+-- keys besides name, on and run filter which changes the hook sees.
 local function hook(phase)
   local name = "h." .. phase
-  return function(event, filter, fn)
+  return function(t)
     kernel.load_only(name)
-    if fn == nil and type(filter) == "function" then
-      filter, fn = nil, filter
+    if type(t) ~= "table" then
+      error(('%s takes a table: %s { name = "...", on = "task.create", run = function(task, change) ... end }'):format(name, name), 2)
     end
-    if type(event) ~= "string" then
-      error(("%s takes an event name first: %s(\"task.create\", function(task, change) ... end)"):format(name, name), 2)
-    end
-    if filter ~= nil and type(filter) ~= "table" then
-      error(name .. " takes a filter table or nothing before the function", 2)
-    end
-    if type(fn) ~= "function" then
-      error(name .. " takes a function last", 2)
-    end
-    return kernel.declare("hook", { phase = phase, event = event, filter = filter, fn = fn })
+    local decl = table.clone(t)
+    decl.phase = phase
+    return kernel.declare("hook", decl)
   end
 end
 
 h.before = hook("before")
 h.after = hook("after")
 
-function h.schedule(when, fn)
+function h.schedule(t)
   kernel.load_only("h.schedule")
-  if type(when) ~= "string" then
-    error('h.schedule takes when it runs first: h.schedule("daily 03:00", function() ... end)', 2)
+  if type(t) ~= "table" then
+    error('h.schedule takes a table: h.schedule { name = "...", when = "daily 03:00", run = function() ... end }', 2)
   end
-  if type(fn) ~= "function" then
-    error("h.schedule takes a function last", 2)
+  return kernel.declare("job", table.clone(t))
+end
+
+-- h.timed: tasks move through their workflow when a date of theirs comes.
+-- A preset built from h.schedule, tasks.find and task:transition, so a
+-- config could write the same job by hand.
+--   h.timed { name = "Sprint Dates", types = { "sprint" }, moves = {
+--     { field = "ends_on", after = true, from = "active", to = "done" },
+--     { field = "starts_on", from = "planned", to = "active" },
+--   } }
+--  • a move runs on the field's day, or the day after it with `after`
+--  • moves run in the order listed, every minute, and again while any
+--    task moved, so a missed day catches up
+--  • a move a guard, `requires` or hook refuses is tried again next time
+function h.timed(opts)
+  kernel.load_only("h.timed")
+  if type(opts) ~= "table" or type(opts.moves) ~= "table" or #opts.moves == 0 then
+    error('h.timed takes a table with moves: h.timed { name = "...", types = { ... }, moves = { { field = ..., from = ..., to = ... } } }', 2)
   end
-  return kernel.declare("job", { when = when, fn = fn })
+  for i, m in ipairs(opts.moves) do
+    if type(m) ~= "table" or type(m.field) ~= "string" or m.from == nil or type(m.to) ~= "string" then
+      error(("h.timed: moves[%d] needs field, from and to: { field = \"starts_on\", from = \"planned\", to = \"active\" }"):format(i), 2)
+    end
+  end
+  local types, moves = opts.types, opts.moves
+  return h.schedule { name = opts.name, when = "* * * * *", run = function()
+    local q = kernel.require("query")
+    local tasks = kernel.require("tasks")
+    local today = q.today()
+    -- Rounds until nothing moves: a task whose dates all passed while the
+    -- app was down goes through every move in one run.
+    for _ = 1, 10 do
+      local moved = false
+      for _, m in ipairs(moves) do
+        local query = { status = m.from, [m.field] = if m.after then q.lt(today) else q.lte(today) }
+        if types ~= nil then
+          query.type = types
+        end
+        for _, task in ipairs(tasks.find(query)) do
+          if pcall(task.transition, task, m.to) then
+            moved = true
+          end
+        end
+      end
+      if not moved then
+        break
+      end
+    end
+  end }
 end
 
 local function sorted_keys(t)
@@ -94,15 +133,6 @@ end
 function kernel.expand(project)
   local extra = {}
   field_automations(rawget(project, "fields"), "fields", extra)
-  local cycles = rawget(project, "cycles")
-  if type(cycles) == "table" then
-    for _, kind in sorted_keys(cycles) do
-      local decl = cycles[kind]
-      if type(decl) == "table" then
-        field_automations(rawget(decl, "fields"), "cycles." .. kind .. ".fields", extra)
-      end
-    end
-  end
   if #extra == 0 then
     return
   end

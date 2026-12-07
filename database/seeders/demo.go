@@ -3,10 +3,12 @@ package seeders
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"app/actions"
 	"app/models"
@@ -48,6 +50,31 @@ type demo struct {
 	people  map[string]*models.User
 }
 
+// runJobs runs the project's scheduled jobs now, as the scheduler would:
+// time-boxes move to where their dates put them.
+func (d *demo) runJobs() error {
+	cfg, err := actions.LoadedConfig(d.ctx, d.project)
+	if err != nil {
+		return err
+	}
+	for _, job := range cfg.Project.Jobs {
+		if err := actions.RunJob(d.ctx, d.project, cfg, job); err != nil {
+			return fmt.Errorf("%s: %s: %w", d.project.Key, job.Name, err)
+		}
+	}
+	return nil
+}
+
+// box is a time-box (sprint, cycle, release) from and to days from today,
+// named by its config's hook.
+func box(typ, from, to string, fromDay, toDay int, fields map[string]any) demoTask {
+	f := map[string]any{from: fromDay, to: toDay}
+	for k, v := range fields {
+		f[k] = v
+	}
+	return demoTask{typ: typ, by: "priya", fields: f}
+}
+
 func (d *demo) seed(tasks []demoTask, parent *models.Task) error {
 	for _, t := range tasks {
 		if err := d.one(t, parent); err != nil {
@@ -79,12 +106,23 @@ func (d *demo) one(t demoTask, parent *models.Task) error {
 	return d.seed(t.children, task)
 }
 
-// ids turns the people named in field values into their ids.
+// ids turns the people and tasks named in field values into their ids, and
+// day offsets in date fields ending in _on into dates.
 func (d *demo) ids(fields map[string]any) map[string]any {
 	out := map[string]any{}
 	for name, v := range fields {
+		if offset, ok := v.(int); ok && (strings.HasSuffix(name, "_on")) {
+			v = day(d.ctx, offset)
+		}
 		if handle, ok := v.(person); ok {
 			v = d.people[string(handle)].ID
+		}
+		if title, ok := v.(taskRef); ok {
+			t, err := model.Query[models.Task]().WhereEq("project_id", d.project.ID).WhereEq("title", string(title)).First(d.ctx)
+			if err != nil {
+				panic(fmt.Sprintf("seeding %s: no task %q", d.project.Key, title))
+			}
+			v = t.ID
 		}
 		out[name] = v
 	}
@@ -114,6 +152,9 @@ func (d *demo) age(task *models.Task, days int) error {
 
 // person names a seeded user by handle in a user field.
 type person string
+
+// taskRef names a task seeded earlier, by title, in a task field.
+type taskRef string
 
 func day(ctx context.Context, offset int) string {
 	return date.Today(ctx).AddDays(offset).String()
@@ -172,29 +213,87 @@ func shopDemo(ctx context.Context) []demoTask {
 	}
 }
 
+// Two-week sprints: the last one, the active one, and the next.
+var mobileSprints = []demoTask{
+	box("sprint", "starts_on", "ends_on", -24, -11, map[string]any{"goal": "Checkout without leaving the app"}),
+	box("sprint", "starts_on", "ends_on", -10, 3, map[string]any{"goal": "Sign in and order history work offline"}),
+	box("sprint", "starts_on", "ends_on", 4, 17, map[string]any{"goal": "Customers hear about their orders"}),
+}
+
+// mobileStart moves the sprints to where their dates put them.
+func mobileStart(d *demo) error {
+	return d.runJobs()
+}
+
 func mobileDemo() []demoTask {
 	approve := func(s ...string) []demoMove { return append(to(s...), demoMove{to: "done", via: "approve"}) }
+	sprint := func(n int, f map[string]any) map[string]any {
+		f["sprint"] = taskRef(fmt.Sprintf("Sprint %d", n))
+		return f
+	}
 	return []demoTask{
-		{typ: "story", title: "Sign In with Face ID", tags: []string{"auth", "ios"}, by: "priya", age: 9, fields: map[string]any{"points": 5},
+		{typ: "story", title: "Sign In with Face ID", tags: []string{"auth", "ios"}, by: "priya", age: 9, fields: sprint(2, map[string]any{"points": 5}),
 			path: to("doing"),
 			children: []demoTask{
 				{typ: "task", title: "Keychain Storage for Tokens", by: "priya", age: 8, path: approve("doing", "review")},
 				{typ: "task", title: "Biometric Prompt Copy", by: "jordan", age: 8, path: to("doing")},
 				{typ: "task", title: "Fallback to Passcode", by: "priya", age: 7},
 			}},
-		{typ: "story", title: "Offline Mode for Order History", tags: []string{"offline"}, by: "alex", age: 11, fields: map[string]any{"points": 8},
+		{typ: "story", title: "Offline Mode for Order History", tags: []string{"offline"}, by: "alex", age: 11, fields: sprint(2, map[string]any{"points": 8}),
 			path: to("doing", "review"),
 			children: []demoTask{
 				{typ: "task", title: "Cache Orders in SQLite", by: "alex", age: 10, path: approve("doing", "review")},
 				{typ: "task", title: "Sync When Back Online", by: "alex", age: 9, path: approve("doing", "review")},
 			}},
-		{typ: "story", title: "Push Notifications for Shipping Updates", tags: []string{"notifications"}, by: "jordan", age: 6, fields: map[string]any{"points": 5}},
-		{typ: "story", title: "Dark Mode", tags: []string{"design"}, by: "priya", age: 21, fields: map[string]any{"points": 3}, path: approve("doing", "review")},
+		{typ: "story", title: "Push Notifications for Shipping Updates", tags: []string{"notifications"}, by: "jordan", age: 6, fields: sprint(3, map[string]any{"points": 5})},
+		{typ: "story", title: "Dark Mode", tags: []string{"design"}, by: "priya", age: 21, fields: sprint(1, map[string]any{"points": 3}), path: approve("doing", "review")},
 		{typ: "story", title: "Reorder from Order History", by: "alex", age: 4, fields: map[string]any{"points": 3}},
-		{typ: "bug", title: "Android Back Button Closes Checkout", tags: []string{"android"}, by: "jordan", age: 3, fields: map[string]any{"points": 2}, path: to("doing")},
+		{typ: "bug", title: "Android Back Button Closes Checkout", tags: []string{"android"}, by: "jordan", age: 3, fields: sprint(2, map[string]any{"points": 2}), path: to("doing")},
 		{typ: "bug", title: "Crash When Rotating on Product Page", tags: []string{"ios"}, by: "priya", age: 2, fields: map[string]any{"points": 3}},
-		{typ: "bug", title: "Badge Count Stays After Reading", by: "alex", age: 16, fields: map[string]any{"points": 1},
+		{typ: "bug", title: "Badge Count Stays After Reading", by: "alex", age: 16, fields: sprint(2, map[string]any{"points": 1}),
 			path: []demoMove{{to: "doing"}, {to: "review"}, {to: "doing", via: "send_back", comment: "Still shows 1 after a cold start."}}},
+	}
+}
+
+// A six-week cycle and its cool-down. The cycle is set up ahead, for the
+// betting table; crmStart then moves it two weeks into the past.
+var crmCycles = []demoTask{
+	box("cycle", "starts_on", "ends_on", 1, 42, nil),
+	box("cooldown", "starts_on", "ends_on", 43, 56, nil),
+}
+
+// crmStart starts the cycle the shared inbox was bet on, as if two weeks
+// ago: the bet moves to building, and the team finds its scopes and tasks.
+func crmStart(d *demo) error {
+	for title, days := range map[string][2]int{"Cool-Down 1": {28, 41}, "Cycle 1": {-14, 27}} {
+		task, err := model.Query[models.Task]().WhereEq("project_id", d.project.ID).WhereEq("title", title).First(d.ctx)
+		if err != nil {
+			return err
+		}
+		fields := map[string]any{"starts_on": day(d.ctx, days[0]), "ends_on": day(d.ctx, days[1])}
+		if err := actions.UpdateTask(d.ctx, d.project, d.people["priya"], &task, actions.TaskEdit{Fields: fields}); err != nil {
+			return fmt.Errorf("moving %s: %w", title, err)
+		}
+	}
+	if err := d.runJobs(); err != nil {
+		return err
+	}
+	pitch, err := model.Query[models.Task]().WhereEq("project_id", d.project.ID).WhereEq("title", "Shared Inbox for Sales Emails").First(d.ctx)
+	if err != nil {
+		return err
+	}
+	return d.seed(crmScopes(), &pitch)
+}
+
+func crmScopes() []demoTask {
+	return []demoTask{
+		{typ: "scope", title: "Threading by Contact", by: "priya", age: 10, fields: map[string]any{"position": 70, "assignee": person("priya")}, path: to("downhill")},
+		{typ: "scope", title: "Assign a Thread", by: "alex", age: 9, fields: map[string]any{"position": 35, "assignee": person("alex")},
+			children: []demoTask{
+				{typ: "task", title: "Assignee Picker", by: "alex", age: 8, path: to("done")},
+				{typ: "task", title: "Notify the New Assignee", by: "alex", age: 7},
+			}},
+		{typ: "scope", title: "Reply from Team Address", by: "jordan", age: 8, fields: map[string]any{"position": 10}},
 	}
 }
 
@@ -209,8 +308,7 @@ func crmDemo() []demoTask {
 				"no_gos":       []string{"No mobile app this cycle", "No email templates"},
 				"assignee":     person("priya"),
 			},
-			// Its scopes and tasks come once it can be bet on and built, with cycles.
-			path: to("shaping", "pitched")},
+			path: append(to("shaping", "pitched"), demoMove{to: "bet", fields: map[string]any{"cycle": taskRef("Cycle 1")}})},
 		{typ: "pitch", title: "Deal Stage Forecast", by: "alex", age: 6,
 			fields: map[string]any{"appetite": "small", "problem": "Managers rebuild the quarterly forecast in a spreadsheet every Monday."},
 			path:   to("shaping")},
@@ -218,5 +316,67 @@ func crmDemo() []demoTask {
 		{typ: "pitch", title: "Calendar Sync", by: "priya", age: 30, fields: map[string]any{"appetite": "big"}, path: to("shaping", "let_go")},
 		{typ: "chore", title: "Upgrade the Postgres Driver", by: "jordan", age: 5, fields: map[string]any{"assignee": person("jordan")}},
 		{typ: "chore", title: "Fix Flaky Export Test", by: "alex", age: 2},
+	}
+}
+
+// Four-week releases: the shipped one, the open one, and the next.
+var libReleases = []demoTask{
+	box("release", "starts_on", "ships_on", -40, -13, map[string]any{"theme": "Retries and timeouts"}),
+	box("release", "starts_on", "ships_on", -12, 15, map[string]any{"theme": "Streaming responses"}),
+	box("release", "starts_on", "ships_on", 16, 43, nil),
+}
+
+// libStart ships 2.1 and opens 2.2, as their dates have.
+func libStart(d *demo) error {
+	return d.runJobs()
+}
+
+func libDemo() []demoTask {
+	merge := func(s ...string) []demoMove { return append(to(s...), demoMove{to: "merged", via: "merge"}) }
+	in := func(n int, f map[string]any) map[string]any {
+		f["release"] = taskRef(fmt.Sprintf("2.%d", n))
+		return f
+	}
+	return []demoTask{
+		{typ: "feature", title: "Retry Idempotent Requests", by: "priya", age: 38, fields: in(1, map[string]any{"priority": "normal", "assignee": person("priya")}), path: merge("doing", "review")},
+		{typ: "feature", title: "Per-Request Timeouts", by: "alex", age: 36, fields: in(1, map[string]any{"priority": "normal", "assignee": person("alex")}), path: merge("doing", "review")},
+		{typ: "bug", title: "Connection Pool Leaks on Cancel", by: "jordan", age: 30, fields: in(1, map[string]any{"priority": "critical", "assignee": person("jordan")}), path: merge("doing", "review")},
+		{typ: "chore", title: "Drop Support for Node 18", by: "alex", age: 25, fields: in(1, map[string]any{"priority": "low"}), path: merge("doing", "review")},
+
+		{typ: "feature", title: "Stream Response Bodies", by: "priya", age: 11, fields: in(2, map[string]any{"priority": "normal", "assignee": person("priya")}), path: to("doing", "review")},
+		{typ: "feature", title: "Server-Sent Events Helper", by: "alex", age: 10, fields: in(2, map[string]any{"priority": "normal", "assignee": person("alex")}), path: to("doing")},
+		{typ: "feature", title: "Backpressure for Large Downloads", by: "jordan", age: 9, fields: in(2, map[string]any{"priority": "low"})},
+		{typ: "bug", title: "Headers Lost on Redirect", by: "jordan", age: 8, fields: in(2, map[string]any{"priority": "critical", "assignee": person("jordan")}), path: merge("doing", "review")},
+		{typ: "chore", title: "Document Streaming in the Guide", by: "priya", age: 5, fields: in(2, map[string]any{"priority": "normal"})},
+
+		{typ: "feature", title: "HTTP/3 Transport", by: "alex", age: 6, fields: in(3, map[string]any{"priority": "normal"})},
+		{typ: "feature", title: "Request Hooks for Tracing", by: "priya", age: 4, fields: in(3, map[string]any{"priority": "low"})},
+
+		{typ: "feature", title: "Built-In Response Cache", by: "jordan", age: 3, fields: map[string]any{"priority": "low"}},
+		{typ: "bug", title: "Proxy Settings Ignored on Windows", by: "alex", age: 2, fields: map[string]any{"priority": "normal"}},
+		{typ: "feature", title: "XML Response Parsing", by: "priya", age: 20, fields: map[string]any{"priority": "low"},
+			path: []demoMove{{to: "dropped", fields: map[string]any{"reason": "Out of scope: users parse XML with the library of their choice."}}}},
+	}
+}
+
+func webDemo(ctx context.Context) []demoTask {
+	at := func(m string, f map[string]any) map[string]any {
+		f["milestone"] = taskRef(m)
+		return f
+	}
+	return []demoTask{
+		{typ: "milestone", title: "Content Freeze", by: "priya", age: 30, fields: map[string]any{"due": day(ctx, -3)}, path: []demoMove{{to: "reached", via: "reach"}}},
+		{typ: "milestone", title: "Beta for Partners", by: "priya", age: 30, fields: map[string]any{"due": day(ctx, 12)}},
+		{typ: "milestone", title: "Public Launch", by: "priya", age: 30, fields: map[string]any{"due": day(ctx, 33)}},
+
+		{typ: "page", title: "Write the Pricing Copy", by: "alex", age: 25, fields: at("Content Freeze", map[string]any{"assignee": person("alex")}), path: to("doing", "done")},
+		{typ: "page", title: "Home Page", by: "jordan", age: 20, fields: at("Beta for Partners", map[string]any{"assignee": person("jordan")}), path: to("doing")},
+		{typ: "page", title: "Pricing Page", by: "alex", age: 18, fields: at("Beta for Partners", map[string]any{"assignee": person("alex")}), path: to("doing", "done")},
+		{typ: "page", title: "Docs Landing", by: "priya", age: 15, fields: at("Beta for Partners", map[string]any{})},
+		{typ: "task", title: "Partner Sign-In", by: "jordan", age: 12, fields: at("Beta for Partners", map[string]any{"assignee": person("jordan")})},
+		{typ: "page", title: "Customer Stories", by: "alex", age: 10, fields: at("Public Launch", map[string]any{})},
+		{typ: "task", title: "Redirects from the Old Site", by: "priya", age: 8, fields: at("Public Launch", map[string]any{"assignee": person("priya")})},
+		{typ: "task", title: "Launch Announcement", by: "priya", age: 4, fields: at("Public Launch", map[string]any{})},
+		{typ: "page", title: "Careers Page", by: "jordan", age: 2},
 	}
 }

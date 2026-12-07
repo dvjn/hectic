@@ -9,9 +9,14 @@ import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
 
+// A task to create. With a label, the type is fixed and the dialog is named
+// after it ("New Release"); fields and parent come from where it was started.
 export interface NewTaskDraft {
     type: string;
     title: string;
+    label?: string;
+    fields?: Record<string, Json>;
+    parent_id?: number;
 }
 
 export function NewTaskDialog({
@@ -43,8 +48,8 @@ export function NewTaskDialog({
             setType(draft?.type ?? schema.types[0]?.name ?? '');
             setTitle(draft?.title ?? '');
             setDescription('');
-            setParent(null);
-            setFields({});
+            setParent(draft?.parent_id ? String(draft.parent_id) : null);
+            setFields(draft?.fields ?? {});
             setErrors({});
         }
     }, [open, draft, schema]);
@@ -60,18 +65,20 @@ export function NewTaskDialog({
     };
 
     return (
-        <Modal open={open} onOpenChange={(o) => !o && onClose()} title="New Task">
+        <Modal open={open} onOpenChange={(o) => !o && onClose()} title={draft?.label ?? 'New Task'}>
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <Field label="Title" error={errors.title}>
                     <TextInput data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
                 </Field>
-                <Field label="Type" error={errors.type}>
-                    <Select
-                        options={schema.types.map((t) => ({ value: t.name, label: t.label }))}
-                        value={type}
-                        onChange={(v) => v && setType(v)}
-                    />
-                </Field>
+                {!draft?.label && (
+                    <Field label="Type" error={errors.type}>
+                        <Select
+                            options={schema.types.map((t) => ({ value: t.name, label: t.label }))}
+                            value={type}
+                            onChange={(v) => v && setType(v)}
+                        />
+                    </Field>
+                )}
                 <Field label="Description" error={errors.description}>
                     <TextArea value={description} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
@@ -85,7 +92,7 @@ export function NewTaskDialog({
                     </Field>
                 )}
                 {fieldsFor(schema, type, workflowFor(schema, type)?.initial ?? '')
-                    .filter((f) => f.kind !== 'computed' && f.kind !== 'cycle')
+                    .filter((f) => f.kind !== 'computed')
                     .map((f) => (
                         <Field
                             key={f.name}

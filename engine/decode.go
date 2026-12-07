@@ -23,13 +23,12 @@ var taskAttributes = []string{
 }
 
 var kindNames = map[string]string{
-	"project":    "h.project{...}",
-	"workflow":   "h.workflow{...}",
-	"cycle_kind": "h.cycle_kind{...}",
-	"view":       "h.view{...}",
-	"command":    "h.command{...}",
-	"hook":       "h.before or h.after",
-	"job":        "h.schedule",
+	"project":  "h.project{...}",
+	"workflow": "h.workflow{...}",
+	"view":     "h.view{...}",
+	"command":  "h.command{...}",
+	"hook":     "h.before or h.after",
+	"job":      "h.schedule",
 }
 
 func describe(v any) string {
@@ -77,6 +76,9 @@ func describe(v any) string {
 
 type decoder struct {
 	problems []Problem
+	// later are checks that need the whole project decoded first, such as
+	// queries naming statuses from fields declared before the workflows.
+	later []func()
 }
 
 func (d *decoder) addf(line int, path, format string, args ...any) {
@@ -388,11 +390,6 @@ func (d *decoder) project(v any) *Project {
 	if o.has("types") && len(p.Types) == 0 && len(d.problems) == 0 {
 		o.errf("types", "must declare at least one type")
 	}
-	o.byName("cycles", false, "kinds of cycle", func(name, path string, v any) {
-		if k := d.cycleKind(p, path, o.line, name, v); k != nil {
-			p.CycleKinds = append(p.CycleKinds, k)
-		}
-	})
 	o.byName("fields", false, "fields", func(name, path string, v any) {
 		if slices.Contains(taskAttributes, name) {
 			d.addf(lineOf(v, o.line), path, "%q is a task attribute and can't be a field name", name)
@@ -424,6 +421,9 @@ func (d *decoder) project(v any) *Project {
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {
 		o.errf("home", "no view named %q", p.Home)
 	}
+	for _, check := range d.later {
+		check()
+	}
 	o.done()
 	return p
 }
@@ -441,6 +441,9 @@ func (d *decoder) typ(path string, line int, name string, v any) *Type {
 	t.Children = o.names("children")
 	if t.Workflow = o.str("workflow", false); t.Workflow == "" {
 		t.Workflow = "default"
+	}
+	if t.Key = o.str("key", false); t.Key != "" && !projectKey.MatchString(t.Key) {
+		o.errf("key", "must be 2 to 10 uppercase letters, got %q", t.Key)
 	}
 	o.done()
 	return t
@@ -628,11 +631,10 @@ type fieldPlace int
 
 const (
 	taskField fieldPlace = iota
-	cycleField
 	commandInput
 )
 
-var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, UserKind, TaskKind, Cycle, Computed}
+var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, UserKind, TaskKind, Computed}
 
 func (d *decoder) field(p *Project, path string, line int, name string, v any, place fieldPlace) *Field {
 	m, _ := v.(map[string]any)
@@ -727,44 +729,11 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 				o.errf("to", "no type named %q", t)
 			}
 		}
-	case Cycle:
-		if f.CycleKind = o.str("kind", true); f.CycleKind != "" && p.CycleKind(f.CycleKind) == nil {
-			o.errf("kind", "no kind of cycle named %q", f.CycleKind)
+		if c := o.get("choices"); c != nil {
+			path, line := o.at("choices"), o.line
+			d.later = append(d.later, func() { f.Choices = d.query(p, path, line, c, queryContext{view: true}) })
 		}
 	}
 	o.done()
 	return f
-}
-
-func (d *decoder) cycleKind(p *Project, path string, line int, name string, v any) *CycleKind {
-	o := d.decl(path, line, v, "cycle_kind")
-	if o == nil {
-		return nil
-	}
-	k := &CycleKind{Name: name, Line: o.line}
-	k.Label = o.str("label", true)
-	k.NameFn = o.fn("name", false)
-	// Kinds are registered before their fields so a field can link to its own kind.
-	p.CycleKinds = append(p.CycleKinds, k)
-	o.byName("fields", false, "fields", func(fname, fpath string, fv any) {
-		if slices.Contains([]string{"kind", "number", "name", "starts_on", "ends_on", "state", "next", "previous"}, fname) {
-			d.addf(lineOf(fv, o.line), fpath, "%q is a cycle attribute and can't be a field name", fname)
-			return
-		}
-		if f := d.field(p, fpath, o.line, fname, fv, cycleField); f != nil {
-			k.Fields = append(k.Fields, f)
-		}
-	})
-	p.CycleKinds = p.CycleKinds[:len(p.CycleKinds)-1]
-	o.done()
-	return k
-}
-
-func (k *CycleKind) Field(name string) *Field {
-	for _, f := range k.Fields {
-		if f.Name == name {
-			return f
-		}
-	}
-	return nil
 }

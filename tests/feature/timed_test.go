@@ -1,0 +1,251 @@
+package feature_test
+
+import (
+	"testing"
+	"time"
+
+	"go.laravel.com/model"
+
+	"app/actions"
+	"app/database/factories"
+	"app/models"
+	"app/tests"
+)
+
+func TestTimedMovesFollowDates(t *testing.T) {
+	client := tests.New(t)
+	client.TravelTo(time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)) // a Monday
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+local f = require("hectic.fields")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { sprint = { label = "Sprint" } },
+  fields = {
+    starts_on = f.date { label = "Starts" },
+    ends_on = f.date { label = "Ends" },
+    goal = f.text { label = "Goal" },
+  },
+  workflows = {
+    default = h.workflow {
+      initial = "planned",
+      statuses = { { "planned", label = "Planned" }, { "active", label = "Active" }, { "done", label = "Done" } },
+      transitions = {
+        { from = "planned", to = "active", requires = { "goal" } },
+        { from = "active", to = "done" },
+      },
+    },
+  },
+  automations = {
+    h.timed {
+      name = "Sprint Dates",
+      types = { "sprint" },
+      moves = {
+        { field = "ends_on", after = true, from = "active", to = "done" },
+        { field = "starts_on", from = "planned", to = "active" },
+      },
+    },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := kanban{client: client, project: project, user: &user}
+	past := k.create(t, actions.NewTask{Type: "sprint", Title: "Past", Fields: map[string]any{"starts_on": "2026-12-21", "ends_on": "2027-01-01", "goal": "Old"}})
+	now := k.create(t, actions.NewTask{Type: "sprint", Title: "Now", Fields: map[string]any{"starts_on": "2027-01-04", "ends_on": "2027-01-15"}})
+	later := k.create(t, actions.NewTask{Type: "sprint", Title: "Later", Fields: map[string]any{"starts_on": "2027-01-18", "ends_on": "2027-01-29", "goal": "Next"}})
+
+	pass := func() {
+		t.Helper()
+		if err := actions.RunSchedule(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(task *models.Task) string {
+		t.Helper()
+		got, err := model.Find[models.Task](ctx, task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status
+	}
+
+	pass() // a new job counts from now
+	client.TravelTo(time.Date(2027, 1, 4, 9, 1, 0, 0, time.UTC))
+	pass()
+	// The past sprint caught up through both moves; Now waits for a goal.
+	if got := []string{status(past), status(now), status(later)}; got[0] != "done" || got[1] != "planned" || got[2] != "planned" {
+		t.Fatalf("first pass: %v", got)
+	}
+
+	if err := actions.UpdateTask(ctx, project, &user, now, actions.TaskEdit{Fields: map[string]any{"goal": "Checkout"}}); err != nil {
+		t.Fatal(err)
+	}
+	client.TravelTo(time.Date(2027, 1, 4, 9, 2, 0, 0, time.UTC))
+	pass()
+	if got := status(now); got != "active" {
+		t.Fatalf("with a goal: %s", got)
+	}
+	started, err := model.Query[models.TaskChange]().WhereEq("task_id", now.ID).WhereEq("to_status", "active").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.ActorID != nil || started.Source.V.Kind != "job" || started.Source.V.Name != "Sprint Dates" {
+		t.Fatalf("started by %v, %+v", started.ActorID, started.Source.V)
+	}
+
+	client.TravelTo(time.Date(2027, 1, 18, 0, 1, 0, 0, time.UTC))
+	pass()
+	if got := []string{status(now), status(later)}; got[0] != "done" || got[1] != "active" {
+		t.Fatalf("next sprint: %v", got)
+	}
+}
+
+func TestJobsRunOncePerTimeTheyComeDue(t *testing.T) {
+	client := tests.New(t)
+	client.TravelTo(time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC))
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+local tasks = require("hectic.tasks")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { task = { label = "Task" } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+  },
+  automations = {
+    h.schedule { name = "Hook", when = "daily 10:00", run = function()
+      tasks.create { type = "task", title = "Standup" }
+    end },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func() int64 {
+		t.Helper()
+		n, err := model.Query[models.Task]().WhereEq("project_id", project.ID).Count(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int64(n)
+	}
+	pass := func(at time.Time) {
+		t.Helper()
+		client.TravelTo(at)
+		if err := actions.RunSchedule(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pass(time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)) // first seen: counts from now
+	pass(time.Date(2027, 1, 4, 9, 59, 0, 0, time.UTC))
+	if n := count(); n != 0 {
+		t.Fatalf("before 10:00: %d", n)
+	}
+	pass(time.Date(2027, 1, 4, 10, 0, 0, 0, time.UTC))
+	pass(time.Date(2027, 1, 4, 10, 1, 0, 0, time.UTC))
+	if n := count(); n != 1 {
+		t.Fatalf("at 10:00, once: %d", n)
+	}
+	pass(time.Date(2027, 1, 8, 12, 0, 0, 0, time.UTC)) // down for days: runs once on return
+	if n := count(); n != 2 {
+		t.Fatalf("after downtime: %d", n)
+	}
+}
+
+func TestBacklogSectionsByATaskField(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+local f = require("hectic.fields")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { story = { label = "Story" }, sprint = { label = "Sprint", workflow = "sprint", key = "SPRINT" } },
+  fields = {
+    sprint = f.task { label = "Sprint", to = { "sprint" }, types = { "story" } },
+    goal = f.text { label = "Goal", types = { "sprint" } },
+  },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+    sprint = h.workflow {
+      initial = "planned",
+      statuses = { { "planned", label = "Planned" }, { "active", label = "Active" }, { "done", label = "Done" } },
+      transitions = { { from = "planned", to = "active" }, { from = "active", to = "done" } },
+    },
+  },
+  views = {
+    plan = h.view {
+      label = "Plan",
+      layout = "backlog",
+      query = { type = "story" },
+      sections = { by = "sprint", show = { "status", "goal" } },
+      new = { { "sprint", label = "Plan a Sprint" }, "story" },
+    },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := kanban{client: client, project: project, user: &user}
+	over := k.create(t, actions.NewTask{Type: "sprint", Title: "Over"})
+	if err := actions.TransitionTask(ctx, project, &user, over, actions.Move{To: "active"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.TransitionTask(ctx, project, &user, over, actions.Move{To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	k.create(t, actions.NewTask{Type: "sprint", Title: "Finished and empty"}) // planned, so offered
+	next := k.create(t, actions.NewTask{Type: "sprint", Title: "Next", Fields: map[string]any{"goal": "Checkout"}})
+	carried := k.create(t, actions.NewTask{Type: "story", Title: "Carried", Fields: map[string]any{"sprint": over.ID}})
+	planned := k.create(t, actions.NewTask{Type: "story", Title: "Planned", Fields: map[string]any{"sprint": next.ID}})
+	loose := k.create(t, actions.NewTask{Type: "story", Title: "Loose"})
+	workspaceRow, err := model.Find[models.Workspace](ctx, project.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/w/"+workspaceRow.Slug+"/APP/views/plan").
+		AssertOK().
+		AssertProp("view.new", []any{map[string]any{"type": "sprint", "label": "Plan a Sprint"}, map[string]any{"type": "story", "label": "New Story"}}).
+		AssertProp("view.sectionShow", []any{"status", "goal"}).
+		AssertProp("sections.0.label", "Over").
+		AssertProp("sections.0.tasks", []any{float64(carried.ID)}).
+		AssertProp("sections.1.label", "Finished and empty").
+		AssertProp("sections.2.label", "Next").
+		AssertProp("sections.2.task.fields.goal", "Checkout").
+		AssertProp("sections.2.drop.fields.sprint", float64(next.ID)).
+		AssertProp("sections.2.tasks", []any{float64(planned.ID)}).
+		AssertProp("sections.3.label", "No Sprint").
+		AssertProp("sections.3.tasks", []any{float64(loose.ID)}).
+		AssertPropMissing("sections.4")
+}

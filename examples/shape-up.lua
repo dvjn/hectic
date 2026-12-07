@@ -32,7 +32,8 @@
 --    cycle starts      cycle ends    next cycle starts
 --    bets → building   breaker       unbet pitches let go
 --                      cool-down ends → extensions run out
---    • two kinds of cycle: `cycle` and `cooldown`, each with its own dates
+--    • cycles and cool-downs are types too, each with its dates and keys:
+--      CYCLE-1, COOL-1, …; they start and end on their dates by themselves
 --    • created by hand, at the betting table: only one cycle ahead, so
 --      nothing here creates them
 --    • cool-down: no scheduled work · chores, shaping, the betting table
@@ -91,6 +92,11 @@
 --    • move the status instead → the dot jumps to match
 --    • every move is in history → the hill can be replayed over time
 --
+--  Flow: cycle, cool-down
+--    ┌──────────┐ on starts_on ┌─────────┐ after ends_on ┌──────┐
+--    │ upcoming │ ───────────► │ running │ ────────────► │ over │
+--    └──────────┘              └─────────┘               └──────┘
+--
 --  Flow: task                         Flow: chore
 --    ┌──────┐     ┌──────┐             ┌──────┐     ┌───────┐     ┌──────┐
 --    │ todo │ ──► │ done │             │ todo │ ──► │ doing │ ──► │ done │
@@ -116,11 +122,11 @@
 --    • nobody assigns chores: people pick their own
 --
 --  Shows
---    • four types, four workflows, cut and dropped work kept apart from done
---    • two kinds of cycle, linked to tasks by two `f.cycle` fields
---    • `requires` on fields; guards on a cycle's state
---    • hooks filtered by type, status, field and cycle kind
---    • `after` hooks that cascade cuts, and hooks on cycle start and end
+--    • six types, five workflows, cut and dropped work kept apart from done
+--    • time-boxes as types: dates, keys of their own, `h.timed`
+--    • task fields pointing at cycles and cool-downs; guards on their status
+--    • `requires` on fields; hooks filtered by type, status and field
+--    • `after` hooks that cascade cuts, and hooks on a cycle starting and ending
 --    • time-based and summary computed fields
 --    • a field and a status kept in step by two hooks
 --    • views: the hill as a board, the betting table, ideas, cool-down
@@ -131,11 +137,25 @@ local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds and presets
 local q = require("hectic.query") -- query operators
 local tasks = require("hectic.tasks") -- data; not while the config loads
-local cycles = require("hectic.cycles") -- data; not while the config loads
+
+local TIMEBOXES = { "cycle", "cooldown" }
 
 -- ── Helpers ──────────────────────────────────────────────────────────────
 
--- Open children of a pitch or scope: scopes on the hill, tasks to do.
+-- One at a time: cycles follow each other, and cool-downs too.
+local function apart(box)
+  local overlapping = tasks.find {
+    type = box.type,
+    starts_on = q.lte(box.fields.ends_on),
+    ends_on = q.gte(box.fields.starts_on),
+  }
+  for _, other in ipairs(overlapping) do
+    if other ~= box then
+      return false, ("Overlaps %s"):format(other.title)
+    end
+  end
+end
+
 local OPEN = { "todo", "uphill", "downhill" }
 
 -- Nice-to-have?
@@ -171,14 +191,13 @@ local function pitch_of(task)
 end
 
 -- Can a pitch be bet on `cycle`? Rejection or nil.
---  • state: upcoming · running · past, from the cycle's dates
---  • not one already running or past
+--  • not one already running or over
 --  • not one after the next: bet one cycle ahead
 local function next_cycle_only(cycle)
-  if cycle.state ~= "upcoming" then
-    return false, ("%s has started: nothing joins a running cycle"):format(cycle.name)
+  if cycle.status ~= "upcoming" then
+    return false, ("%s has started: nothing joins a running cycle"):format(cycle.title)
   end
-  if cycle.previous and cycle.previous.state == "upcoming" then
+  if tasks.count { type = "cycle", status = "upcoming", starts_on = q.lt(cycle.fields.starts_on) } > 0 then
     return false, "Bet on the next cycle only: one cycle ahead, never further"
   end
 end
@@ -227,7 +246,7 @@ local function in_cooldown(chore)
     return
   end
   local cooldown = chore.fields.cooldown
-  if not cooldown or cooldown.state ~= "running" then
+  if not cooldown or cooldown.status ~= "running" then
     return false, "Chores wait for cool-down; fill in `crisis` if it truly can't"
   end
 end
@@ -260,11 +279,14 @@ return h.project {
   --    (a type is fixed at creation; the status says how far it got)
   --  • tasks sit under a pitch until the team groups them into scopes
   --  • chores are top level: they belong to no bet
+  --  • cycles and cool-downs: keyed on their own (CYCLE-1, COOL-1)
   types = {
     pitch = { label = "Pitch", icon = "presentation", children = { "scope", "task" }, workflow = "pitch" },
     scope = { label = "Scope", icon = "mountain", children = { "task" }, workflow = "hill" },
     task = { label = "Task", icon = "check" },
     chore = { label = "Cool-Down Work", icon = "wrench", workflow = "chore" },
+    cycle = { label = "Cycle", icon = "timer", workflow = "timebox", key = "CYCLE" },
+    cooldown = { label = "Cool-Down", icon = "coffee", workflow = "timebox", key = "COOL" },
   },
 
   -- ── Fields ─────────────────────────────────────────────────────────────
@@ -274,8 +296,10 @@ return h.project {
   --    solution       text      pitch  shaping → pitched
   --    rabbit_holes   list      pitch  shaping → pitched
   --    no_gos         list      pitch  shaping → pitched · 1 or more
-  --    cycle          cycle     pitch  the cycle it's bet on
-  --    cooldown       cycle     chore  the cool-down it's done in
+  --    starts_on      date      cycle, cool-down
+  --    ends_on        date      cycle, cool-down
+  --    cycle          task      pitch  the cycle it's bet on
+  --    cooldown       task      chore  the cool-down it's done in
   --    crisis         text      chore  (optional) lets it start mid-cycle
   --    assignee       preset    all    who's doing it
   --    days_left      computed  pitch  building or extended
@@ -302,8 +326,10 @@ return h.project {
     solution = f.text { label = "Solution", multiline = true, types = { "pitch" } },
     rabbit_holes = f.list { label = "Rabbit Holes", types = { "pitch" } },
     no_gos = f.list { label = "No-Gos", min = 1, types = { "pitch" } },
-    cycle = f.cycle { label = "Cycle", kind = "cycle", types = { "pitch" } },
-    cooldown = f.cycle { label = "Cool-Down", kind = "cooldown", types = { "chore" } },
+    starts_on = f.date { label = "Starts", required = true, types = TIMEBOXES },
+    ends_on = f.date { label = "Ends", required = true, types = TIMEBOXES },
+    cycle = f.task { label = "Cycle", to = { "cycle" }, types = { "pitch" }, choices = { status = "upcoming" } },
+    cooldown = f.task { label = "Cool-Down", to = { "cooldown" }, types = { "chore" }, choices = { status = { "upcoming", "running" } } },
     crisis = f.text { label = "Crisis: Why It Can't Wait", types = { "chore" } },
     assignee = f.assignee {},
     position = f.number { label = "Hill Position", min = 0, max = 100, integer = true, types = { "scope" } },
@@ -320,10 +346,11 @@ return h.project {
           return nil
         end
         if task.status == "building" then
-          return (cycle.ends_on - q.today()):days()
+          return (cycle.fields.ends_on - q.today()):days()
         elseif task.status == "extended" then
-          local cooldown = cycles.find({ kind = "cooldown", starts_on = q.gt(cycle.ends_on) })[1]
-          return cooldown and (cooldown.ends_on - q.today()):days()
+          local after = { type = "cooldown", starts_on = q.gt(cycle.fields.ends_on) }
+          local cooldown = tasks.find(after, { sort = { "starts_on" }, limit = 1 })[1]
+          return cooldown and (cooldown.fields.ends_on - q.today()):days()
         end
       end,
     },
@@ -343,25 +370,6 @@ return h.project {
         return ("%d uphill · %d downhill · %d done"):format(scopes("uphill"), scopes("downhill"), scopes("done"))
       end,
     },
-  },
-
-  -- ── Cycles ─────────────────────────────────────────────────────────────
-  --    kind       length    names                  holds
-  --    cycle      6 weeks   Cycle 1, Cycle 2, …    bets (pitches)
-  --    cooldown   2 weeks   Cool-down 1, …         chores
-  --
-  --  • not tasks: their own dates, no keys, never in task lists
-  --  • created by hand at the betting table, never by a hook:
-  --    the table bets one cycle at a time, so it opens one at a time
-  --      - 6 weeks: long enough to build something whole,
-  --        short enough to feel the deadline from the start
-  --  • cycles of one kind never overlap; a cycle and a cool-down could
-  --  • tasks join them through fields: `cycle` and `cooldown` above
-  --  • cycle.start  at the start of its first day
-  --  • cycle.end    at the end of its last day
-  cycles = {
-    cycle = h.cycle_kind { label = "Cycle" },
-    cooldown = h.cycle_kind { label = "Cool-Down" },
   },
 
   -- ── Workflows ──────────────────────────────────────────────────────────
@@ -394,7 +402,7 @@ return h.project {
         -- betting: on a cycle, the next one
         { from = "pitched", to = "bet", requires = { "cycle" }, guard = bet_on_next_cycle },
         { from = "bet", to = "pitched" }, -- the table changed its mind
-        { from = "bet", to = "building" }, -- normally done by cycle.start
+        { from = "bet", to = "building" }, -- normally done when the cycle starts
 
         -- building: ship, extend (rarely), or hit the breaker
         { from = { "building", "extended" }, to = "shipped", guard = must_haves_done },
@@ -442,6 +450,27 @@ return h.project {
       },
     },
 
+    -- cycles and cool-downs: they move on their dates (`h.timed` below)
+    --    kind       length    names                  holds
+    --    cycle      6 weeks   Cycle 1, Cycle 2, …    bets (pitches)
+    --    cooldown   2 weeks   Cool-Down 1, …         chores
+    --  • created by hand at the betting table, never by a hook:
+    --    the table bets one cycle at a time, so it opens one at a time
+    --      - 6 weeks: long enough to build something whole,
+    --        short enough to feel the deadline from the start
+    timebox = h.workflow {
+      initial = "upcoming",
+      statuses = {
+        { "upcoming", label = "Upcoming" },
+        { "running", label = "Running" },
+        { "over", label = "Over" },
+      },
+      transitions = {
+        { from = "upcoming", to = "running" },
+        { from = "running", to = "over" },
+      },
+    },
+
     -- chores: cool-down work
     --  • "many bugs don't even need to be fixed" → dropped is fine
     --  • a bug too big for cool-down is shaped and pitched instead
@@ -464,32 +493,38 @@ return h.project {
   -- ── Views ──────────────────────────────────────────────────────────────
   --    view            layout   shows
   --    hill            board    scopes · a column per hill status · a lane per pitch
-  --    betting_table   list     pitches ready to bet on, by appetite
+  --    betting_table   list     pitches ready to bet on · a section per appetite
   --    ideas           list     raw ideas, newest first
   --    cool_down       board    cool-down work · a lane per person
+  --    cycles          list     cycles and cool-downs, latest first
   --
   --  • no backlog view: Shape Up keeps none (see the Rules above)
   views = {
     hill = h.view {
       label = "Hill",
       layout = "board",
+      new = { "scope" },
       query = { type = "scope", status = { "uphill", "downhill", "done" } },
       columns = "status",
       swimlanes = "parent",
       show = { "position", "assignee" },
     },
 
+    -- a section per appetite: small batches, then big ones
     betting_table = h.view {
       label = "Betting Table",
       layout = "list",
+      new = { "pitch" },
       query = { type = "pitch", status = "pitched" },
-      show = { "appetite", "no_gos" },
-      sort = { "appetite", "created_at" },
+      sections = "appetite",
+      show = { "no_gos" },
+      sort = { "created_at" },
     },
 
     ideas = h.view {
       label = "Ideas",
       layout = "list",
+      new = { "pitch" },
       query = { type = "pitch", status = "idea" },
       sort = { "-created_at" },
     },
@@ -497,80 +532,167 @@ return h.project {
     cool_down = h.view {
       label = "Cool-Down",
       layout = "board",
+      new = { "chore" },
       query = { type = "chore" },
       columns = "status",
       swimlanes = "assignee",
+    },
+
+    cycles = h.view {
+      label = "Cycles",
+      layout = "list",
+      new = { "cycle", "cooldown" },
+      query = { type = TIMEBOXES },
+      show = { "type", "status", "starts_on", "ends_on" },
+      sort = { "-starts_on" },
     },
   },
   home = "hill",
 
   -- ── Automations ────────────────────────────────────────────────────────
   automations = {
+    -- Cycles and cool-downs run on their dates
+    --  • ends before starts: a cycle is over before its cool-down runs
+    h.timed {
+      name = "Time-Box Dates",
+      types = TIMEBOXES,
+      moves = {
+        { field = "ends_on", after = true, from = "running", to = "over" },
+        { field = "starts_on", from = "upcoming", to = "running" },
+      },
+    },
+
+    -- Naming: CYCLE-2 is "Cycle 2", COOL-2 is "Cool-Down 2", unless given a title
+    h.before {
+      name = "Name the Time-Box",
+      on = "task.create",
+      types = TIMEBOXES,
+      run = function(box)
+        if box.title == "" then
+          box.title = ("%s %d"):format(if box.type == "cycle" then "Cycle" else "Cool-Down", box.number)
+        end
+      end,
+    },
+
+    -- One cycle and one cool-down at a time
+    h.before {
+      name = "One at a Time",
+      on = "task.create",
+      types = TIMEBOXES,
+      run = apart,
+    },
+    h.before {
+      name = "One at a Time",
+      on = "task.update",
+      types = TIMEBOXES,
+      fields = { "starts_on", "ends_on" },
+      run = apart,
+    },
+
     -- Tasks come from building
     --  • assign projects, not tasks: the team writes its own tasks
     --  • none before the bet is building: shapers don't plan tasks
     --  • the list grows as work is discovered; that's expected, not creep
-    h.before("task.create", { types = { "scope", "task" } }, function(task)
-      local pitch = pitch_of(task)
-      if pitch and pitch.status ~= "building" and pitch.status ~= "extended" then
-        return false, "Tasks are found by building: add them once the bet is building"
-      end
-    end),
+    h.before {
+      name = "Tasks Come from Building",
+      on = "task.create",
+      types = { "scope", "task" },
+      run = function(task)
+        local pitch = pitch_of(task)
+        if pitch and pitch.status ~= "building" and pitch.status ~= "extended" then
+          return false, "Tasks are found by building: add them once the bet is building"
+        end
+      end,
+    },
 
     -- A pitch's cycle is set only by betting
     --  • only while bet, only to the next cycle
     --  • blocks joining a running cycle and quiet carry-overs
     --  • clearing it is always allowed
-    h.before("task.update", { types = { "pitch" }, fields = { "cycle" } }, function(pitch)
-      local cycle = pitch.fields.cycle
-      if not cycle then
-        return
-      end
-      if pitch.status ~= "bet" then
-        return false, "A pitch joins a cycle only by being bet on"
-      end
-      return next_cycle_only(cycle)
-    end),
+    h.before {
+      name = "Bet Sets the Cycle",
+      on = "task.update",
+      types = { "pitch" },
+      fields = { "cycle" },
+      run = function(pitch)
+        local cycle = pitch.fields.cycle
+        if not cycle then
+          return
+        end
+        if pitch.status ~= "bet" then
+          return false, "A pitch joins a cycle only by being bet on"
+        end
+        return next_cycle_only(cycle)
+      end,
+    },
 
     -- Nobody assigns cool-down work
-    h.before("task.create", { types = { "chore" } }, chores_self_assigned),
-    h.before("task.update", { types = { "chore" }, fields = { "assignee" } }, chores_self_assigned),
+    h.before {
+      name = "Nobody Assigns Cool-Down Work",
+      on = "task.create",
+      types = { "chore" },
+      run = chores_self_assigned,
+    },
+    h.before {
+      name = "Nobody Assigns Cool-Down Work",
+      on = "task.update",
+      types = { "chore" },
+      fields = { "assignee" },
+      run = chores_self_assigned,
+    },
 
     -- Back to shaping → off the cycle
     --  • bet → pitched, not shipped → shaping
     --  • the history keeps which cycle it was on
-    h.after("task.transition", { types = { "pitch" }, to = { "pitched", "shaping" } }, function(pitch)
-      if pitch.fields.cycle then
-        pitch:update { fields = { cycle = q.none } }
-      end
-    end),
+    h.after {
+      name = "Off the Cycle",
+      on = "task.transition",
+      types = { "pitch" },
+      to = { "pitched", "shaping" },
+      run = function(pitch)
+        if pitch.fields.cycle then
+          pitch:update { fields = { cycle = q.none } }
+        end
+      end,
+    },
 
     -- Hill: the dot moved → the status follows
     --    0 ──────── 49 │ 50 ──────── 100
     --       uphill     │    downhill
     --  • unset position counts as 0: the foot of the hill
-    h.after("task.update", { types = { "scope" }, fields = { "position" } }, function(scope)
-      local position = scope.fields.position or 0
-      if position >= 50 and scope.status == "uphill" then
-        scope:transition("downhill", { comment = "Over the top of the hill" })
-      elseif position < 50 and scope.status == "downhill" then
-        scope:transition("uphill", { comment = "Back uphill: a new unknown" })
-      end
-    end),
+    h.after {
+      name = "Hill: Dot Moves the Status",
+      on = "task.update",
+      types = { "scope" },
+      fields = { "position" },
+      run = function(scope)
+        local position = scope.fields.position or 0
+        if position >= 50 and scope.status == "uphill" then
+          scope:transition("downhill", { comment = "Over the top of the hill" })
+        elseif position < 50 and scope.status == "downhill" then
+          scope:transition("uphill", { comment = "Back uphill: a new unknown" })
+        end
+      end,
+    },
 
     -- Hill: the status moved → the dot follows
     --  • `before`: the position is set in the same change as the status
     --  • already on the right side → left where the team put it
-    h.before("task.transition", { types = { "scope" } }, function(scope, change)
-      local position = scope.fields.position or 0
-      if change.to == "downhill" and position < 50 then
-        scope.fields.position = 50
-      elseif change.to == "uphill" and position >= 50 then
-        scope.fields.position = 49
-      elseif change.to == "done" then
-        scope.fields.position = 100
-      end
-    end),
+    h.before {
+      name = "Hill: Status Moves the Dot",
+      on = "task.transition",
+      types = { "scope" },
+      run = function(scope, change)
+        local position = scope.fields.position or 0
+        if change.to == "downhill" and position < 50 then
+          scope.fields.position = 50
+        elseif change.to == "uphill" and position >= 50 then
+          scope.fields.position = 49
+        elseif change.to == "done" then
+          scope.fields.position = 100
+        end
+      end,
+    },
 
     -- Scope hammering, after the fact
     --    pitch: → shipped / extended
@@ -578,43 +700,72 @@ return h.project {
     --         └► (scope cut) its open tasks → cut
     --    scope: → done
     --     └► open ~ tasks → cut
-    h.after("task.transition", { types = { "pitch" }, to = { "shipped", "extended" } }, cut_leftovers),
-    h.after("task.transition", { types = { "scope" }, to = { "done", "cut" } }, cut_leftovers),
+    h.after {
+      name = "Scope Hammering",
+      on = "task.transition",
+      types = { "pitch" },
+      to = { "shipped", "extended" },
+      run = cut_leftovers,
+    },
+    h.after {
+      name = "Scope Hammering",
+      on = "task.transition",
+      types = { "scope" },
+      to = { "done", "cut" },
+      run = cut_leftovers,
+    },
 
     -- Cycle start: the betting table's decisions take effect
-    --  • cycle events fire for both kinds → { kind = … } picks one
     --  • this cycle's bets → building
     --  • no backlog: pitches not bet on → let go
     --    (re-pitching is how an idea comes back; important ones do)
-    h.after("cycle.start", { kind = "cycle" }, function(cycle)
-      for _, pitch in ipairs(cycle:tasks { type = "pitch", status = "bet" }) do
-        pitch:transition("building")
-      end
-      for _, pitch in ipairs(tasks.find { type = "pitch", status = "pitched" }) do
-        pitch:transition("let_go", {
-          comment = ("Not bet on for %s. No backlog: pitch it again if it still matters"):format(cycle.name),
-        })
-      end
-    end),
+    h.after {
+      name = "Cycle Start",
+      on = "task.transition",
+      types = { "cycle" },
+      to = "running",
+      run = function(cycle)
+        for _, pitch in ipairs(tasks.find { type = "pitch", cycle = cycle, status = "bet" }) do
+          pitch:transition("building")
+        end
+        for _, pitch in ipairs(tasks.find { type = "pitch", status = "pitched" }) do
+          pitch:transition("let_go", {
+            comment = ("Not bet on for %s. No backlog: pitch it again if it still matters"):format(cycle.title),
+          })
+        end
+      end,
+    },
 
     -- Cycle end: the circuit breaker
     --  • still building → not shipped; no extension by default
     --  • not finishing means the shaping missed something → reshape
     --  • extended pitches were decided before this and keep going
-    h.after("cycle.end", { kind = "cycle" }, function(cycle)
-      for _, pitch in ipairs(cycle:tasks { type = "pitch", status = "building" }) do
-        pitch:transition("not_shipped", {
-          comment = ("Circuit breaker: not shipped in %s. Reshape before betting again"):format(cycle.name),
-        })
-      end
-    end),
+    h.after {
+      name = "Cycle End",
+      on = "task.transition",
+      types = { "cycle" },
+      to = "over",
+      run = function(cycle)
+        for _, pitch in ipairs(tasks.find { type = "pitch", cycle = cycle, status = "building" }) do
+          pitch:transition("not_shipped", {
+            comment = ("Circuit breaker: not shipped in %s. Reshape before betting again"):format(cycle.title),
+          })
+        end
+      end,
+    },
 
     -- Cool-down end: extensions are out of time
     --  • an extension lasts one cool-down, never into the next cycle
-    h.after("cycle.end", { kind = "cooldown" }, function(cooldown)
-      for _, pitch in ipairs(tasks.find { type = "pitch", status = "extended" }) do
-        pitch:transition("not_shipped", { comment = ("Extension ran out with %s"):format(cooldown.name) })
-      end
-    end),
+    h.after {
+      name = "Cool-Down End",
+      on = "task.transition",
+      types = { "cooldown" },
+      to = "over",
+      run = function(cooldown)
+        for _, pitch in ipairs(tasks.find { type = "pitch", status = "extended" }) do
+          pitch:transition("not_shipped", { comment = ("Extension ran out with %s"):format(cooldown.title) })
+        end
+      end,
+    },
   },
 }

@@ -103,15 +103,9 @@ key_result = f.task { label = "Key Result", to = { "key_result" }, types = { "st
 
 In Lua it is a task, or a list of them. The reference goes one way: the task pointed to doesn't see it, except through a query such as `tasks.find { key_result = kr }`.
 
-### `f.cycle{...}`
+`choices` is a query for the tasks its picker offers, such as `choices = { status = { "planned", "active" } }` for sprints still to come. Without it, the picker offers every task of the `to` types. It only shapes the picker: a rule that refuses other tasks belongs in a `before` hook.
 
-A cycle of one kind. `kind` is required:
-
-```lua
-sprint = f.cycle { label = "Sprint", kind = "sprint", types = { "story", "bug" } },
-```
-
-In Lua it is a cycle. In queries it also takes a query on the cycle, such as `{ sprint = { state = "running" } }`. See [Cycles](cycles.md#linking-tasks-to-cycles).
+In queries it also takes a query on the task it points to: `{ sprint = { status = "active" } }` finds tasks in the active sprint. Sprints, releases and milestones are built this way; see [Time-Boxes](time-boxes.md).
 
 ## Computed Fields
 
@@ -186,11 +180,16 @@ local function reviewer(opts)
     label = "Reviewer",
     automations = function(name)
       return {
-        h.before("task.transition", { to = opts.on }, function(task)
-          if not task.fields[name] then
-            return false, "Pick a reviewer first"
-          end
-        end),
+        h.before {
+          name = "Fill on Start",
+          on = "task.transition",
+          to = opts.on,
+          run = function(task)
+            if not task.fields[name] then
+              return false, "Pick a reviewer first"
+            end
+          end,
+        },
       }
     end,
   }

@@ -97,10 +97,9 @@ kernel.value_type(Task, "$task", function(t)
   return out
 end, newTask)
 
--- The proposed task a call was given, to send back once it returns.
-function kernel.proposed(v)
+kernel.add_proposed(function(v)
   return getmetatable(v) == "task" and data[v].proposed == true
-end
+end)
 
 -- The change hooks and guards receive: plain data, read-only.
 local function freeze(v)
@@ -154,9 +153,9 @@ function methods.children(self, query)
   return tasks.find(q)
 end
 
-function tasks.find(query)
+function tasks.find(query, opts)
   kernel.runtime_only("tasks.find")
-  return kernel.decode(kernel.host("tasks.find", kernel.encode(query or {})))
+  return kernel.decode(kernel.host("tasks.find", kernel.encode(query or {}), kernel.encode(opts)))
 end
 
 function tasks.count(query)

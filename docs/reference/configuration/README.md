@@ -1,13 +1,13 @@
 # Config Reference
 
-Hectic projects are configured and extended in Lua: work types, fields, workflows, cycles, automations that react to changes, and the views that show it all.
+Hectic projects are configured and extended in Lua: work types, fields, workflows, time-boxes, automations that react to changes, and the views that show it all.
 
 ## Pages
 
 - [Project](project.md): `h.project`, work types and hierarchy.
 - [Fields](fields.md): custom and computed fields.
 - [Workflows](workflows.md): statuses, transitions, guards and `requires`.
-- [Cycles](cycles.md): sprints, Shape Up cycles and cool-downs, linking tasks to them, and goals.
+- [Time-Boxes](time-boxes.md): sprints, Shape Up cycles, releases and milestones, as types that move on their dates.
 - [Automations](automations.md): `before` and `after` hooks, scheduled jobs and commands.
 - [Views](views.md): lists, boards and backlogs.
 - [Tasks](tasks.md): the task object, creating and changing tasks.
@@ -42,7 +42,7 @@ return h.project {
 }
 ```
 
-Everything shown in the UI is labelled in the configuration: types, statuses, fields, views and kinds of cycle each take a required `label`. Hectic never makes up a display name from a key.
+Everything shown in the UI is labelled in the configuration: types, statuses, fields and views each take a required `label`. Hectic never makes up a display name from a key.
 
 Hectic checks the whole configuration when it loads: unknown keys, references to undeclared types, fields, statuses or workflows, and queries on unknown or computed fields are all errors. A configuration with errors is reported with its line and message, and the last working version stays in effect.
 
@@ -56,14 +56,13 @@ local f = require("hectic.fields")
 local q = require("hectic.query")
 local time = require("hectic.time")
 local tasks = require("hectic.tasks")
-local cycles = require("hectic.cycles")
 local users = require("hectic.users")
 ```
 
 While the config loads:
 
-- `h`: `project`, `workflow`, `cycle_kind`, `view`, `command`, `before`, `after` and `schedule`. See [Project](project.md), [Workflows](workflows.md), [Cycles](cycles.md), [Views](views.md) and [Automations](automations.md).
-- `f`: field kinds (`text`, `number`, `select`, `date`, `list`, `user`, `task`, `cycle`, `computed`) and presets (`assignee`, `due`, `estimate`). See [Fields](fields.md).
+- `h`: `project`, `workflow`, `view`, `command`, `before`, `after`, `schedule` and `timed`. See [Project](project.md), [Workflows](workflows.md), [Views](views.md), [Automations](automations.md) and [Time-Boxes](time-boxes.md).
+- `f`: field kinds (`text`, `number`, `select`, `date`, `list`, `user`, `task`, `computed`) and presets (`assignee`, `due`, `estimate`). See [Fields](fields.md).
 
 Anywhere:
 
@@ -73,7 +72,6 @@ Anywhere:
 Only inside hooks, guards, computed fields, commands and scheduled jobs:
 
 - `tasks`: `find`, `count` and `create`. See [Tasks](tasks.md).
-- `cycles`: `find`, `count` and `create`. See [Cycles](cycles.md).
 - `users`: `get`. See [Values](values.md#users).
 
 Calling one of these while the config loads, at the top level of the file or while building a table, is an error:

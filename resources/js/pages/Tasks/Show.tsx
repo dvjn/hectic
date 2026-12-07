@@ -1,4 +1,4 @@
-import { ChevronRight, Copy, Link2, Trash2 } from 'lucide-react';
+import { ChevronRight, Clock, Copy, Link2, Play, Trash2, Zap } from 'lucide-react';
 import { diffWordsWithSpace } from 'diff';
 import { router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -18,12 +18,12 @@ import { lastView } from '@/components/lastView';
 import { MoveDialog, type PendingMove } from '@/components/TaskDialogs';
 import { Button } from '@/components/ui/button';
 import { MultiPicker, Picker } from '@/components/ui/combobox';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import { ConfirmDialog, Modal } from '@/components/ui/dialog';
 import { Field as Row } from '@/components/ui/field';
 import { focusRing } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
-import type { Field, Json, Schema, Shell, Task, TaskRef, UserRef } from '@/types';
+import type { Command, Field, Json, Schema, Shell, Task, TaskRef, UserRef } from '@/types';
 
 interface Change {
     id: number;
@@ -35,7 +35,7 @@ interface Change {
     comment: string | null;
     actor?: string;
     createdAt: string;
-    source: { kind: string; view?: string; line?: number };
+    source: { kind: string; view?: string; name?: string };
     failures?: { line: number; message: string }[];
 }
 
@@ -49,10 +49,30 @@ interface Props extends Shell {
     tags: string[];
 }
 
-export default function Show({ schema, task, computed, history, candidates, members, tags, ...shell }: Props) {
+export default function Show({ schema, task, computed, history, candidates: others, members, tags, ...shell }: Props) {
+    const candidates = [...shell.targets, ...others].filter(
+        (t, i, all) => t.id !== task.id && all.findIndex((x) => x.id === t.id) === i,
+    );
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
-    const url = `${base}/tasks/${task.number}`;
+    const url = `${base}/tasks/${task.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [running, setRunning] = useState<Command | null>(null);
+    const commands = schema.commands.filter((c) => !c.types || c.types.includes(task.type));
+    const run = (name: string, input: Json, onError?: (e: Record<string, string>) => void) =>
+        router.post(
+            `${url}/commands`,
+            { name, input },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setRunning(null);
+                    toast.success(`Ran ${name}`);
+                },
+                onError:
+                    onError ??
+                    ((e) => toast.error(`Couldn't run ${name}`, { description: Object.values(e).join(' ') })),
+            },
+        );
     const [pending, setPending] = useState<PendingMove | null>(null);
     const wf = workflowFor(schema, task.type);
 
@@ -112,11 +132,17 @@ export default function Show({ schema, task, computed, history, candidates, memb
     return (
         <AppShell
             shell={shell}
-            trail={task.parent ? [{ label: task.parent.key, href: `${base}/tasks/${task.parent.number}` }] : []}
+            trail={task.parent ? [{ label: task.parent.key, href: `${base}/tasks/${task.parent.key}` }] : []}
             title={task.key}
             titleMenu={[
                 { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
                 { label: 'Copy Key', icon: Copy, onSelect: () => copy(task.key, 'Key') },
+                ...commands.map((c, i) => ({
+                    label: c.input ? `${c.name}…` : c.name,
+                    icon: Play,
+                    separated: i === 0,
+                    onSelect: () => (c.input ? setRunning(c) : run(c.name, null)),
+                })),
                 { label: 'Delete', icon: Trash2, danger: true, separated: true, onSelect: () => setDeleting(true) },
             ]}
             actions={
@@ -137,6 +163,13 @@ export default function Show({ schema, task, computed, history, candidates, memb
             }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
+            <CommandDialog
+                command={running}
+                onClose={() => setRunning(null)}
+                members={members}
+                candidates={candidates}
+                run={run}
+            />
             <div className="flex min-h-full">
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
@@ -179,6 +212,13 @@ export default function Show({ schema, task, computed, history, candidates, memb
                                         Move to {st.label}
                                     </Button>
                                 ))}
+                        {commands.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />}
+                        {commands.map((c) => (
+                            <Button key={c.name} onClick={() => (c.input ? setRunning(c) : run(c.name, null))}>
+                                <Play size={14} aria-hidden="true" className="text-mute" />
+                                {c.input ? `${c.name}…` : c.name}
+                            </Button>
+                        ))}
                     </div>
 
                     <Row label="Description" error={errors.description}>
@@ -204,7 +244,7 @@ export default function Show({ schema, task, computed, history, candidates, memb
                     <h2 className="mt-2 border-b border-line pb-1 font-semibold">Activity</h2>
                     <ol className="flex flex-col gap-3">
                         {history.map((c) => (
-                            <HistoryEntry key={c.id} change={c} lines={describe(schema, task, c)} />
+                            <HistoryEntry key={c.id} change={c} lines={describe(schema, task, c, candidates)} />
                         ))}
                     </ol>
                 </section>
@@ -318,7 +358,7 @@ function FieldEditor({
 // text edit carries both versions, to show as a diff on request.
 type Line = (string | { value: string } | { edited: string; before: string; after: string })[];
 
-function describe(schema: Schema, task: Task, c: Change): Line[] {
+function describe(schema: Schema, task: Task, c: Change, tasks: TaskRef[]): Line[] {
     const label = (key: string) => {
         if (key.startsWith('fields.')) return schema.fields.find((f) => f.name === key.slice(7))?.label ?? key.slice(7);
         return key[0].toUpperCase() + key.slice(1);
@@ -326,6 +366,10 @@ function describe(schema: Schema, task: Task, c: Change): Line[] {
     const value = (key: string, v: unknown) => {
         const f = key.startsWith('fields.') ? schema.fields.find((x) => x.name === key.slice(7)) : undefined;
         if (f?.kind === 'select') return showValue(f, v);
+        if (f?.kind === 'task' && typeof v === 'number') {
+            const t = tasks.find((x) => x.id === v);
+            return t ? `${t.key} ${t.title}` : 'a deleted task';
+        }
         return Array.isArray(v) ? v.map(showOne).join(', ') : showOne(v);
     };
     const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
@@ -391,7 +435,11 @@ function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
     const edits = lines.flatMap((line, l) =>
         line.flatMap((part, i) => (typeof part === 'object' && 'edited' in part ? [{ id: `${l}:${i}`, ...part }] : [])),
     );
-    const who = change.actor ?? 'Someone';
+    const source = change.source;
+    const automation = source.kind === 'user' ? null : (source.name ?? `the ${source.kind}`);
+    const at = { job: 'Scheduled job', hook: 'Hook', command: 'Command' }[source.kind];
+    const who = change.actor ?? automation ?? 'Hectic';
+    const Icon = change.actor ? null : source.kind === 'job' ? Clock : Zap;
     const initials = who
         .split(/\s+/)
         .slice(0, 2)
@@ -428,13 +476,21 @@ function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
                 aria-hidden="true"
                 className="flex h-5 w-5 flex-none items-center justify-center bg-soft text-meta font-semibold text-mute"
             >
-                {initials}
+                {Icon ? <Icon size={12} /> : initials}
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-mute">
                 <div className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1">
-                        <span className="font-semibold text-fg">{who}</span> {render(lines[0], 0)}
-                        {change.source.kind === 'hook' && <> · by the hook at line {change.source.line}</>}
+                        <span className="font-semibold text-fg" title={change.actor ? undefined : at}>
+                            {who}
+                        </span>{' '}
+                        {render(lines[0], 0)}
+                        {change.actor && automation && (
+                            <>
+                                {' '}
+                                · by <span title={at}>{automation}</span>
+                            </>
+                        )}
                     </span>
                     <time
                         dateTime={change.createdAt}
@@ -487,4 +543,65 @@ function TextChange({ before, after }: { before: string; after: string }) {
 
 function diffWords(before: string, after: string): ['same' | 'removed' | 'added', string][] {
     return diffWordsWithSpace(before, after).map((c) => [c.added ? 'added' : c.removed ? 'removed' : 'same', c.value]);
+}
+
+// Asks for a command's input, then runs it.
+function CommandDialog({
+    command,
+    onClose,
+    members,
+    candidates,
+    run,
+}: {
+    command: Command | null;
+    onClose: () => void;
+    members: UserRef[];
+    candidates: TaskRef[];
+    run: (name: string, input: Json, onError: (e: Record<string, string>) => void) => void;
+}) {
+    const [value, setValue] = useState<unknown>(null);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [seen, setSeen] = useState<Command | null>(null);
+    if (command !== seen) {
+        setSeen(command);
+        setValue(null);
+        setErrors({});
+    }
+    const input = command?.input;
+    return (
+        <Modal open={command !== null} onOpenChange={(o) => !o && onClose()} title={command?.name ?? ''}>
+            {command && input && (
+                <form
+                    className="flex flex-col gap-3"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        run(command.name, toInput(input, value) as Json, setErrors);
+                    }}
+                >
+                    <Row label={input.label} error={errors.input}>
+                        <FieldInput
+                            field={input}
+                            value={value}
+                            onChange={(v) => setValue(asDisplay(input, v))}
+                            members={members}
+                            candidates={candidates}
+                        />
+                    </Row>
+                    {errors.change && <p className="text-danger">{errors.change}</p>}
+                    <div className="flex justify-end">
+                        <Button type="submit" variant="primary" hint="↵">
+                            Run
+                        </Button>
+                    </div>
+                </form>
+            )}
+        </Modal>
+    );
+}
+
+// An editor's output (ids) in the form it reads back: { id } objects.
+function asDisplay(field: Field, v: unknown): unknown {
+    if (field.kind !== 'user' && field.kind !== 'task') return v;
+    if (Array.isArray(v)) return v.map((id) => ({ id }));
+    return typeof v === 'number' ? { id: v } : null;
 }
