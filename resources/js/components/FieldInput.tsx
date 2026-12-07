@@ -4,6 +4,7 @@ import { MultiPicker, Picker } from './ui/combobox';
 import { TextArea, TextInput } from './ui/field';
 import { DateField, NumberField } from './ui/inputs';
 import { Select } from './ui/select';
+import { focusRing } from './ui/styles';
 
 /**
  * Edits one field. Values come in display form (users and work items as objects)
@@ -22,7 +23,8 @@ export function FieldInput({
     members: UserRef[];
     candidates?: WorkItemRef[];
 }) {
-    const { choices } = usePage<{ choices?: Record<string, number[]> }>().props;
+    const { choices, user } = usePage<{ choices?: Record<string, number[]>; user?: { handle: string } }>().props;
+    const me = members.find((m) => m.handle === user?.handle);
     switch (field.kind) {
         case 'text':
             return field.multiline ? (
@@ -75,18 +77,36 @@ export function FieldInput({
                           .filter((t) => !allowed || allowed.includes(t.id) || held.includes(t.id))
                           .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
                           .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
+            const toMe =
+                field.kind === 'user' && me && !held.includes(me.id) ? (
+                    <button
+                        type="button"
+                        onClick={() => onChange(field.multiple ? [...held, me.id] : me.id)}
+                        className={`self-start px-1 -mx-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+                    >
+                        Assign to me
+                    </button>
+                ) : null;
             if (field.multiple) {
                 const ids = Array.isArray(current) ? current.map((x) => String(x.id)) : [];
                 return (
-                    <MultiPicker
-                        options={options}
-                        value={ids}
-                        onChange={(next) => onChange(next.length ? next.map(Number) : null)}
-                    />
+                    <div className="flex flex-col gap-1">
+                        <MultiPicker
+                            options={options}
+                            value={ids}
+                            onChange={(next) => onChange(next.length ? next.map(Number) : null)}
+                        />
+                        {toMe}
+                    </div>
                 );
             }
             const id = current && !Array.isArray(current) ? String(current.id) : null;
-            return <Picker options={options} value={id} onChange={(v) => onChange(v === null ? null : Number(v))} />;
+            return (
+                <div className="flex flex-col gap-1">
+                    <Picker options={options} value={id} onChange={(v) => onChange(v === null ? null : Number(v))} />
+                    {toMe}
+                </div>
+            );
         }
         default:
             return <p className="text-mute">Not editable yet</p>;

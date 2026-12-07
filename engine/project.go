@@ -141,14 +141,8 @@ type View struct {
 	Columns   *Grouping
 	Swimlanes *Grouping
 	Sections  *Grouping
-	New       []NewButton
+	New       []string // the types it creates, the first by default
 	Line      int
-}
-
-// NewButton is a view's button for creating a work item of one type.
-type NewButton struct {
-	Type  string
-	Label string
 }
 
 // Grouping is a board's columns or swimlanes, or a list's sections: by an

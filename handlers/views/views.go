@@ -66,11 +66,7 @@ func Show(r *web.Request) *web.Response {
 	props["schema"] = scope.Schema(p)
 	props["members"] = members
 	props["items"] = rows
-	buttons := make([]map[string]any, len(view.New))
-	for i, b := range view.New {
-		buttons[i] = map[string]any{"type": b.Type, "label": b.Label}
-	}
-	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": buttons}
+	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": view.New}
 	if view.Sections != nil {
 		viewProps["sectionShow"] = view.Sections.Show
 	}
@@ -213,7 +209,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Group
 	case "status":
 		var out []group
 		seen := map[string]bool{}
-		for _, w := range orderedWorkflows(p) {
+		for _, w := range orderedWorkflows(p, view) {
 			for _, st := range w.Statuses {
 				if seen[st.Name] {
 					continue
@@ -443,8 +439,22 @@ func holds(stored any, id int64) bool {
 	return false
 }
 
-func orderedWorkflows(p *engine.Project) []*engine.Workflow {
+// orderedWorkflows are the workflows of the types the view's query names, or
+// every workflow, with the default first.
+func orderedWorkflows(p *engine.Project, view *engine.View) []*engine.Workflow {
 	ws := slices.Clone(p.Workflows)
+	for _, c := range view.Query {
+		if c.Key != "type" || c.Op != "in" {
+			continue
+		}
+		ws = slices.DeleteFunc(ws, func(w *engine.Workflow) bool {
+			return !slices.ContainsFunc(c.Values, func(t any) bool {
+				name, _ := t.(string)
+				f := p.WorkflowFor(name)
+				return f != nil && f.Name == w.Name
+			})
+		})
+	}
 	slices.SortStableFunc(ws, func(a, b *engine.Workflow) int {
 		return cmp.Compare(scope.B2i(b.Name == "default"), scope.B2i(a.Name == "default"))
 	})

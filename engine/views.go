@@ -57,25 +57,14 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.Swimlanes = d.grouping(p, o.at("swimlanes"), o.line, s)
 		}
 	}
-	for i, el := range o.list("new", false) {
-		path := index(o.at("new"), i)
-		var b NewButton
-		if name, ok := el.(string); ok {
-			b.Type = name
-		} else if eo := d.entry(path, o.line, el, `a type name, or { "bug", label = "Report a Bug" }`); eo != nil {
-			b.Type, _ = eo.positional()
-			b.Label = eo.str("label", false)
-			eo.done()
+	if v := o.get("new"); v != nil {
+		for i, name := range d.nameList(o.line, o.at("new"), v) {
+			if p.Type(name) == nil {
+				d.addf(o.line, index(o.at("new"), i), "no type named %q", name)
+				continue
+			}
+			view.New = append(view.New, name)
 		}
-		t := p.Type(b.Type)
-		if t == nil {
-			d.addf(o.line, path, "no type named %q", b.Type)
-			continue
-		}
-		if b.Label == "" {
-			b.Label = "New " + t.Label
-		}
-		view.New = append(view.New, b)
 	}
 	if g := o.get("sections"); g != nil {
 		if view.Layout == BoardLayout {

@@ -38,25 +38,20 @@ home = "board",
 | `columns` | name or list | required for `board` | See [Columns](#columns). |
 | `swimlanes` | name or list | none | `board` only. Rows across the columns, given like `columns`. |
 | `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
-| `new` | list of types | one "New Work Item" | The view's create buttons. See [Creating Work Items](#creating-work-items). |
+| `new` | list of types | every type | The types the view creates, the first by default. See [Creating Work Items](#creating-work-items). |
 
 ## Creating Work Items
 
-`new` lists the view's create buttons, in order. Each is a type, or a type with its own label:
+`new` lists the types a view creates. The first is the default; the others are a choice when creating.
 
 ```lua
 plan = h.view {
   label = "Plan",
   layout = "backlog",
-  new = { "feature", "bug", { "release", label = "Plan a Release" } },
+  new = { "feature", "bug", "release" },
   ...
 },
 ```
-
-- Each button opens a dialog for its type, named after the button ("New Feature", "Plan a Release"), without a type picker. Without `label`, a button reads "New" and the type's label.
-- The first button is the primary one, on the C key.
-- A view without `new` has one "New Work Item" button, whose dialog asks for the type.
-- Each section and each board cell that holds the first type's first status ends with a row to create one there. The new work item starts with what dropping a work item there would set: "New Story" in Sprint 3 is planned into Sprint 3; in a board's Alex swimlane it is assigned to Alex. Hooks and `requires` check it as they check any new work item.
 
 ## Layouts
 
@@ -74,7 +69,7 @@ Each view keeps its own order. Moving a work item in one backlog or board does n
 columns = "status",
 ```
 
-One column for each value: each status in workflow order, each option of a select field, each person, each tag, or each parent work item. Works for `status`, `tags`, `parent`, and `f.select`, `f.user` and `f.work_item` fields.
+One column for each value: each status of the workflows of the types the query names (every workflow when it names none), in workflow order, each option of a select field, each person, each tag, or each parent work item. Works for `status`, `tags`, `parent`, and `f.select`, `f.user` and `f.work_item` fields.
 
 - `parent`: one column per work item the view's work items are children of.
 - `f.work_item`: one column per work item the view's work items point to, and, when the field has `to`, per open work item of those types: every sprint not yet over, say. A work item is open while its status has a transition out of it.
@@ -175,6 +170,5 @@ backlog = h.view {
 
 - Each section heads its rows with its name and how many work items it holds. When `show` lists a number field, the first one is totalled.
 - Dragging a row into another section sets that section's value, the same way a drop on a column does, through hooks, guards and `requires`.
-- Sections by `parent` or an `f.work_item` field show the target work item's title, which opens it, then its `show`: "Sprint 2 Active · Ends Dec 10, 2026 · 4 work items · 16 points". Dates read with their field's label. Add `"key"` to `show` to put the key before the title.
+- Sections by `parent` or an `f.work_item` field are headed by the target work item's title, then its `show`: "Sprint 2 Active · Ends Dec 10, 2026 · 4 items · 16 points". Dates read with their field's label. Add `"key"` to `show` to put the key before the title.
 - A list keeps its `sort` within each section.
-- Collapsing a section is remembered in the viewer's browser.
