@@ -16,13 +16,13 @@ import (
 
 func TestModulesLoadByName(t *testing.T) {
 	res := mustProbe(t, `
-		local names = { "hectic", "hectic.fields", "hectic.query", "hectic.time", "hectic.tasks", "hectic.cycles", "hectic.users" }
+		local names = { "hectic", "hectic.fields", "hectic.query", "hectic.time", "hectic.tasks", "hectic.users" }
 		local out = {}
 		for _, name in names do
 			table.insert(out, type(require(name)))
 		end
 		return table.concat(out, ",")`, nil)
-	if res[0] != "table,table,table,table,table,table,table" {
+	if res[0] != "table,table,table,table,table,table" {
 		t.Fatalf("got %v", res)
 	}
 }
@@ -36,12 +36,11 @@ func TestRequireGivesTheSameModule(t *testing.T) {
 
 func TestModuleContents(t *testing.T) {
 	tests := map[string][]string{
-		"hectic":        {"project", "workflow", "cycle_kind", "view", "command", "before", "after", "schedule"},
-		"hectic.fields": {"text", "number", "select", "date", "list", "user", "task", "cycle", "computed", "assignee", "due", "estimate"},
+		"hectic":        {"project", "workflow", "view", "command", "before", "after", "schedule", "timed"},
+		"hectic.fields": {"text", "number", "select", "date", "list", "user", "task", "computed", "assignee", "due", "estimate"},
 		"hectic.query":  {"ne", "lt", "lte", "gt", "gte", "none", "me", "now", "today"},
 		"hectic.time":   {"hours", "days", "weeks"},
 		"hectic.tasks":  {"find", "count", "create"},
-		"hectic.cycles": {"find", "count", "create"},
 		"hectic.users":  {"get"},
 	}
 	for module, names := range tests {
@@ -193,9 +192,6 @@ func TestDataModulesAreRuntimeOnly(t *testing.T) {
 		`tasks.find { status = "todo" }`,
 		`tasks.count {}`,
 		`tasks.create { type = "task", title = "x" }`,
-		`cycles.find {}`,
-		`cycles.count {}`,
-		`cycles.create { kind = "sprint" }`,
 		`users.get("dvjn")`,
 	} {
 		t.Run(call, func(t *testing.T) {
@@ -217,8 +213,8 @@ func TestDataModulesInsideAViewDeclaration(t *testing.T) {
 func TestDeclarationsAreLoadOnly(t *testing.T) {
 	for _, call := range []string{
 		`h.view { label = "V", layout = "list" }`,
-		`h.before("task.create", function() end)`,
-		`h.schedule("hourly", function() end)`,
+		`h.before { name = "Hook", on = "task.create", run = function() end }`,
+		`h.schedule { name = "Hook", when = "hourly", run = function() end }`,
 		`f.text { label = "x" }`,
 		`f.assignee {}`,
 	} {
@@ -321,11 +317,8 @@ func TestDeclarationsCheckTheirArguments(t *testing.T) {
 	tests := map[string]struct{ code, msg string }{
 		"h.workflow string":   {`h.workflow "default"`, "h.workflow takes a table"},
 		"h.view nothing":      {`h.view()`, "h.view takes a table"},
-		"h.before no event":   {`h.before(function() end)`, "h.before takes an event name first"},
-		"h.after bad filter":  {`h.after("task.create", "done", function() end)`, "h.after takes a filter table or nothing"},
-		"h.after no function": {`h.after("task.create", {})`, "h.after takes a function last"},
-		"h.schedule no when":  {`h.schedule(function() end)`, "h.schedule takes when it runs first"},
-		"h.schedule no fn":    {`h.schedule("hourly")`, "h.schedule takes a function last"},
+		"h.before no table":   {`h.before("task.create", function() end)`, "h.before takes a table"},
+		"h.schedule no table": {`h.schedule("hourly", function() end)`, "h.schedule takes a table"},
 		"f.text string":       {`f.text "Notes"`, "f.text takes a table"},
 		"f.assignee string":   {`f.assignee "me"`, "f.assignee takes a table"},
 		"q.lt nothing":        {`q.lt()`, "q.lt takes a value to compare with"},

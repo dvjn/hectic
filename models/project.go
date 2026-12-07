@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/db"
+)
 
 // Project is a project of a workspace. Key and Name are copied from its
 // config, whose versions are its ProjectConfigs; ConfigVersion is the one in
@@ -12,9 +16,12 @@ type Project struct {
 	Name          string `json:"name"`
 	ConfigVersion int    `json:"config_version"`
 	// NextTaskNumber is the number the project's next task gets.
-	NextTaskNumber int       `json:"next_task_number" db:",default"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	NextTaskNumber int `json:"next_task_number" db:",default"`
+	// NextTypeNumbers is the number the next task of each type with a key of
+	// its own gets, by that key.
+	NextTypeNumbers db.JSON[map[string]int] `json:"next_type_numbers" db:",default"`
+	CreatedAt       time.Time               `json:"created_at"`
+	UpdatedAt       time.Time               `json:"updated_at"`
 
 	Workspace *Workspace      `json:"workspace,omitzero" model:"belongs_to"`
 	Configs   []ProjectConfig `json:"configs,omitzero" model:"has_many"`

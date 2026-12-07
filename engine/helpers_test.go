@@ -20,7 +20,6 @@ local f = require("hectic.fields")
 local q = require("hectic.query")
 local time = require("hectic.time")
 local tasks = require("hectic.tasks")
-local cycles = require("hectic.cycles")
 local users = require("hectic.users")
 `
 

@@ -7,6 +7,8 @@ import {
     ComboboxContent,
     ComboboxCreate,
     ComboboxEmpty,
+    ComboboxGroup,
+    ComboboxGroupLabel,
     ComboboxInput,
     ComboboxItem,
     ComboboxItemIndicator,
@@ -16,19 +18,43 @@ import {
 import type { Option } from './select';
 import { control, fade, focusRing, item, popup } from './styles';
 
+function Item({ o }: { o: Option }) {
+    return (
+        <ComboboxItem value={o.value} label={o.label} className={item}>
+            <span className="flex-1 truncate">{o.label}</span>
+            <ComboboxItemIndicator className="text-accent-text">
+                <Check size={14} aria-hidden="true" />
+            </ComboboxItemIndicator>
+        </ComboboxItem>
+    );
+}
+
 function List({ options, onCreate }: { options: Option[]; onCreate?: (query: string) => void }) {
+    const groups: { label: string; options: Option[] }[] = [];
+    for (const o of options) {
+        const last = groups.at(-1);
+        if (o.group && last?.label === o.group) last.options.push(o);
+        else if (o.group) groups.push({ label: o.group, options: [o] });
+    }
     return (
         <ComboboxContent className={`${popup} ${fade} max-h-(--available-height) min-w-(--anchor-width) overflow-auto`}>
             {!onCreate && <ComboboxEmpty className="px-2 py-1.5 text-mute">Nothing matches.</ComboboxEmpty>}
             <ComboboxList>
-                {options.map((o) => (
-                    <ComboboxItem key={o.value} value={o.value} label={o.label} className={item}>
-                        <span className="flex-1 truncate">{o.label}</span>
-                        <ComboboxItemIndicator className="text-accent-text">
-                            <Check size={14} aria-hidden="true" />
-                        </ComboboxItemIndicator>
-                    </ComboboxItem>
+                {groups.map((g) => (
+                    <ComboboxGroup key={g.label}>
+                        <ComboboxGroupLabel className="px-2 pt-2 pb-1 text-meta text-mute">
+                            {g.label}
+                        </ComboboxGroupLabel>
+                        {g.options.map((o) => (
+                            <Item key={o.value} o={o} />
+                        ))}
+                    </ComboboxGroup>
                 ))}
+                {options
+                    .filter((o) => !o.group)
+                    .map((o) => (
+                        <Item key={o.value} o={o} />
+                    ))}
                 {onCreate && (
                     <ComboboxCreate minLength={1} onCreate={(q) => onCreate(q.trim())} className={item}>
                         {(state) => (

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -25,6 +26,61 @@ func FindTasks(ctx context.Context, project *models.Project, q engine.Query, vie
 	return b.OrderBy("id").Get(ctx)
 }
 
+// FindTasksBy is FindTasks in the order of opts.Sort, oldest first among
+// equals, cut at opts.Limit. Tasks without a value sort last either way.
+func FindTasksBy(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User, opts engine.FindOptions) ([]models.Task, error) {
+	b, err := taskQuery(ctx, project, q, viewer)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range opts.Sort {
+		desc := strings.HasPrefix(key, "-")
+		key = strings.TrimPrefix(key, "-")
+		expr, args, err := sortExpr(cfg.Project, key)
+		if err != nil {
+			return nil, err
+		}
+		dir := " asc"
+		if desc {
+			dir = " desc"
+		}
+		b = b.OrderByRaw(expr+dir+" nulls last", args...)
+	}
+	b = b.OrderBy("id")
+	if opts.Limit > 0 {
+		b = b.Limit(opts.Limit)
+	}
+	return b.Get(ctx)
+}
+
+// sortExpr is what a sort key orders by: select options in their declared
+// order, everything else by its value.
+func sortExpr(p *engine.Project, key string) (string, []any, error) {
+	if key == "key" {
+		return "prefix || lpad(number::text, 12, '0')", nil, nil
+	}
+	if f := p.Field(key); f != nil && f.Kind == engine.Select {
+		names := make([]string, len(f.Options))
+		for i, o := range f.Options {
+			names[i] = o.Name
+		}
+		list, _ := json.Marshal(names)
+		return "array_position(array(select jsonb_array_elements_text(?::jsonb)), fields->>?)", []any{string(list), key}, nil
+	}
+	col, err := columnFor(p, key)
+	if err != nil {
+		return "", nil, err
+	}
+	if col.multi {
+		return "", nil, fmt.Errorf("%s: lists can't be sorted", key)
+	}
+	return col.expr, col.args, nil
+}
+
 func CountTasks(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (int, error) {
 	b, err := taskQuery(ctx, project, q, viewer)
 	if err != nil {
@@ -39,8 +95,9 @@ func taskQuery(ctx context.Context, project *models.Project, q engine.Query, vie
 		return nil, err
 	}
 	b := model.Query[models.Task]().WhereEq("project_id", project.ID)
+	resolve := func(key string) (column, error) { return columnFor(cfg.Project, key) }
 	for _, c := range q {
-		sql, args, err := condition(ctx, project, cfg.Project, c, viewer)
+		sql, args, err := condition(ctx, project, resolve, c, viewer)
 		if err != nil {
 			return nil, err
 		}
@@ -49,22 +106,52 @@ func taskQuery(ctx context.Context, project *models.Project, q engine.Query, vie
 	return b, nil
 }
 
+// taskConditions is a query on tasks as SQL over the tasks table, for a
+// query nested in another: `{ sprint = { status = "active" } }`.
+func taskConditions(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (string, []any, error) {
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return "", nil, err
+	}
+	resolve := func(key string) (column, error) { return columnFor(cfg.Project, key) }
+	parts := []string{"project_id = ?"}
+	args := []any{project.ID}
+	for _, c := range q {
+		sql, a, err := condition(ctx, project, resolve, c, viewer)
+		if err != nil {
+			return "", nil, err
+		}
+		parts = append(parts, "("+sql+")")
+		args = append(args, a...)
+	}
+	return strings.Join(parts, " and "), args, nil
+}
+
 // A column is how a query key reads in SQL: a scalar compared with =, < and
 // so on, or a JSON array matched with @> (tags, lists, multiple fields).
 type column struct {
 	expr  string
 	args  []any
 	multi bool
-	kind  string // "text", "number", "date", "time", "id", "number_key"
+	kind  string // "text", "number", "date", "time", "user", "task"
 }
 
-func condition(ctx context.Context, project *models.Project, p *engine.Project, c engine.Cond, viewer *models.User) (string, []any, error) {
-	col, err := columnFor(p, c.Key)
+func condition(ctx context.Context, project *models.Project, resolve func(string) (column, error), c engine.Cond, viewer *models.User) (string, []any, error) {
+	col, err := resolve(c.Key)
 	if err != nil {
 		return "", nil, err
 	}
 	if c.Op == "where" {
-		return "", nil, fmt.Errorf("%s: queries on cycles aren't available yet", c.Key)
+		sql, args, err := taskConditions(ctx, project, c.Sub, viewer)
+		if err != nil {
+			return "", nil, fmt.Errorf("%s: %w", c.Key, err)
+		}
+		sub := "select id from tasks where " + sql
+		if col.multi {
+			return "exists (select 1 from jsonb_array_elements_text(" + col.expr + ") linked where linked::bigint in (" + sub + "))",
+				append(col.args, args...), nil
+		}
+		return col.expr + " in (" + sub + ")", append(col.args, args...), nil
 	}
 
 	values := make([]any, len(c.Values))
@@ -115,7 +202,7 @@ func (col column) equals(v any) (string, []any) {
 func columnFor(p *engine.Project, key string) (column, error) {
 	switch key {
 	case "key":
-		return column{expr: "number", kind: "number_key"}, nil
+		return column{expr: "(case when prefix = '' then ? else prefix end) || '-' || number", args: []any{p.Key}, kind: "text"}, nil
 	case "title", "type", "status":
 		return column{expr: key, kind: "text"}, nil
 	case "tags":
@@ -130,6 +217,11 @@ func columnFor(p *engine.Project, key string) (column, error) {
 	if f == nil {
 		return column{}, fmt.Errorf("%s: unknown key", key)
 	}
+	return fieldColumn(f)
+}
+
+func fieldColumn(f *engine.Field) (column, error) {
+	key := f.Name
 	switch f.Kind {
 	case engine.Text, engine.Select:
 		return column{expr: "fields->>?", args: []any{key}, kind: "text"}, nil
@@ -178,17 +270,11 @@ func sqlValue(ctx context.Context, project *models.Project, col column, v any, v
 		case "user":
 			return idOf(ctx, model.Query[models.User]().WhereEq("handle", x))
 		case "task":
-			number, ok := keyNumber(project, x)
+			prefix, number, ok := ParseKey(project, x)
 			if !ok {
 				return int64(0), nil
 			}
-			return idOf(ctx, model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("number", number))
-		case "number_key":
-			number, ok := keyNumber(project, x)
-			if !ok {
-				return int64(0), nil
-			}
-			return int64(number), nil
+			return idOf(ctx, model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", number))
 		}
 		return x, nil
 	}
@@ -206,12 +292,29 @@ func idOf[T any](ctx context.Context, q *model.Builder[T]) (any, error) {
 	return ids[0], nil
 }
 
-// keyNumber reads the number from one of the project's task keys.
-func keyNumber(project *models.Project, key string) (int, bool) {
-	rest, ok := strings.CutPrefix(key, project.Key+"-")
-	if !ok {
-		return 0, false
+// ParseKey reads one of the project's task keys: its prefix as tasks store
+// it (empty for the project's own) and its number.
+func ParseKey(project *models.Project, key string) (string, int, bool) {
+	i := strings.LastIndex(key, "-")
+	if i <= 0 {
+		return "", 0, false
 	}
-	n, err := strconv.Atoi(rest)
-	return n, err == nil && n > 0
+	n, err := strconv.Atoi(key[i+1:])
+	if err != nil || n < 1 {
+		return "", 0, false
+	}
+	prefix := key[:i]
+	if prefix == project.Key {
+		prefix = ""
+	}
+	return prefix, n, true
+}
+
+// FindTaskByKey is the project's task with this key, or sql.ErrNoRows.
+func FindTaskByKey(ctx context.Context, project *models.Project, key string) (models.Task, error) {
+	prefix, n, ok := ParseKey(project, key)
+	if !ok {
+		return models.Task{}, sql.ErrNoRows
+	}
+	return model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", n).First(ctx)
 }

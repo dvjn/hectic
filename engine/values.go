@@ -49,6 +49,7 @@ func (r Relative) String() string {
 type Task struct {
 	ID              int64
 	Key             string
+	Number          int
 	Title           string
 	Description     string // empty: none
 	Type            string
@@ -75,8 +76,9 @@ type Edits struct {
 }
 
 // Change is what hooks and guards are told about the change they run on.
+// Old is the *Task as it was saved before it.
 type Change struct {
-	Old        *Task
+	Old        any
 	From, To   string
 	Transition string
 	Comment    string
@@ -212,7 +214,7 @@ func toWire(v any) any {
 	case Change:
 		m := map[string]any{"source": toWire(x.Source)}
 		if x.Old != nil {
-			m["old"] = x.Old.wire()
+			m["old"] = toWire(x.Old)
 		}
 		for k, v := range map[string]string{"from": x.From, "to": x.To, "transition": x.Transition, "comment": x.Comment} {
 			if v != "" {
@@ -256,6 +258,7 @@ func (t Task) wire() map[string]any {
 		"full":              true,
 		"id":                t.ID,
 		"key":               t.Key,
+		"number":            t.Number,
 		"title":             t.Title,
 		"type":              t.Type,
 		"status":            t.Status,

@@ -1,5 +1,6 @@
 // Package views shows a project's views as their config declares them:
-// lists, backlogs, and boards with columns and swimlanes.
+// lists and backlogs, split into sections or not, and boards with columns
+// and swimlanes.
 package views
 
 import (
@@ -39,8 +40,7 @@ func Show(r *web.Request) *web.Response {
 	view := views[i]
 
 	user := models.CurrentUser(r)
-	query, skipped := withoutCycles(p, view.Query)
-	tasks, err := actions.FindTasks(r, s.Project, query, user)
+	tasks, err := actions.FindTasks(r, s.Project, view.Query, user)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -66,8 +66,15 @@ func Show(r *web.Request) *web.Response {
 	props["schema"] = scope.Schema(p)
 	props["members"] = members
 	props["tasks"] = rows
-	props["view"] = map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show}
-	props["skipped"] = skipped
+	buttons := make([]map[string]any, len(view.New))
+	for i, b := range view.New {
+		buttons[i] = map[string]any{"type": b.Type, "label": b.Label}
+	}
+	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": buttons}
+	if view.Sections != nil {
+		viewProps["sectionShow"] = view.Sections.Show
+	}
+	props["view"] = viewProps
 	if view.Layout == engine.BoardLayout {
 		board, err := buildBoard(r, s, view, tasks, members, user)
 		if err != nil {
@@ -75,22 +82,14 @@ func Show(r *web.Request) *web.Response {
 		}
 		props["board"] = board
 	}
-	return inertia.Render("Views/Show", props)
-}
-
-// withoutCycles drops conditions on cycles, which can't run until cycles
-// exist, and names what it dropped.
-func withoutCycles(p *engine.Project, q engine.Query) (engine.Query, []string) {
-	var out engine.Query
-	var skipped []string
-	for _, c := range q {
-		if f := p.Field(c.Key); c.Op == "where" || (f != nil && f.Kind == engine.Cycle) {
-			skipped = append(skipped, c.Key)
-			continue
+	if view.Sections != nil {
+		sections, err := buildSections(r, s, view, tasks, members, user)
+		if err != nil {
+			return web.Fail(err)
 		}
-		out = append(out, c)
+		props["sections"] = sections
 	}
-	return out, skipped
+	return inertia.Render("Views/Show", props)
 }
 
 func addComputed(r *web.Request, s *scope.Project, view *engine.View, tasks []models.Task, rows []map[string]any) error {
@@ -118,13 +117,42 @@ func addComputed(r *web.Request, s *scope.Project, view *engine.View, tasks []mo
 	return nil
 }
 
-// A group is one column or swimlane: which tasks it holds, the statuses a
-// drop can move a card into, and the attributes and fields a drop sets.
+// A group is one column, swimlane or section: which tasks it holds, the
+// statuses a drop can move a task into, and the attributes and fields a
+// drop sets.
 type group struct {
 	Label    string         `json:"label"`
 	Statuses []string       `json:"statuses,omitempty"`
 	Drop     map[string]any `json:"drop"`
-	match    func(t *models.Task) bool
+	// Task is the task the group stands for, when grouped by parent or a
+	// task field, for its heading.
+	Task  map[string]any `json:"task,omitempty"`
+	match func(t *models.Task) bool
+}
+
+type section struct {
+	group
+	Tasks []int64 `json:"tasks"`
+}
+
+// buildSections puts each task in the first section it matches, keeping the
+// view's order within each.
+func buildSections(r *web.Request, s *scope.Project, view *engine.View, tasks []models.Task, members []map[string]any, user *models.User) ([]section, error) {
+	gs, err := groups(r, s, view, view.Sections, tasks, members, user)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]section, len(gs))
+	for i, g := range gs {
+		out[i] = section{group: g, Tasks: []int64{}}
+	}
+	for t := range tasks {
+		task := &tasks[t]
+		if i := slices.IndexFunc(gs, func(g group) bool { return g.match(task) }); i >= 0 {
+			out[i].Tasks = append(out[i].Tasks, task.ID)
+		}
+	}
+	return out, nil
 }
 
 func buildBoard(r *web.Request, s *scope.Project, view *engine.View, tasks []models.Task, members []map[string]any, user *models.User) (map[string]any, error) {
@@ -212,20 +240,20 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Group
 		}
 		return append(out, group{Label: "No Tags", match: func(t *models.Task) bool { return len(t.Tags.V) == 0 }}), nil
 	case "parent":
-		var ids []int64
+		var held []int64
 		for _, t := range tasks {
-			if t.ParentID != nil && !slices.Contains(ids, *t.ParentID) {
-				ids = append(ids, *t.ParentID)
+			if t.ParentID != nil {
+				held = append(held, *t.ParentID)
 			}
 		}
-		parents, err := model.Query[models.Task]().WhereIn("id", ids).OrderBy("id").Get(r)
+		parents, rows, err := targets(r, s, g, held, nil, user)
 		if err != nil {
 			return nil, err
 		}
 		var out []group
 		for _, pt := range parents {
 			id := pt.ID
-			out = append(out, group{Label: pt.Key(s.Project) + " " + pt.Title, Drop: map[string]any{"parent_id": id},
+			out = append(out, group{Label: pt.Title, Drop: map[string]any{"parent_id": id}, Task: rows[id],
 				match: func(t *models.Task) bool { return t.ParentID != nil && *t.ParentID == id }})
 		}
 		return append(out, group{Label: "No Parent", match: func(t *models.Task) bool { return t.ParentID == nil }}), nil
@@ -254,10 +282,83 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Group
 			}
 			out = append(out, group{Label: m["name"].(string), Drop: drop, match: func(t *models.Task) bool { return holds(t.Fields.V[f.Name], id) }})
 		}
+	case engine.TaskKind:
+		var held []int64
+		for _, t := range tasks {
+			held = append(held, ids(t.Fields.V[f.Name])...)
+		}
+		found, rows, err := targets(r, s, g, held, f.To, user)
+		if err != nil {
+			return nil, err
+		}
+		for _, pt := range found {
+			id := pt.ID
+			drop := map[string]any{"fields": map[string]any{f.Name: id}}
+			if f.Multiple {
+				drop = nil
+			}
+			out = append(out, group{Label: pt.Title, Drop: drop, Task: rows[id],
+				match: func(t *models.Task) bool { return holds(t.Fields.V[f.Name], id) }})
+		}
 	default:
 		return []group{{Label: f.Label + " (not available yet)", match: func(*models.Task) bool { return true }}}, nil
 	}
 	return append(out, none), nil
+}
+
+// targets are the tasks a grouping by parent or a task field makes groups
+// for: those the view's tasks point to (held), and either the grouping's
+// own `tasks` query or, by default, the open tasks of the types the field
+// points to. A task is open while its status has a way out. rows are their
+// props for the groups' headings.
+func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64, to []string, user *models.User) ([]models.Task, map[int64]map[string]any, error) {
+	var found []models.Task
+	var err error
+	p := s.Config.Project
+	switch {
+	case g.Targets != nil:
+		found, err = actions.FindTasks(r, s.Project, g.Targets, user)
+	case len(to) > 0:
+		found, err = model.Query[models.Task]().WhereEq("project_id", s.Project.ID).WhereIn("type", to).OrderBy("id").Get(r)
+		found = slices.DeleteFunc(found, func(t models.Task) bool { return !open(p.WorkflowFor(t.Type), t.Status) })
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var missing []int64
+	for _, id := range held {
+		if !slices.ContainsFunc(found, func(t models.Task) bool { return t.ID == id }) && !slices.Contains(missing, id) {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		more, err := model.Query[models.Task]().WhereEq("project_id", s.Project.ID).WhereIn("id", missing).Get(r)
+		if err != nil {
+			return nil, nil, err
+		}
+		found = append(found, more...)
+	}
+	slices.SortFunc(found, func(a, b models.Task) int { return cmp.Compare(a.ID, b.ID) })
+	rows := map[int64]map[string]any{}
+	if len(g.Show) > 0 && len(found) > 0 {
+		list, err := scope.Tasks(r, s.Project, p, found)
+		if err != nil {
+			return nil, nil, err
+		}
+		for i, t := range found {
+			rows[t.ID] = list[i]
+		}
+	}
+	return found, rows, nil
+}
+
+func open(w *engine.Workflow, status string) bool {
+	if w == nil {
+		return false
+	}
+	return slices.ContainsFunc(w.Transitions, func(t *engine.Transition) bool {
+		return t.From == nil || slices.Contains(t.From, status)
+	})
 }
 
 // trimStatuses keeps the status columns the view's tasks can be in: those
@@ -281,11 +382,9 @@ func trimStatuses(columns []group, view *engine.View, tasks []models.Task) []gro
 // declared columns or lanes each run their `where` with the view's query;
 // a task shows in the first one it matches.
 func declared(r *web.Request, s *scope.Project, view *engine.View, cols []engine.Column, user *models.User) ([]group, error) {
-	base, _ := withoutCycles(s.Config.Project, view.Query)
 	var out []group
 	for _, c := range cols {
-		where, _ := withoutCycles(s.Config.Project, c.Where)
-		found, err := actions.FindTasks(r, s.Project, append(slices.Clone(base), where...), user)
+		found, err := actions.FindTasks(r, s.Project, append(slices.Clone(view.Query), c.Where...), user)
 		if err != nil {
 			return nil, err
 		}
@@ -318,6 +417,20 @@ func dropProps(d *engine.Drop) map[string]any {
 		out["fields"] = fields
 	}
 	return out
+}
+
+func ids(stored any) []int64 {
+	switch x := stored.(type) {
+	case float64:
+		return []int64{int64(x)}
+	case []any:
+		var out []int64
+		for _, v := range x {
+			out = append(out, ids(v)...)
+		}
+		return out
+	}
+	return nil
 }
 
 func holds(stored any, id int64) bool {
@@ -359,7 +472,7 @@ func sortTasks(p *engine.Project, tasks []models.Task, keys []string) {
 func compare(p *engine.Project, key string, a, b *models.Task) int {
 	switch key {
 	case "key":
-		return cmp.Compare(a.Number, b.Number)
+		return cmp.Or(cmp.Compare(a.Prefix, b.Prefix), cmp.Compare(a.Number, b.Number))
 	case "title":
 		return cmp.Compare(a.Title, b.Title)
 	case "created_at":

@@ -40,7 +40,7 @@ func TestProjectsAreCreatedFromTheExampleConfigs(t *testing.T) {
 	}
 
 	slices.Sort(keys)
-	if strings.Join(keys, " ") != "CRM MOBILE SHOP" {
+	if strings.Join(keys, " ") != "CRM LIB MOBILE SHOP WEB" {
 		t.Fatalf("keys %v", keys)
 	}
 }
@@ -51,8 +51,18 @@ func TestTheSeederLoadsTheExampleProjects(t *testing.T) {
 	client.Seed("database")
 
 	client.AssertDatabaseHas("users", db.Values{"handle": "test"})
-	client.AssertDatabaseCount("projects", 3)
+	client.AssertDatabaseCount("projects", 5)
 	client.AssertDatabaseHas("projects", db.Values{"key": "SHOP", "config_version": 1})
+	// Time-boxes are tasks of their own types, keyed and named on their own.
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Sprint 1", "prefix": "SPRINT", "number": 1, "status": "done"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Sprint 2", "prefix": "SPRINT", "number": 2, "status": "active"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "2.1", "prefix": "REL", "status": "shipped"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "2.2", "prefix": "REL", "status": "open"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Cycle 1", "prefix": "CYCLE", "status": "running"})
+	// The CRM cycle started, so the pitch bet on it is being built, scopes and all.
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Shared Inbox for Sales Emails", "status": "building"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Threading by Contact", "status": "downhill"})
+	client.AssertDatabaseHas("tasks", db.Values{"title": "Content Freeze", "status": "reached"})
 }
 
 func TestABrokenConfigCreatesNothing(t *testing.T) {

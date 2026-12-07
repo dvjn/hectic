@@ -12,6 +12,7 @@ import (
 	"app/handlers/oidcsessions"
 	"app/handlers/projectconfigs"
 	"app/handlers/projects"
+	"app/handlers/taskcommands"
 	"app/handlers/taskmoves"
 	"app/handlers/tasks"
 	"app/handlers/views"
@@ -40,6 +41,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Patch("/w/{workspace}/{project}/tasks/{task}", tasks.Update)
 		route.Delete("/w/{workspace}/{project}/tasks/{task}", tasks.Destroy)
 		route.Post("/w/{workspace}/{project}/tasks/{task}/moves", taskmoves.Store)
+		route.Post("/w/{workspace}/{project}/tasks/{task}/commands", taskcommands.Store)
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

@@ -4,9 +4,6 @@ package taskmoves
 import (
 	"context"
 
-	"strconv"
-
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -29,11 +26,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	number, err := strconv.Atoi(r.PathValue("task"))
-	if err != nil {
-		return web.Fail(err)
-	}
-	task, err := model.Query[models.Task]().WhereEq("project_id", s.Project.ID).WhereEq("number", number).First(r)
+	task, err := s.Task(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -46,7 +39,7 @@ func Store(r *web.Request) *web.Response {
 	if in.View != "" {
 		ctx = actions.FromView(ctx, in.View)
 	}
-	err = actions.TransitionTask(ctx, s.Project, models.CurrentUser(r), &task, actions.Move{
+	err = actions.TransitionTask(ctx, s.Project, models.CurrentUser(r), task, actions.Move{
 		To: in.To, Via: in.Via, Comment: in.Comment, Description: in.Description, Tags: in.Tags, Fields: in.Fields,
 	})
 	if err != nil {

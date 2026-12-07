@@ -103,7 +103,6 @@ func TestWorkflowDecodes(t *testing.T) {
 
 func TestFieldsDecode(t *testing.T) {
 	cfg := load(t, configWith(`types = { story = { label = "Story" }, task = { label = "Task" } },`, defaultWorkflows, `
-  cycles = { sprint = h.cycle_kind { label = "Sprint" } },
   fields = {
     notes = f.text { label = "Notes", multiline = true, required = true },
     points = f.number { label = "Points", min = 0, max = 13, integer = true, types = { "story" } },
@@ -112,7 +111,6 @@ func TestFieldsDecode(t *testing.T) {
     steps = f.list { label = "Steps", min = 1, max = 5 },
     owner = f.user { label = "Owner", multiple = true },
     epic = f.task { label = "Epic", to = "story" },
-    sprint = f.cycle { label = "Sprint", kind = "sprint" },
     age = f.computed { label = "Age", value = function() return 1 end },
   },`))
 	p := cfg.Project
@@ -133,7 +131,6 @@ func TestFieldsDecode(t *testing.T) {
 	check("steps", steps.Kind == engine.List && *steps.Min == 1 && *steps.Max == 5)
 	check("owner", p.Field("owner").Kind == engine.UserKind && p.Field("owner").Multiple)
 	check("epic", p.Field("epic").Kind == engine.TaskKind && fmt.Sprint(p.Field("epic").To) == "[story]")
-	check("sprint", p.Field("sprint").Kind == engine.Cycle && p.Field("sprint").CycleKind == "sprint")
 	check("age", p.Field("age").Kind == engine.Computed && p.Field("age").Value != "")
 }
 
@@ -152,26 +149,6 @@ func TestFieldLines(t *testing.T) {
 	}
 }
 
-func TestCycleKindsDecode(t *testing.T) {
-	cfg := load(t, config(`
-  cycles = {
-    sprint = h.cycle_kind {
-      label = "Sprint",
-      name = function(n) return ("Sprint %d"):format(n) end,
-      fields = { goal = f.text { label = "Goal", multiline = true }, follows = f.cycle { label = "Follows", kind = "sprint" } },
-    },
-    cooldown = h.cycle_kind { label = "Cool-Down" },
-  },`))
-	p := cfg.Project
-	if len(p.CycleKinds) != 2 || p.CycleKinds[0].Name != "cooldown" {
-		t.Fatalf("kinds %+v", p.CycleKinds)
-	}
-	s := p.CycleKind("sprint")
-	if s.NameFn == "" || len(s.Fields) != 2 || s.Field("goal") == nil || !s.Field("goal").Multiline || s.Field("follows").CycleKind != "sprint" {
-		t.Fatalf("sprint %+v", s)
-	}
-}
-
 func TestHooksJobsAndCommandsDecode(t *testing.T) {
 	src := configWith(`types = { story = { label = "Story" }, task = { label = "Task" } },`, `workflows = {
     default = h.workflow {
@@ -180,23 +157,20 @@ func TestHooksJobsAndCommandsDecode(t *testing.T) {
       transitions = { { "finish", label = "Finish", from = "doing", to = "done" }, { from = "*", to = "*" } },
     },
   },`, `
-  cycles = { sprint = h.cycle_kind { label = "Sprint", fields = { goal = f.text { label = "Goal" } } } },
   fields = { area = f.text { label = "Area" } },
   automations = {
-    h.before("task.create", function(task) end),
-    h.after("task.transition", { types = "story", from = { "todo" }, to = "done", transition = "finish" }, function(task, change) end),
-    h.before("task.update", { fields = { "area", "title" } }, function() end),
-    h.after("cycle.update", { kind = "sprint", fields = { "goal", "ends_on" } }, function() end),
-    h.after("cycle.end", { kind = "sprint" }, function() end),
-    h.schedule("weekly monday 09:30", function() end),
+    h.before { name = "Hook", on = "task.create", run = function(task) end },
+    h.after { name = "Hook", on = "task.transition", types = "story", from = { "todo" }, to = "done", transition = "finish", run = function(task, change) end },
+    h.before { name = "Hook", on = "task.update", fields = { "area", "title" }, run = function() end },
+    h.schedule { name = "Hook", when = "weekly monday 09:30", run = function() end },
     h.command { name = "Split", types = { "story" }, input = f.text { label = "Lines", multiline = true }, run = function(task, input) end },
   },`)
 	p := load(t, src).Project
-	if len(p.Hooks) != 5 || len(p.Jobs) != 1 || len(p.Commands) != 1 {
+	if len(p.Hooks) != 3 || len(p.Jobs) != 1 || len(p.Commands) != 1 {
 		t.Fatalf("hooks %d jobs %d commands %d", len(p.Hooks), len(p.Jobs), len(p.Commands))
 	}
 	create := p.Hooks[0]
-	if create.Phase != "before" || create.Event != "task.create" || create.Fn == "" || create.Line != lineOf(t, src, `h.before("task.create"`) {
+	if create.Phase != "before" || create.Event != "task.create" || create.Fn == "" || create.Line != lineOf(t, src, `h.before { name = "Hook", on = "task.create"`) {
 		t.Fatalf("create %+v", create)
 	}
 	tr := p.Hooks[1].Filter
@@ -205,9 +179,6 @@ func TestHooksJobsAndCommandsDecode(t *testing.T) {
 	}
 	if fmt.Sprint(p.Hooks[2].Filter.Fields) != "[area title]" {
 		t.Fatalf("update filter %+v", p.Hooks[2].Filter)
-	}
-	if fmt.Sprint(p.Hooks[3].Filter.Kinds, p.Hooks[3].Filter.Fields) != "[sprint] [goal ends_on]" {
-		t.Fatalf("cycle filter %+v", p.Hooks[3].Filter)
 	}
 	if j := p.Jobs[0]; j.When.Spec != "weekly monday 09:30" || j.When.Cron != "30 9 * * 1" || j.Fn == "" {
 		t.Fatalf("job %+v", j)
@@ -222,9 +193,9 @@ func TestFunctionsAreNumberedTheSameEveryLoad(t *testing.T) {
 	src := config(`
   fields = { age = f.computed { label = "Age", value = function() return 1 end } },
   automations = {
-    h.before("task.create", function() end),
-    h.after("task.create", function() end),
-    h.schedule("hourly", function() end),
+    h.before { name = "Hook", on = "task.create", run = function() end },
+    h.after { name = "Hook", on = "task.create", run = function() end },
+    h.schedule { name = "Hook", when = "hourly", run = function() end },
   },`)
 	a, b := load(t, src).Project, load(t, src).Project
 	refs := func(p *engine.Project) []engine.Handler {
@@ -245,19 +216,18 @@ func TestFunctionsAreNumberedTheSameEveryLoad(t *testing.T) {
 
 func TestViewsDecode(t *testing.T) {
 	src := configWith(`types = { story = { label = "Story" }, bug = { label = "Bug" } },`, defaultWorkflows, `
-  cycles = { sprint = h.cycle_kind { label = "Sprint" } },
   fields = {
     area = f.select { label = "Area", options = { { "api", label = "API" }, { "web", label = "Web" } } },
     owner = f.user { label = "Owner" },
     points = f.number { label = "Points" },
-    sprint = f.cycle { label = "Sprint", kind = "sprint" },
+    sprint = f.task { label = "Sprint", to = { "story" } },
     age = f.computed { label = "Age", value = function() return 1 end },
   },
   views = {
     board = h.view {
       label = "Board",
       layout = "board",
-      query = { type = { "story", "bug" }, sprint = { state = "running" } },
+      query = { type = { "story", "bug" }, sprint = { status = "doing" } },
       columns = {
         { label = "To Do", where = { status = "todo" } },
         { label = "Doing", where = { status = { "doing" }, area = "api" } },
@@ -284,7 +254,7 @@ func TestViewsDecode(t *testing.T) {
 	if board.Layout != engine.BoardLayout || board.Swimlanes.By != "owner" || len(board.Columns.Columns) != 4 {
 		t.Fatalf("board %+v", board)
 	}
-	if fmt.Sprintf("%+v", board.Query) != "[{Key:sprint Op:where Values:[] Sub:[{Key:state Op:in Values:[running] Sub:[]}]} {Key:type Op:in Values:[story bug] Sub:[]}]" {
+	if fmt.Sprintf("%+v", board.Query) != "[{Key:sprint Op:where Values:[] Sub:[{Key:status Op:in Values:[doing] Sub:[]}]} {Key:type Op:in Values:[story bug] Sub:[]}]" {
 		t.Fatalf("board query %+v", board.Query)
 	}
 	cols := board.Columns.Columns
@@ -324,7 +294,7 @@ func TestPresets(t *testing.T) {
     reviewer = f.assignee { label = "Reviewer", multiple = true },
   },
   automations = {
-    h.after("task.create", function() end),
+    h.after { name = "Hook", on = "task.create", run = function() end },
   },`)
 	p := load(t, src).Project
 	if a := p.Field("assignee"); a.Kind != engine.UserKind || a.Label != "Assignee" {
@@ -383,11 +353,11 @@ func TestUserWrittenPreset(t *testing.T) {
         label = "Reviewer",
         automations = function(name)
           return {
-            h.before("task.transition", { to = opts.on }, function(task)
+            h.before { name = "Hook", on = "task.transition", to = opts.on, run = function(task)
               if not task.fields[name] then
                 return false, "Pick a reviewer first"
               end
-            end),
+            end },
           }
         end,
       }
@@ -398,7 +368,7 @@ func TestUserWrittenPreset(t *testing.T) {
 		t.Fatalf("hooks %+v", p.Hooks)
 	}
 	// Declared in config code, the hook keeps its own line.
-	if p.Hooks[0].Line != lineOf(t, src, `h.before("task.transition"`) {
+	if p.Hooks[0].Line != lineOf(t, src, `h.before { name = "Hook", on = "task.transition"`) {
 		t.Fatalf("hook line %d", p.Hooks[0].Line)
 	}
 }
@@ -406,21 +376,6 @@ func TestUserWrittenPreset(t *testing.T) {
 func TestFieldAutomationsMustReturnAList(t *testing.T) {
 	expectProblems(t, config(`  fields = { notes = f.text { label = "Notes", automations = function() return 1 end } },`),
 		want{msg: "fields.notes: automations must return a list"})
-}
-
-func TestCycleFieldAutomations(t *testing.T) {
-	p := load(t, config(`
-  cycles = {
-    sprint = h.cycle_kind {
-      label = "Sprint",
-      fields = { goal = f.text { label = "Goal", automations = function(name)
-        return { h.before("cycle.update", { fields = { name } }, function() end) }
-      end } },
-    },
-  },`)).Project
-	if len(p.Hooks) != 1 || fmt.Sprint(p.Hooks[0].Filter.Fields) != "[goal]" {
-		t.Fatalf("hooks %+v", p.Hooks)
-	}
 }
 
 func TestQueriesTakeHandlesAndKeys(t *testing.T) {
@@ -434,12 +389,11 @@ func TestQueriesTakeHandlesAndKeys(t *testing.T) {
 	}
 }
 
-func TestCyclesAreNotGivenByName(t *testing.T) {
+func TestTaskFieldsTakeNestedQueries(t *testing.T) {
 	expectProblems(t, config(`
-  cycles = { sprint = h.cycle_kind { label = "Sprint" } },
-  fields = { sprint = f.cycle { label = "Sprint", kind = "sprint" } },
-  views = { v = h.view { label = "V", layout = "list", query = { sprint = 3 } } },`),
-		want{"v = h.view", "views.v.query.sprint", "must be a cycle, got a number"})
+  fields = { epic = f.task { label = "Epic" } },
+  views = { v = h.view { label = "V", layout = "list", query = { epic = { status = "closed" } } } },`),
+		want{"v = h.view", "views.v.query.epic.status", `no status named "closed"`})
 }
 
 func TestFieldStatuses(t *testing.T) {

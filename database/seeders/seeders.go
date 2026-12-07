@@ -2,6 +2,7 @@ package seeders
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"strings"
 
@@ -76,10 +77,33 @@ func database(ctx context.Context) error {
 		projects[project.Key] = project
 	}
 
-	for key, tasks := range map[string][]demoTask{"SHOP": shopDemo(ctx), "MOBILE": mobileDemo(), "CRM": crmDemo()} {
-		d := &demo{ctx: ctx, project: projects[key], people: people}
-		if err := d.seed(tasks, nil); err != nil {
+	// Each demo seeds its time-boxes, moves them to where their dates put
+	// them (start), then seeds the work, and may go on from there (then).
+	demos := []struct {
+		key   string
+		boxes []demoTask
+		start func(*demo) error
+		tasks []demoTask
+		then  func(*demo) error
+	}{
+		{key: "SHOP", tasks: shopDemo(ctx)},
+		{key: "MOBILE", boxes: mobileSprints, start: mobileStart, tasks: mobileDemo()},
+		{key: "CRM", boxes: crmCycles, tasks: crmDemo(), then: crmStart},
+		{key: "LIB", boxes: libReleases, start: libStart, tasks: libDemo()},
+		{key: "WEB", tasks: webDemo(ctx)},
+	}
+	for _, p := range demos {
+		d := &demo{ctx: ctx, project: projects[p.key], people: people}
+		if err := d.seed(p.boxes, nil); err != nil {
 			return err
+		}
+		for _, step := range []func(*demo) error{p.start, func(d *demo) error { return d.seed(p.tasks, nil) }, p.then} {
+			if step == nil {
+				continue
+			}
+			if err := step(d); err != nil {
+				return fmt.Errorf("%s: %w", p.key, err)
+			}
 		}
 	}
 	return nil

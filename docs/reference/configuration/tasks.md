@@ -4,8 +4,9 @@
 
 | Attribute | Type | Writable | Meaning |
 | --- | --- | --- | --- |
-| `key` | string | no | `APP-12`. |
-| `title` | string | yes | Never empty. |
+| `key` | string | no | `APP-12`, or `SPRINT-4` for a type with a key of its own. |
+| `number` | number | no | The number in the key. Given before `before` hooks run on creation, so they can name the task from it. |
+| `title` | string | yes | Never empty once created: a `before` hook on `task.create` may fill in an empty one. |
 | `description` | string or `nil` | yes | Markdown. |
 | `type` | type name | no | Fixed at creation. |
 | `status` | status name | no | Change with `task:transition`. |
@@ -44,16 +45,23 @@ Sets writable attributes and fields in one change:
 
 ```lua
 task:update { tags = { "urgent" }, fields = { area = "web" } }
-task:update({ fields = { sprint = cycle.next } }, { comment = "Carried over" })
+task:update({ fields = { sprint = next_sprint } }, { comment = "Carried over" })
 ```
 
 `q.none` clears a value: `task:update { fields = { sprint = q.none } }`. `opts` takes `comment`. Fails the same way `task:transition` does.
 
 ## Functions
 
-### `tasks.find(query)`
+### `tasks.find(query, opts)`
 
-The project's tasks matching the query, as a list. See [Queries](queries.md).
+The project's tasks matching the query, as a list, oldest first. See [Queries](queries.md). `opts` is optional:
+
+- `sort`: names as a view's `sort` takes them, `"-"` for descending: `{ "starts_on" }`, `{ "-priority", "key" }`. Select fields sort in their options' order; tasks without a value come last either way.
+- `limit`: at most this many tasks.
+
+```lua
+local next_sprint = tasks.find({ type = "sprint", status = "planned" }, { sort = { "starts_on" }, limit = 1 })[1]
+```
 
 ### `tasks.count(query)`
 
@@ -75,6 +83,6 @@ tasks.create { type = "task", parent = task, title = line }
 
 Takes `type` and `title`, which are required, plus any writable attribute and `fields`. The task starts in its workflow's `initial` status.
 
-## Cycles
+## Time-Boxes
 
-Tasks link to cycles through `f.cycle` fields. Cycles, `cycles.find` and `cycles.create` are described in [Cycles](cycles.md).
+Sprints, releases and other time-boxes are tasks of their own types, linked through `f.task` fields. See [Time-Boxes](time-boxes.md).

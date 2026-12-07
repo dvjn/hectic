@@ -5,18 +5,17 @@ import "slices"
 // Project is a loaded and checked configuration. Collections declared by name
 // in Lua are sorted by name here; lists keep their order.
 type Project struct {
-	Key        string
-	Name       string
-	Types      []*Type
-	Fields     []*Field
-	Workflows  []*Workflow
-	CycleKinds []*CycleKind
-	Hooks      []*Hook
-	Jobs       []*Job
-	Commands   []*Command
-	Views      []*View
-	Home       string
-	Line       int
+	Key       string
+	Name      string
+	Types     []*Type
+	Fields    []*Field
+	Workflows []*Workflow
+	Hooks     []*Hook
+	Jobs      []*Job
+	Commands  []*Command
+	Views     []*View
+	Home      string
+	Line      int
 }
 
 type Type struct {
@@ -25,6 +24,9 @@ type Type struct {
 	Icon     string
 	Children []string
 	Workflow string
+	// Key is the prefix of this type's own task keys, numbered on their
+	// own: SPRINT-1, SPRINT-2. Empty: the project's key and numbers.
+	Key string
 }
 
 type Workflow struct {
@@ -62,7 +64,6 @@ const (
 	List     FieldKind = "list"
 	UserKind FieldKind = "user"
 	TaskKind FieldKind = "task"
-	Cycle    FieldKind = "cycle"
 	Computed FieldKind = "computed"
 )
 
@@ -81,7 +82,7 @@ type Field struct {
 	Options   []Option // select
 	Multiple  bool     // user, task
 	To        []string // task: the types it can point to
-	CycleKind string   // cycle
+	Choices   Query    // task: the tasks its picker offers; nil offers every task of To's types
 	Value     Handler  // computed
 }
 
@@ -90,15 +91,8 @@ type Option struct {
 	Label string
 }
 
-type CycleKind struct {
-	Name   string
-	Label  string
-	NameFn Handler
-	Fields []*Field
-	Line   int
-}
-
 type Hook struct {
+	Name   string
 	Phase  string // "before" or "after"
 	Event  string
 	Filter HookFilter
@@ -112,10 +106,10 @@ type HookFilter struct {
 	To          []string
 	Transitions []string
 	Fields      []string
-	Kinds       []string
 }
 
 type Job struct {
+	Name string
 	When Schedule
 	Fn   Handler
 	Line int
@@ -146,14 +140,29 @@ type View struct {
 	Sort      []string
 	Columns   *Grouping
 	Swimlanes *Grouping
+	Sections  *Grouping
+	New       []NewButton
 	Line      int
 }
 
-// Grouping is a board's columns or swimlanes: by an attribute or field, or
-// declared one by one.
+// NewButton is a view's button for creating a task of one type.
+type NewButton struct {
+	Type  string
+	Label string
+}
+
+// Grouping is a board's columns or swimlanes, or a list's sections: by an
+// attribute or field, or declared one by one.
 type Grouping struct {
 	By      string
 	Columns []Column
+	// Show is what a group's heading shows of the task it stands for, when
+	// grouped by parent or a task field.
+	Show []string
+	// Targets narrows which tasks become groups, when grouped by parent or
+	// a task field. Nil: those the view's tasks point to, and the open tasks
+	// of the types the field points to.
+	Targets Query
 }
 
 type Column struct {
@@ -190,15 +199,6 @@ func (p *Project) Workflow(name string) *Workflow {
 	for _, w := range p.Workflows {
 		if w.Name == name {
 			return w
-		}
-	}
-	return nil
-}
-
-func (p *Project) CycleKind(name string) *CycleKind {
-	for _, k := range p.CycleKinds {
-		if k.Name == name {
-			return k
 		}
 	}
 	return nil

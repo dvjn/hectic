@@ -59,7 +59,12 @@ local OPEN = { "todo", "doing", "review" }
 local FINISHED = { "done", "wontdo" }
 
 task:children { status = OPEN }
-h.after("task.transition", { to = FINISHED }, function(task) ... end)
+h.after {
+  name = "Close the Children",
+  on = "task.transition",
+  to = FINISHED,
+  run = function(task) ... end,
+}
 ```
 
 Status names are matched by name in every workflow, so one list can cover several workflows.

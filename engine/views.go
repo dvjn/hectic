@@ -57,11 +57,71 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.Swimlanes = d.grouping(p, o.at("swimlanes"), o.line, s)
 		}
 	}
+	for i, item := range o.list("new", false) {
+		path := index(o.at("new"), i)
+		var b NewButton
+		if name, ok := item.(string); ok {
+			b.Type = name
+		} else if eo := d.entry(path, o.line, item, `a type name, or { "bug", label = "Report a Bug" }`); eo != nil {
+			b.Type, _ = eo.positional()
+			b.Label = eo.str("label", false)
+			eo.done()
+		}
+		t := p.Type(b.Type)
+		if t == nil {
+			d.addf(o.line, path, "no type named %q", b.Type)
+			continue
+		}
+		if b.Label == "" {
+			b.Label = "New " + t.Label
+		}
+		view.New = append(view.New, b)
+	}
+	if g := o.get("sections"); g != nil {
+		if view.Layout == BoardLayout {
+			o.errf("sections", "boards have columns and swimlanes; sections are for lists and backlogs")
+		} else {
+			view.Sections = d.grouping(p, o.at("sections"), o.line, g)
+		}
+	}
 	o.done()
 	return view
 }
 
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
+	if m, ok := asMap(v); ok && m["by"] != nil {
+		o := d.object(path, line, v, `{ by = "...", show = { ... }, tasks = { ... } }`)
+		by := o.str("by", true)
+		if by == "" {
+			o.done()
+			return nil
+		}
+		g := d.grouping(p, o.at("by"), line, by)
+		if g == nil {
+			o.done()
+			return nil
+		}
+		linked := by == "parent"
+		if f := p.Field(by); f != nil && f.Kind == TaskKind {
+			linked = true
+		}
+		if o.has("show") || o.has("tasks") {
+			if !linked {
+				o.errf("by", "show and tasks are for grouping by parent or a task field")
+			}
+		}
+		g.Show = o.names("show")
+		for _, n := range g.Show {
+			if !slices.Contains(showable, n) && p.Field(n) == nil {
+				o.errf("show", "no attribute or field named %q", n)
+			}
+		}
+		if t := o.get("tasks"); t != nil {
+			g.Targets = d.query(p, o.at("tasks"), line, t, queryContext{view: true})
+		}
+		o.done()
+		return g
+	}
 	if by, ok := v.(string); ok {
 		if by != "status" && by != "tags" && by != "parent" {
 			f := p.Field(by)
@@ -69,8 +129,8 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 				d.addf(line, path, "no attribute or field named %q", by)
 				return nil
 			}
-			if !slices.Contains([]FieldKind{Select, UserKind, TaskKind, Cycle}, f.Kind) {
-				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user, task or cycle field", by, f.Kind)
+			if !slices.Contains([]FieldKind{Select, UserKind, TaskKind}, f.Kind) {
+				d.addf(line, path, "can't group by %s, a %s field: use status, tags, parent, or a select, user or task field", by, f.Kind)
 				return nil
 			}
 		}

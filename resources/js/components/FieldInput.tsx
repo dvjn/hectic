@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import type { Field, TaskRef, UserRef } from '@/types';
 import { MultiPicker, Picker } from './ui/combobox';
 import { TextArea, TextInput } from './ui/field';
@@ -21,6 +22,7 @@ export function FieldInput({
     members: UserRef[];
     candidates?: TaskRef[];
 }) {
+    const { choices } = usePage<{ choices?: Record<string, number[]> }>().props;
     switch (field.kind) {
         case 'text':
             return field.multiline ? (
@@ -62,13 +64,17 @@ export function FieldInput({
             );
         case 'user':
         case 'task': {
+            const current = value as { id: number } | { id: number }[] | null | undefined;
+            const held = Array.isArray(current) ? current.map((x) => x.id) : current ? [current.id] : [];
+            const allowed = field.kind === 'task' ? choices?.[field.name] : undefined;
             const options =
                 field.kind === 'user'
                     ? members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }))
                     : candidates
                           .filter((t) => !field.to || (t.type && field.to.includes(t.type)))
-                          .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }));
-            const current = value as { id: number } | { id: number }[] | null | undefined;
+                          .filter((t) => !allowed || allowed.includes(t.id) || held.includes(t.id))
+                          .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
+                          .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
             if (field.multiple) {
                 const ids = Array.isArray(current) ? current.map((x) => String(x.id)) : [];
                 return (
@@ -91,6 +97,13 @@ export function FieldInput({
 export function showValue(field: Field | undefined, value: unknown): string {
     if (value === null || value === undefined) return '';
     if (field?.kind === 'select') return field.options.find((o) => o.name === value)?.label ?? showOne(value);
+    if (field?.kind === 'date' && typeof value === 'string') {
+        return new Date(`${value}T00:00`).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+        });
+    }
     if (Array.isArray(value)) return value.map((v) => showOne(v)).join(', ');
     return showOne(value);
 }
@@ -100,6 +113,7 @@ export function showOne(v: unknown): string {
         const o = v as Partial<UserRef & TaskRef>;
         if (o.handle) return o.name ?? o.handle;
         if (o.key) return o.key;
+        if (o.name) return o.name;
     }
     if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(2);
     if (typeof v === 'string' || typeof v === 'boolean') return String(v);

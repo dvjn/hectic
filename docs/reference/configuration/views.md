@@ -37,6 +37,26 @@ home = "board",
 | `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. |
 | `columns` | name or list | required for `board` | See [Columns](#columns). |
 | `swimlanes` | name or list | none | `board` only. Rows across the columns, given like `columns`. |
+| `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
+| `new` | list of types | one "New Task" | The view's create buttons. See [Creating Tasks](#creating-tasks). |
+
+## Creating Tasks
+
+`new` lists the view's create buttons, in order. Each is a type, or a type with its own label:
+
+```lua
+plan = h.view {
+  label = "Plan",
+  layout = "backlog",
+  new = { "feature", "bug", { "release", label = "Plan a Release" } },
+  ...
+},
+```
+
+- Each button opens a dialog for its type, named after the button ("New Feature", "Plan a Release"), without a type picker. Without `label`, a button reads "New" and the type's label.
+- The first button is the primary one, on the C key.
+- A view without `new` has one "New Task" button, whose dialog asks for the type.
+- Each section and each board cell that holds the first type's first status ends with a row to create one there. The new task starts with what dropping a task there would set: "New Story" in Sprint 3 is planned into Sprint 3; in a board's Alex swimlane it is assigned to Alex. Hooks and `requires` check it as they check any new task.
 
 ## Layouts
 
@@ -54,7 +74,22 @@ Each view keeps its own order. Moving a task in one backlog or board does not mo
 columns = "status",
 ```
 
-One column for each value: each status in workflow order, each option of a select field, each person, each tag, or each parent task. Works for `status`, `tags`, `parent`, and `f.select`, `f.user`, `f.task` and `f.cycle` fields. An `f.cycle` field gives one column per cycle of its kind that isn't past.
+One column for each value: each status in workflow order, each option of a select field, each person, each tag, or each parent task. Works for `status`, `tags`, `parent`, and `f.select`, `f.user` and `f.task` fields.
+
+- `parent`: one column per task the view's tasks are children of.
+- `f.task`: one column per task the view's tasks point to, and, when the field has `to`, per open task of those types: every sprint not yet over, say. A task is open while its status has a transition out of it.
+
+Grouping by `parent` or an `f.task` field also takes a table, to show the target task in each heading and to choose the targets:
+
+```lua
+sections = { by = "sprint", show = { "status", "starts_on", "ends_on", "goal" }, tasks = { status = { "planned", "active" } } },
+```
+
+| Key | Meaning |
+| --- | --- |
+| `by` | The attribute or field to group by. |
+| `show` | What each heading shows of the task it stands for. |
+| `tasks` | A query choosing the target tasks, in place of the open ones. Tasks the view's tasks point to are always kept, so none goes missing. |
 
 Dropping a card in a column sets that value: a transition for `status`, an update for the rest. The move goes through hooks, guards and `requires` like any other change, and is refused the same way.
 
@@ -91,14 +126,23 @@ When `where` holds a single value for a field, `drop` can be left out: dropping 
 A change made from a board records it in `change.source`, so a hook can apply only there:
 
 ```lua
-h.before("task.transition", { to = "doing" }, function(task, change)
-  if change.source.view == "board" and tasks.count { status = "doing" } >= 3 then
-    return false, "The board allows 3 cards in doing"
-  end
-end),
+h.before {
+  name = "WIP Limit on the Board",
+  on = "task.transition",
+  to = "doing",
+  run = function(task, change)
+    if change.source.view == "board" and tasks.count { status = "doing" } >= 3 then
+      return false, "The board allows 3 cards in doing"
+    end
+  end,
+},
 ```
 
-`change.source` has `kind`: `"user"` for a change someone made, with `view` naming the view when they made it from one, or `"hook"` for a change an `after` hook made.
+`change.source` has `kind`:
+
+- `"user"`: someone made the change, with `view` naming the view when they made it from one.
+- `"hook"`: an `after` hook made it, with `name` naming the hook.
+- `"job"` or `"command"`: a scheduled job, `h.timed` among them, or a command made it, with `name` naming it.
 
 ## The Viewer
 
@@ -114,3 +158,23 @@ mine = h.view {
 ```
 
 `q.me()` works only in view queries.
+
+## Sections
+
+```lua
+backlog = h.view {
+  label = "Backlog",
+  layout = "backlog",
+  query = { type = { "story", "bug" }, status = { "todo", "doing", "review" } },
+  sections = { by = "sprint", show = { "status", "ends_on" } },
+  show = { "status", "points" },
+},
+```
+
+`sections` splits a list or backlog into sections, one under the other. It takes the same values as `columns`, and makes the same groups: a sprint backlog with `sections = "sprint"`, a triage list with `sections = "priority"`, epics with their stories with `sections = "parent"`, or a roadmap by milestone with an `f.task` field.
+
+- Each section heads its rows with its name and how many tasks it holds. When `show` lists a number field, the first one is totalled.
+- Dragging a row into another section sets that section's value, the same way a drop on a column does, through hooks, guards and `requires`.
+- Sections by `parent` or an `f.task` field show the target task's title, which opens it, then its `show`: "Sprint 2 Active · Ends Dec 10, 2026 · 4 tasks · 16 points". Dates read with their field's label. Add `"key"` to `show` to put the key before the title.
+- A list keeps its `sort` within each section.
+- Collapsing a section is remembered in the viewer's browser.

@@ -12,6 +12,8 @@ import { control, fade, item, popup } from './styles';
 export interface Option {
     value: string;
     label: string;
+    // Options with a group are listed under its name, in the order given.
+    group?: string;
 }
 
 /** One value from a short list. An empty value means none. */

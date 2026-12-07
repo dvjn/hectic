@@ -64,6 +64,23 @@ function kernel.host(name, ...)
   return v
 end
 
+-- Proposed values are the task a before hook edits; each module
+-- that has them says how to tell.
+local proposers = {}
+
+function kernel.add_proposed(is)
+  table.insert(proposers, is)
+end
+
+function kernel.proposed(v)
+  for _, is in proposers do
+    if is(v) then
+      return true
+    end
+  end
+  return false
+end
+
 -- A metatable whose values cross to Go as { [tag] = encode(value) } and come
 -- back through decode. The metatable must be locked with a __metatable name,
 -- which is what getmetatable reports for its values.
@@ -231,7 +248,6 @@ local public = {
   ["hectic.query"] = "query",
   ["hectic.time"] = "time",
   ["hectic.tasks"] = "tasks",
-  ["hectic.cycles"] = "cycles",
   ["hectic.users"] = "users",
 }
 
@@ -257,7 +273,7 @@ end
 local function require(name)
   local chunk = public[name]
   if type(name) ~= "string" or chunk == nil then
-    error(("module %s not found: the available modules are hectic, hectic.fields, hectic.query, hectic.time, hectic.tasks, hectic.cycles and hectic.users"):format(tostring(name)), 2)
+    error(("module %s not found: the available modules are hectic, hectic.fields, hectic.query, hectic.time, hectic.tasks and hectic.users"):format(tostring(name)), 2)
   end
   return load(chunk)
 end

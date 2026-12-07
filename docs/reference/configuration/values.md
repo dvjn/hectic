@@ -26,4 +26,4 @@ A date's day of the week is `d:weekday()`: `"monday"` to `"sunday"`.
 
 ## Users
 
-`users.get(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Tasks and cycles compare the same way.
+`users.get(handle)` returns the user with that handle, or raises an error if there is none. A user has `handle` and `name`. Two user values are `==` when they are the same user. Tasks compare the same way.

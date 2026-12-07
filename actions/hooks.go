@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ func link(ctx context.Context, actor *models.User, step string) (*chain, error) 
 	c := &chain{id: uuid.NewV7(), depth: 1, actor: actor, source: models.ChangeSource{Kind: "user"}}
 	if up, ok := ctx.Value(chainKey{}).(*chain); ok {
 		if up.id == uuid.Nil() {
-			c.source = up.source
+			c.source, c.nested = up.source, up.nested
 		} else {
 			c = &chain{id: up.id, depth: up.depth + 1, actor: up.actor, source: up.source, trail: up.trail, nested: up.nested}
 		}
@@ -111,11 +112,7 @@ func (r *hooks) value(ctx context.Context, task *models.Task) (engine.Task, erro
 	if err != nil {
 		return engine.Task{}, err
 	}
-	v := values[0]
-	if task.ID == 0 {
-		v.Key = ""
-	}
-	return v, nil
+	return values[0], nil
 }
 
 func (r *hooks) change(c engine.Change) engine.Change {
@@ -125,6 +122,9 @@ func (r *hooks) change(c engine.Change) engine.Change {
 	src := map[string]any{"kind": r.chain.source.Kind}
 	if r.chain.source.View != "" {
 		src["view"] = r.chain.source.View
+	}
+	if r.chain.source.Name != "" {
+		src["name"] = r.chain.source.Name
 	}
 	c.Source = src
 	return c
@@ -159,7 +159,7 @@ func (r *hooks) before(ctx context.Context, e event, task *models.Task, c engine
 		}
 		if msg, ok := refused(res); ok {
 			if msg == "" {
-				msg = fmt.Sprintf("refused by the before hook at line %d", h.Line)
+				msg = fmt.Sprintf("refused by %s", h.Name)
 			}
 			return invalid("change", msg)
 		}
@@ -219,25 +219,44 @@ func (r *hooks) after(ctx context.Context, e event, saved *models.Task, c engine
 	if err != nil {
 		return
 	}
-	c = r.change(c)
 	var failures []any
-	for _, h := range r.cfg.Project.Hooks {
-		if h.Phase != "after" || !e.matches(h) {
-			continue
-		}
-		next := &chain{
-			id: r.chain.id, depth: r.chain.depth, actor: r.chain.actor, trail: r.chain.trail,
-			source: models.ChangeSource{Kind: "hook", Event: h.Event, Line: h.Line},
-		}
-		hctx := context.WithValue(ctx, chainKey{}, next)
-		if _, err := r.call(hctx, h.Fn, true, task, c); err != nil {
-			failures = append(failures, map[string]any{"line": h.Line, "message": err.Error()})
-		}
+	for _, f := range r.runAfter(ctx, e, task, c) {
+		failures = append(failures, map[string]any{"line": f.line, "message": f.message})
 	}
 	if len(failures) > 0 && row != nil {
 		row.Error = &db.JSON[map[string]any]{V: map[string]any{"after": failures}}
 		_ = model.Save(ctx, row)
 	}
+}
+
+type failure struct {
+	line    int
+	message string
+}
+
+// runAfter calls each after hook for e with the saved object, each in the
+// chain one level down, and returns the ones that failed.
+func (r *hooks) runAfter(ctx context.Context, e event, object any, c engine.Change) []failure {
+	c = r.change(c)
+	var failures []failure
+	for _, h := range r.cfg.Project.Hooks {
+		if h.Phase != "after" || !e.matches(h) {
+			continue
+		}
+		hctx := r.next(ctx, models.ChangeSource{Kind: "hook", Name: h.Name, Event: h.Event})
+		if _, err := r.call(hctx, h.Fn, true, object, c); err != nil {
+			failures = append(failures, failure{line: h.Line, message: err.Error()})
+		}
+	}
+	return failures
+}
+
+// next is ctx for the changes this one leads to: the same chain, one level
+// down, made by source.
+func (r *hooks) next(ctx context.Context, source models.ChangeSource) context.Context {
+	return context.WithValue(ctx, chainKey{}, &chain{
+		id: r.chain.id, depth: r.chain.depth, actor: r.chain.actor, trail: r.chain.trail, source: source,
+	})
 }
 
 // refused reads a hook or guard's results: false, with an optional message,
@@ -273,23 +292,29 @@ func editFrom(sent engine.Task, got engine.Edits) TaskEdit {
 	case got.Parent != nil && (sent.Parent == nil || sent.Parent.ID != got.Parent.ID):
 		edit.ParentID = &got.Parent.ID
 	}
-	names := map[string]bool{}
-	for k := range sent.Fields {
-		names[k] = true
-	}
-	for k := range got.Fields {
-		names[k] = true
-	}
-	for name := range names {
-		before, after := inputValue(sent.Fields[name]), inputValue(got.Fields[name])
-		if !reflect.DeepEqual(before, after) {
-			if edit.Fields == nil {
-				edit.Fields = map[string]any{}
-			}
-			edit.Fields[name] = after
+	edit.Fields = changedFields(sent.Fields, got.Fields)
+	return edit
+}
+
+// changedFields is the field values that differ between what a hook was
+// sent and what it left, in input form; a removed field is nil.
+func changedFields(sent, got map[string]any) map[string]any {
+	var out map[string]any
+	for name := range maps.Keys(sent) {
+		if _, ok := got[name]; !ok {
+			got[name] = nil
 		}
 	}
-	return edit
+	for name, v := range got {
+		before, after := inputValue(sent[name]), inputValue(v)
+		if !reflect.DeepEqual(before, after) {
+			if out == nil {
+				out = map[string]any{}
+			}
+			out[name] = after
+		}
+	}
+	return out
 }
 
 // inputValue turns a value from Lua into the form storeField reads: users
