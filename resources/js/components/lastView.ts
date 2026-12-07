@@ -1,4 +1,4 @@
-// Per tab, so "back" on a task page means the view this tab came from.
+// Per tab, so "back" on a work item page means the view this tab came from.
 const key = (project: string) => `view:${project}`;
 
 export function rememberView(project: string, view: string) {

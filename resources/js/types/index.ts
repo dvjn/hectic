@@ -4,13 +4,13 @@ export interface UserRef {
     name: string;
 }
 
-export interface TaskRef {
+export interface WorkItemRef {
     id: number;
     number?: number;
     key: string;
     title: string;
     type?: string;
-    // A status label, on the targets task fields pick from.
+    // A status label, on the targets work item fields pick from.
     status?: string;
 }
 
@@ -22,7 +22,7 @@ export interface Option {
 export interface Field {
     name: string;
     label: string;
-    kind: 'text' | 'number' | 'select' | 'date' | 'list' | 'user' | 'task' | 'computed';
+    kind: 'text' | 'number' | 'select' | 'date' | 'list' | 'user' | 'work_item' | 'computed';
     types: string[] | null;
     statuses: string[] | null;
     required: boolean;
@@ -51,7 +51,7 @@ export interface Workflow {
     transitions: Transition[];
 }
 
-export interface TaskType {
+export interface WorkItemType {
     name: string;
     label: string;
     icon: string;
@@ -68,13 +68,13 @@ export interface Command {
 export interface Schema {
     key: string;
     name: string;
-    types: TaskType[];
+    types: WorkItemType[];
     workflows: Workflow[];
     fields: Field[];
     commands: Command[];
 }
 
-export interface Task {
+export interface WorkItem {
     id: number;
     number: number;
     key: string;
@@ -83,7 +83,7 @@ export interface Task {
     type: string;
     status: string;
     tags: string[];
-    parent?: TaskRef | null;
+    parent?: WorkItemRef | null;
     fields: Record<string, unknown>;
     createdAt: string;
     updatedAt: string;
@@ -101,8 +101,8 @@ export interface Shell {
     projects: { key: string; name: string }[];
     current: string;
     views: ViewLink[];
-    targets: TaskRef[];
-    // Per task field with a choices query: the task ids its picker offers.
+    targets: WorkItemRef[];
+    // Per work item field with a choices query: the work item ids its picker offers.
     choices: Record<string, number[]>;
 }
 

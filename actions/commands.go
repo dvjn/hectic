@@ -9,10 +9,10 @@ import (
 	"app/models"
 )
 
-// RunCommand runs one of the project's commands on a task, as actor: the
+// RunCommand runs one of the project's commands on a work item, as actor: the
 // changes it makes are actor's, each in its own chain. input is the value
 // for the command's input field, in the forms storeField reads.
-func RunCommand(ctx context.Context, project *models.Project, actor *models.User, task *models.Task, name string, input any) error {
+func RunCommand(ctx context.Context, project *models.Project, actor *models.User, item *models.WorkItem, name string, input any) error {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return err
@@ -22,8 +22,8 @@ func RunCommand(ctx context.Context, project *models.Project, actor *models.User
 		return invalid("command", fmt.Sprintf("no command named %q", name))
 	}
 	cmd := cfg.Project.Commands[i]
-	if cmd.Types != nil && !slices.Contains(cmd.Types, task.Type) {
-		return invalid("command", fmt.Sprintf("%s isn't offered for a %s", cmd.Name, task.Type))
+	if cmd.Types != nil && !slices.Contains(cmd.Types, item.Type) {
+		return invalid("command", fmt.Sprintf("%s isn't offered for a %s", cmd.Name, item.Type))
 	}
 
 	var value any
@@ -43,7 +43,7 @@ func RunCommand(ctx context.Context, project *models.Project, actor *models.User
 	source := models.ChangeSource{Kind: "command", Name: cmd.Name}
 	ctx = sourceCtx(ctx, source)
 	r := &hooks{project: project, cfg: cfg, chain: &chain{source: source, actor: actor}}
-	v, err := r.value(ctx, task)
+	v, err := r.value(ctx, item)
 	if err != nil {
 		return err
 	}
@@ -53,20 +53,20 @@ func RunCommand(ctx context.Context, project *models.Project, actor *models.User
 	return nil
 }
 
-// inputLuaValue is a stored value as functions see it: users and tasks as
+// inputLuaValue is a stored value as functions see it: users and work items as
 // values rather than ids.
 func inputLuaValue(ctx context.Context, project *models.Project, f *engine.Field, stored any) (any, error) {
 	if stored == nil {
 		return nil, nil
 	}
-	var users, tasks []int64
+	var users, items []int64
 	switch f.Kind {
 	case engine.UserKind:
 		users = storedIDs(stored)
-	case engine.TaskKind:
-		tasks = storedIDs(stored)
+	case engine.WorkItemKind:
+		items = storedIDs(stored)
 	}
-	r, err := loadRefs(ctx, project, users, tasks)
+	r, err := loadRefs(ctx, project, users, items)
 	if err != nil {
 		return nil, err
 	}

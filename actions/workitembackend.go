@@ -13,16 +13,16 @@ import (
 	"app/models"
 )
 
-// Computed is a computed field's value for one task, or the error its
+// Computed is a computed field's value for one work item, or the error its
 // function raised.
 type Computed struct {
 	Value any
 	Err   error
 }
 
-// ComputedFields runs the computed fields that apply to the task's type,
+// ComputedFields runs the computed fields that apply to the work item's type,
 // each on every read. viewer is whoever is reading, for q.me() in queries.
-func ComputedFields(ctx context.Context, project *models.Project, task *models.Task, viewer *models.User) (map[string]Computed, error) {
+func ComputedFields(ctx context.Context, project *models.Project, item *models.WorkItem, viewer *models.User) (map[string]Computed, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return nil, err
@@ -31,14 +31,14 @@ func ComputedFields(ctx context.Context, project *models.Project, task *models.T
 	if err != nil {
 		return nil, err
 	}
-	values, err := taskValues(ctx, project, cfg, []models.Task{*task})
+	values, err := workItemValues(ctx, project, cfg, []models.WorkItem{*item})
 	if err != nil {
 		return nil, err
 	}
 
 	out := map[string]Computed{}
 	for _, f := range cfg.Project.Fields {
-		if f.Kind != engine.Computed || !f.Applies(task.Type, task.Status) {
+		if f.Kind != engine.Computed || !f.Applies(item.Type, item.Status) {
 			continue
 		}
 		res, err := workers.Call(ctx, Backend(ctx, project, viewer), f.Value, values[0])
@@ -56,30 +56,30 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 	clock := engine.Clock(ctx)
 	return func(name string, args []any) (any, error) {
 		switch name {
-		case "tasks.find":
+		case "work_items.find":
 			q, _ := args[0].(engine.Query)
 			var opts engine.FindOptions
 			if len(args) > 1 {
 				opts, _ = args[1].(engine.FindOptions)
 			}
-			tasks, err := FindTasksBy(ctx, project, q, viewer, opts)
+			items, err := FindWorkItemsBy(ctx, project, q, viewer, opts)
 			if err != nil {
 				return nil, err
 			}
-			return projectTaskValues(ctx, project, tasks)
-		case "tasks.count":
+			return projectWorkItemValues(ctx, project, items)
+		case "work_items.count":
 			q, _ := args[0].(engine.Query)
-			return CountTasks(ctx, project, q, viewer)
-		case "tasks.get":
+			return CountWorkItems(ctx, project, q, viewer)
+		case "work_items.get":
 			id, _ := args[0].(float64)
-			task, err := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("id", int64(id)).First(ctx)
+			item, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereEq("id", int64(id)).First(ctx)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil, nil
 			}
 			if err != nil {
 				return nil, err
 			}
-			values, err := projectTaskValues(ctx, project, []models.Task{task})
+			values, err := projectWorkItemValues(ctx, project, []models.WorkItem{item})
 			if err != nil {
 				return nil, err
 			}
@@ -97,7 +97,7 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 				return nil, err
 			}
 			return engine.User{ID: user.ID, Handle: user.Handle, Name: user.Name}, nil
-		case "task.transition", "task.update", "tasks.create":
+		case "work_item.transition", "work_item.update", "work_items.create":
 			return nil, fmt.Errorf("%s can't be called here: only after hooks, scheduled jobs and commands make changes", writeNames[name])
 		}
 		return clock(name, args)
@@ -105,10 +105,10 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 }
 
 var writeNames = map[string]string{
-	"task.transition": "task:transition", "task.update": "task:update", "tasks.create": "tasks.create",
+	"work_item.transition": "item:transition", "work_item.update": "item:update", "work_items.create": "work_items.create",
 }
 
-// writer serves the calls that change tasks, for an after hook. Each is a
+// writer serves the calls that change work items, for an after hook. Each is a
 // full change in the hook's chain.
 func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend {
 	if up, ok := ctx.Value(chainKey{}).(*chain); ok {
@@ -117,16 +117,16 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 		ctx = context.WithValue(ctx, chainKey{}, &nested)
 	}
 	actor := r.chain.actor
-	load := func(arg any) (*models.Task, error) {
+	load := func(arg any) (*models.WorkItem, error) {
 		id, _ := arg.(float64)
-		task, err := model.Query[models.Task]().WhereEq("project_id", r.project.ID).WhereEq("id", int64(id)).First(ctx)
+		item, err := model.Query[models.WorkItem]().WhereEq("project_id", r.project.ID).WhereEq("id", int64(id)).First(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("the task no longer exists")
+			return nil, errors.New("the work item no longer exists")
 		}
-		return &task, err
+		return &item, err
 	}
-	result := func(task *models.Task) (any, error) {
-		values, err := taskValues(ctx, r.project, r.cfg, []models.Task{*task})
+	result := func(item *models.WorkItem) (any, error) {
+		values, err := workItemValues(ctx, r.project, r.cfg, []models.WorkItem{*item})
 		if err != nil {
 			return nil, err
 		}
@@ -134,8 +134,8 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 	}
 	return func(name string, args []any) (any, error) {
 		switch name {
-		case "task.transition":
-			task, err := load(arg(args, 0))
+		case "work_item.transition":
+			item, err := load(arg(args, 0))
 			if err != nil {
 				return nil, err
 			}
@@ -143,12 +143,12 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 			opts, _ := arg(args, 2).(map[string]any)
 			via, _ := opts["via"].(string)
 			comment, _ := opts["comment"].(string)
-			if err := TransitionTask(ctx, r.project, actor, task, Move{To: to, Via: via, Comment: comment, Fields: inputFields(opts["fields"])}); err != nil {
+			if err := TransitionWorkItem(ctx, r.project, actor, item, Move{To: to, Via: via, Comment: comment, Fields: inputFields(opts["fields"])}); err != nil {
 				return nil, plain(err)
 			}
-			return result(task)
-		case "task.update":
-			task, err := load(arg(args, 0))
+			return result(item)
+		case "work_item.update":
+			item, err := load(arg(args, 0))
 			if err != nil {
 				return nil, err
 			}
@@ -159,11 +159,11 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 				return nil, err
 			}
 			edit.Comment, _ = opts["comment"].(string)
-			if err := UpdateTask(ctx, r.project, actor, task, edit); err != nil {
+			if err := UpdateWorkItem(ctx, r.project, actor, item, edit); err != nil {
 				return nil, plain(err)
 			}
-			return result(task)
-		case "tasks.create":
+			return result(item)
+		case "work_items.create":
 			attrs, _ := arg(args, 0).(map[string]any)
 			typ, _ := attrs["type"].(string)
 			delete(attrs, "type")
@@ -171,7 +171,7 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 			if err != nil {
 				return nil, err
 			}
-			in := NewTask{Type: typ, ParentID: edit.ParentID, Fields: edit.Fields}
+			in := NewWorkItem{Type: typ, ParentID: edit.ParentID, Fields: edit.Fields}
 			if edit.Title != nil {
 				in.Title = *edit.Title
 			}
@@ -181,11 +181,11 @@ func (r *hooks) writer(ctx context.Context, read engine.Backend) engine.Backend 
 			if edit.Tags != nil {
 				in.Tags = *edit.Tags
 			}
-			task, err := CreateTask(ctx, r.project, actor, in)
+			item, err := CreateWorkItem(ctx, r.project, actor, in)
 			if err != nil {
 				return nil, plain(err)
 			}
-			return result(task)
+			return result(item)
 		}
 		return read(name, args)
 	}
@@ -221,9 +221,9 @@ func inputFields(v any) map[string]any {
 	return out
 }
 
-// editFromAttrs reads the attributes task:update and tasks.create take.
-func editFromAttrs(attrs map[string]any) (TaskEdit, error) {
-	var edit TaskEdit
+// editFromAttrs reads the attributes item:update and work_items.create take.
+func editFromAttrs(attrs map[string]any) (WorkItemEdit, error) {
+	var edit WorkItemEdit
 	for k, v := range attrs {
 		switch k {
 		case "title":
@@ -250,12 +250,12 @@ func editFromAttrs(attrs map[string]any) (TaskEdit, error) {
 			edit.Tags = &tags
 		case "parent":
 			switch p := v.(type) {
-			case engine.TaskRef:
+			case engine.WorkItemRef:
 				edit.ParentID = &p.ID
 			case engine.None:
 				edit.RemoveParent = true
 			default:
-				return edit, errors.New("parent must be a task or q.none")
+				return edit, errors.New("parent must be a work item or q.none")
 			}
 		case "fields":
 			edit.Fields = inputFields(v)
@@ -266,22 +266,22 @@ func editFromAttrs(attrs map[string]any) (TaskEdit, error) {
 	return edit, nil
 }
 
-func projectTaskValues(ctx context.Context, project *models.Project, tasks []models.Task) ([]engine.Task, error) {
+func projectWorkItemValues(ctx context.Context, project *models.Project, items []models.WorkItem) ([]engine.WorkItem, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	return taskValues(ctx, project, cfg, tasks)
+	return workItemValues(ctx, project, cfg, items)
 }
 
-// taskValues turns stored tasks into what the project's functions see:
-// users with their handles and names, tasks referred to by key, dates as
+// workItemValues turns stored work items into what the project's functions see:
+// users with their handles and names, work items referred to by key, dates as
 // dates.
-func taskValues(ctx context.Context, project *models.Project, cfg *engine.ProjectConfig, tasks []models.Task) ([]engine.Task, error) {
-	var userIDs, taskIDs []int64
-	for _, t := range tasks {
+func workItemValues(ctx context.Context, project *models.Project, cfg *engine.ProjectConfig, items []models.WorkItem) ([]engine.WorkItem, error) {
+	var userIDs, workItemIDs []int64
+	for _, t := range items {
 		if t.ParentID != nil {
-			taskIDs = append(taskIDs, *t.ParentID)
+			workItemIDs = append(workItemIDs, *t.ParentID)
 		}
 		for name, v := range t.Fields.V {
 			f := cfg.Project.Field(name)
@@ -291,20 +291,20 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 			switch f.Kind {
 			case engine.UserKind:
 				userIDs = append(userIDs, storedIDs(v)...)
-			case engine.TaskKind:
-				taskIDs = append(taskIDs, storedIDs(v)...)
+			case engine.WorkItemKind:
+				workItemIDs = append(workItemIDs, storedIDs(v)...)
 			}
 		}
 	}
 
-	r, err := loadRefs(ctx, project, userIDs, taskIDs)
+	r, err := loadRefs(ctx, project, userIDs, workItemIDs)
 	if err != nil {
 		return nil, err
 	}
 
-	out := make([]engine.Task, len(tasks))
-	for i, t := range tasks {
-		v := engine.Task{
+	out := make([]engine.WorkItem, len(items))
+	for i, t := range items {
+		v := engine.WorkItem{
 			ID:              t.ID,
 			Key:             t.Key(project),
 			Number:          t.Number,
@@ -321,7 +321,7 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 			v.Description = *t.Description
 		}
 		if t.ParentID != nil {
-			v.Parent = &engine.TaskRef{ID: *t.ParentID, Key: r.keys[*t.ParentID]}
+			v.Parent = &engine.WorkItemRef{ID: *t.ParentID, Key: r.keys[*t.ParentID]}
 		}
 		for name, stored := range t.Fields.V {
 			f := cfg.Project.Field(name)
@@ -337,13 +337,13 @@ func taskValues(ctx context.Context, project *models.Project, cfg *engine.Projec
 	return out, nil
 }
 
-// refs are what stored ids stand for: users, and tasks by key.
+// refs are what stored ids stand for: users, and work items by key.
 type refs struct {
 	users map[int64]engine.User
 	keys  map[int64]string
 }
 
-func loadRefs(ctx context.Context, project *models.Project, userIDs, taskIDs []int64) (refs, error) {
+func loadRefs(ctx context.Context, project *models.Project, userIDs, workItemIDs []int64) (refs, error) {
 	r := refs{users: map[int64]engine.User{}, keys: map[int64]string{}}
 	if len(userIDs) > 0 {
 		found, err := model.Query[models.User]().WhereIn("id", userIDs).Get(ctx)
@@ -354,8 +354,8 @@ func loadRefs(ctx context.Context, project *models.Project, userIDs, taskIDs []i
 			r.users[u.ID] = engine.User{ID: u.ID, Handle: u.Handle, Name: u.Name}
 		}
 	}
-	if len(taskIDs) > 0 {
-		found, err := model.Query[models.Task]().WhereIn("id", taskIDs).Get(ctx)
+	if len(workItemIDs) > 0 {
+		found, err := model.Query[models.WorkItem]().WhereIn("id", workItemIDs).Get(ctx)
 		if err != nil {
 			return r, err
 		}
@@ -379,9 +379,9 @@ func fieldValue(f *engine.Field, stored any, r refs) (any, bool) {
 		d, err := date.Parse(s)
 		return d, err == nil
 	case engine.List:
-		items, ok := stringList(stored)
-		return items, ok
-	case engine.UserKind, engine.TaskKind:
+		els, ok := stringList(stored)
+		return els, ok
+	case engine.UserKind, engine.WorkItemKind:
 		var found []any
 		for _, id := range storedIDs(stored) {
 			if f.Kind == engine.UserKind {
@@ -389,7 +389,7 @@ func fieldValue(f *engine.Field, stored any, r refs) (any, bool) {
 					found = append(found, u)
 				}
 			} else if key, ok := r.keys[id]; ok {
-				found = append(found, engine.TaskRef{ID: id, Key: key})
+				found = append(found, engine.WorkItemRef{ID: id, Key: key})
 			}
 		}
 		if f.Multiple {

@@ -5,11 +5,11 @@ local kernel = ...
 
 local h = kernel.require("hectic")
 local q = kernel.require("query")
-local tasks = kernel.require("tasks")
+local work_items = kernel.require("work_items")
 
 local f = {}
 
-local KINDS = { "text", "number", "select", "date", "list", "user", "task", "computed" }
+local KINDS = { "text", "number", "select", "date", "list", "user", "work_item", "computed" }
 
 for _, kind in KINDS do
   local name = "f." .. kind
@@ -76,11 +76,11 @@ function f.assignee(opts)
       return {
         h.before {
           name = ("Fill %s"):format(field.label),
-          on = "task.transition",
+          on = "work_item.transition",
           to = assign_on,
-          run = function(task, change)
-            if task.fields[name] == nil and change.actor ~= nil then
-              task.fields[name] = if field.multiple then { change.actor } else change.actor
+          run = function(item, change)
+            if item.fields[name] == nil and change.actor ~= nil then
+              item.fields[name] = if field.multiple then { change.actor } else change.actor
             end
           end,
         },
@@ -103,23 +103,23 @@ function f.due(opts)
           when = "daily 00:00",
           run = function()
             local today = q.today()
-            for _, task in ipairs(tasks.find({ [name] = q.lt(today) })) do
-              if not contains(done, task.status) and not contains(task.tags, tag) then
-                local tags = table.clone(task.tags)
+            for _, item in ipairs(work_items.find({ [name] = q.lt(today) })) do
+              if not contains(done, item.status) and not contains(item.tags, tag) then
+                local tags = table.clone(item.tags)
                 table.insert(tags, tag)
-                task:update({ tags = tags })
+                item:update({ tags = tags })
               end
             end
-            for _, task in ipairs(tasks.find({ tags = tag })) do
-              local due = task.fields[name]
-              if contains(done, task.status) or due == nil or due >= today then
+            for _, item in ipairs(work_items.find({ tags = tag })) do
+              local due = item.fields[name]
+              if contains(done, item.status) or due == nil or due >= today then
                 local tags = {}
-                for _, t in ipairs(task.tags) do
+                for _, t in ipairs(item.tags) do
                   if t ~= tag then
                     table.insert(tags, t)
                   end
                 end
-                task:update({ tags = tags })
+                item:update({ tags = tags })
               end
             end
           end,
@@ -144,15 +144,15 @@ function f.estimate(opts)
     end
     local message = "Estimate must be one of " .. table.concat(shown, ", ")
     with_automations(field, function(name)
-      local function check(task)
-        local v = task.fields[name]
+      local function check(item)
+        local v = item.fields[name]
         if v ~= nil and not contains(scale, v) then
           return false, message
         end
       end
       return {
-        h.before { name = ("Check %s"):format(field.label), on = "task.create", run = check },
-        h.before { name = ("Check %s"):format(field.label), on = "task.update", fields = { name }, run = check },
+        h.before { name = ("Check %s"):format(field.label), on = "work_item.create", run = check },
+        h.before { name = ("Check %s"):format(field.label), on = "work_item.update", fields = { name }, run = check },
       }
     end)
   end

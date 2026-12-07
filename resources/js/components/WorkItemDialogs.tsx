@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import type { Json, Schema, Task, TaskRef, Transition, UserRef } from '@/types';
+import type { Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
 import { FieldInput, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
@@ -9,9 +9,9 @@ import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
 
-// A task to create. With a label, the type is fixed and the dialog is named
+// A work item to create. With a label, the type is fixed and the dialog is named
 // after it ("New Release"); fields and parent come from where it was started.
-export interface NewTaskDraft {
+export interface NewWorkItemDraft {
     type: string;
     title: string;
     label?: string;
@@ -19,12 +19,12 @@ export interface NewTaskDraft {
     parent_id?: number;
 }
 
-export function NewTaskDialog({
+export function NewWorkItemDialog({
     open,
     onClose,
     schema,
     members,
-    tasks,
+    items,
     action,
     draft,
 }: {
@@ -32,9 +32,9 @@ export function NewTaskDialog({
     onClose: () => void;
     schema: Schema;
     members: UserRef[];
-    tasks: TaskRef[];
+    items: WorkItemRef[];
     action: string;
-    draft?: NewTaskDraft;
+    draft?: NewWorkItemDraft;
 }) {
     const [type, setType] = useState(schema.types[0]?.name ?? '');
     const [title, setTitle] = useState('');
@@ -54,7 +54,7 @@ export function NewTaskDialog({
         }
     }, [open, draft, schema]);
 
-    const parents = tasks.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(type));
+    const parents = items.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(type));
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         router.post(
@@ -65,7 +65,7 @@ export function NewTaskDialog({
     };
 
     return (
-        <Modal open={open} onOpenChange={(o) => !o && onClose()} title={draft?.label ?? 'New Task'}>
+        <Modal open={open} onOpenChange={(o) => !o && onClose()} title={draft?.label ?? 'New Work Item'}>
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <Field label="Title" error={errors.title}>
                     <TextInput data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -101,10 +101,10 @@ export function NewTaskDialog({
                         >
                             <FieldInput
                                 field={f}
-                                value={display(fields[f.name], f.kind, members, tasks)}
+                                value={display(fields[f.name], f.kind, members, items)}
                                 onChange={(v) => setFields({ ...fields, [f.name]: v as Json })}
                                 members={members}
-                                candidates={tasks}
+                                candidates={items}
                             />
                         </Field>
                     ))}
@@ -120,15 +120,15 @@ export function NewTaskDialog({
 }
 
 /** Input values (ids) back in display form, so the editors show them. */
-function display(v: unknown, kind: string, members: UserRef[], tasks: TaskRef[]): unknown {
-    if (kind !== 'user' && kind !== 'task') return v;
-    const pool: { id: number }[] = kind === 'user' ? members : tasks;
+function display(v: unknown, kind: string, members: UserRef[], items: WorkItemRef[]): unknown {
+    if (kind !== 'user' && kind !== 'work_item') return v;
+    const pool: { id: number }[] = kind === 'user' ? members : items;
     if (Array.isArray(v)) return v.map((id) => pool.find((x) => x.id === id)).filter(Boolean);
     return typeof v === 'number' ? pool.find((x) => x.id === v) : null;
 }
 
 export interface PendingMove {
-    task: Task;
+    item: WorkItem;
     to: string;
     options: Transition[];
     names: string[];
@@ -139,7 +139,7 @@ export function MoveDialog({
     onClose,
     schema,
     members,
-    tasks,
+    items,
     action,
     view,
 }: {
@@ -147,8 +147,8 @@ export function MoveDialog({
     onClose: () => void;
     schema: Schema;
     members: UserRef[];
-    tasks: TaskRef[];
-    action: (task: Task) => string;
+    items: WorkItemRef[];
+    action: (item: WorkItem) => string;
     view?: string;
 }) {
     const [via, setVia] = useState('');
@@ -163,8 +163,8 @@ export function MoveDialog({
         if (move) {
             const initial: Record<string, Json> = {};
             for (const f of schema.fields) {
-                if (move.options.some((t) => moveForm(t, move.task).includes(f.name))) {
-                    initial[f.name] = toInput(f, move.task.fields[f.name]) as Json;
+                if (move.options.some((t) => moveForm(t, move.item).includes(f.name))) {
+                    initial[f.name] = toInput(f, move.item.fields[f.name]) as Json;
                 }
             }
             setFields(initial);
@@ -172,13 +172,13 @@ export function MoveDialog({
     }, [move, schema]);
 
     const transition = move ? (move.options.find((t) => t.name === via) ?? move.options[0]) : undefined;
-    const title = move ? transition?.label || `Move to ${statusLabel(schema, move.task.type, move.to)}` : '';
+    const title = move ? transition?.label || `Move to ${statusLabel(schema, move.item.type, move.to)}` : '';
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!move) return;
         router.post(
-            action(move.task),
+            action(move.item),
             { to: move.to, via: transition?.name ?? '', comment, fields, ...(view ? { view } : {}) },
             { preserveScroll: true, onError: setErrors, onSuccess: onClose },
         );
@@ -188,7 +188,7 @@ export function MoveDialog({
         <Modal
             open={move !== null}
             onOpenChange={(o) => !o && onClose()}
-            title={move ? `${move.task.key} · ${title}` : ''}
+            title={move ? `${move.item.key} · ${title}` : ''}
         >
             {move && (
                 <form onSubmit={submit} className="flex flex-col gap-3">
@@ -198,14 +198,14 @@ export function MoveDialog({
                                 options={move.options.map((t) => ({
                                     value: t.name,
                                     label:
-                                        t.label || t.name || `Move to ${statusLabel(schema, move.task.type, move.to)}`,
+                                        t.label || t.name || `Move to ${statusLabel(schema, move.item.type, move.to)}`,
                                 }))}
                                 value={via}
                                 onChange={(v) => setVia(v ?? '')}
                             />
                         </Field>
                     )}
-                    {(transition ? moveForm(transition, move.task) : move.names).map((name) => {
+                    {(transition ? moveForm(transition, move.item) : move.names).map((name) => {
                         if (name === 'comment') {
                             return (
                                 <Field key={name} label="Comment" error={errors.comment}>
@@ -223,10 +223,10 @@ export function MoveDialog({
                             <Field key={name} label={f.label} error={errors[`fields.${name}`]}>
                                 <FieldInput
                                     field={f}
-                                    value={display(fields[name], f.kind, members, tasks)}
+                                    value={display(fields[name], f.kind, members, items)}
                                     onChange={(v) => setFields({ ...fields, [name]: v as Json })}
                                     members={members}
-                                    candidates={tasks}
+                                    candidates={items}
                                 />
                             </Field>
                         );

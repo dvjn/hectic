@@ -64,7 +64,7 @@ function kernel.host(name, ...)
   return v
 end
 
--- Proposed values are the task a before hook edits; each module
+-- Proposed values are the work item a before hook edits; each module
 -- that has them says how to tell.
 local proposers = {}
 
@@ -247,7 +247,7 @@ local public = {
   ["hectic.fields"] = "fields",
   ["hectic.query"] = "query",
   ["hectic.time"] = "time",
-  ["hectic.tasks"] = "tasks",
+  ["hectic.work_items"] = "work_items",
   ["hectic.users"] = "users",
 }
 
@@ -273,7 +273,7 @@ end
 local function require(name)
   local chunk = public[name]
   if type(name) ~= "string" or chunk == nil then
-    error(("module %s not found: the available modules are hectic, hectic.fields, hectic.query, hectic.time, hectic.tasks and hectic.users"):format(tostring(name)), 2)
+    error(("module %s not found: the available modules are hectic, hectic.fields, hectic.query, hectic.time, hectic.work_items and hectic.users"):format(tostring(name)), 2)
   end
   return load(chunk)
 end

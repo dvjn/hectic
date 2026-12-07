@@ -12,11 +12,11 @@ import (
 	"app/handlers/oidcsessions"
 	"app/handlers/projectconfigs"
 	"app/handlers/projects"
-	"app/handlers/taskcommands"
-	"app/handlers/taskmoves"
-	"app/handlers/tasks"
 	"app/handlers/views"
 	"app/handlers/welcome"
+	"app/handlers/workitemcommands"
+	"app/handlers/workitemmoves"
+	"app/handlers/workitems"
 	"app/handlers/workspaces"
 )
 
@@ -36,12 +36,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/w/{workspace}/{project}/views/{view}", views.Show)
 		route.Get("/w/{workspace}/{project}/config", projectconfigs.Edit)
 		route.Put("/w/{workspace}/{project}/config", projectconfigs.Update)
-		route.Post("/w/{workspace}/{project}/tasks", tasks.Store)
-		route.Get("/w/{workspace}/{project}/tasks/{task}", tasks.Show)
-		route.Patch("/w/{workspace}/{project}/tasks/{task}", tasks.Update)
-		route.Delete("/w/{workspace}/{project}/tasks/{task}", tasks.Destroy)
-		route.Post("/w/{workspace}/{project}/tasks/{task}/moves", taskmoves.Store)
-		route.Post("/w/{workspace}/{project}/tasks/{task}/commands", taskcommands.Store)
+		route.Post("/w/{workspace}/{project}/items", workitems.Store)
+		route.Get("/w/{workspace}/{project}/items/{item}", workitems.Show)
+		route.Patch("/w/{workspace}/{project}/items/{item}", workitems.Update)
+		route.Delete("/w/{workspace}/{project}/items/{item}", workitems.Destroy)
+		route.Post("/w/{workspace}/{project}/items/{item}/moves", workitemmoves.Store)
+		route.Post("/w/{workspace}/{project}/items/{item}/commands", workitemcommands.Store)
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

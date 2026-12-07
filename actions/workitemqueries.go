@@ -16,20 +16,20 @@ import (
 	"app/models"
 )
 
-// FindTasks runs a checked query on the project's tasks, oldest first.
+// FindWorkItems runs a checked query on the project's work items, oldest first.
 // viewer stands in for q.me(); without one, q.me() matches nothing.
-func FindTasks(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) ([]models.Task, error) {
-	b, err := taskQuery(ctx, project, q, viewer)
+func FindWorkItems(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) ([]models.WorkItem, error) {
+	b, err := workItemQuery(ctx, project, q, viewer)
 	if err != nil {
 		return nil, err
 	}
 	return b.OrderBy("id").Get(ctx)
 }
 
-// FindTasksBy is FindTasks in the order of opts.Sort, oldest first among
-// equals, cut at opts.Limit. Tasks without a value sort last either way.
-func FindTasksBy(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User, opts engine.FindOptions) ([]models.Task, error) {
-	b, err := taskQuery(ctx, project, q, viewer)
+// FindWorkItemsBy is FindWorkItems in the order of opts.Sort, oldest first among
+// equals, cut at opts.Limit. Work items without a value sort last either way.
+func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User, opts engine.FindOptions) ([]models.WorkItem, error) {
+	b, err := workItemQuery(ctx, project, q, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -81,20 +81,20 @@ func sortExpr(p *engine.Project, key string) (string, []any, error) {
 	return col.expr, col.args, nil
 }
 
-func CountTasks(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (int, error) {
-	b, err := taskQuery(ctx, project, q, viewer)
+func CountWorkItems(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (int, error) {
+	b, err := workItemQuery(ctx, project, q, viewer)
 	if err != nil {
 		return 0, err
 	}
 	return b.Count(ctx)
 }
 
-func taskQuery(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (*model.Builder[models.Task], error) {
+func workItemQuery(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (*model.Builder[models.WorkItem], error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	b := model.Query[models.Task]().WhereEq("project_id", project.ID)
+	b := model.Query[models.WorkItem]().WhereEq("project_id", project.ID)
 	resolve := func(key string) (column, error) { return columnFor(cfg.Project, key) }
 	for _, c := range q {
 		sql, args, err := condition(ctx, project, resolve, c, viewer)
@@ -106,9 +106,9 @@ func taskQuery(ctx context.Context, project *models.Project, q engine.Query, vie
 	return b, nil
 }
 
-// taskConditions is a query on tasks as SQL over the tasks table, for a
+// workItemConditions is a query on work items as SQL over the work items table, for a
 // query nested in another: `{ sprint = { status = "active" } }`.
-func taskConditions(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (string, []any, error) {
+func workItemConditions(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (string, []any, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return "", nil, err
@@ -133,7 +133,7 @@ type column struct {
 	expr  string
 	args  []any
 	multi bool
-	kind  string // "text", "number", "date", "time", "user", "task"
+	kind  string // "text", "number", "date", "time", "user", "work_item"
 }
 
 func condition(ctx context.Context, project *models.Project, resolve func(string) (column, error), c engine.Cond, viewer *models.User) (string, []any, error) {
@@ -142,11 +142,11 @@ func condition(ctx context.Context, project *models.Project, resolve func(string
 		return "", nil, err
 	}
 	if c.Op == "where" {
-		sql, args, err := taskConditions(ctx, project, c.Sub, viewer)
+		sql, args, err := workItemConditions(ctx, project, c.Sub, viewer)
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", c.Key, err)
 		}
-		sub := "select id from tasks where " + sql
+		sub := "select id from work_items where " + sql
 		if col.multi {
 			return "exists (select 1 from jsonb_array_elements_text(" + col.expr + ") linked where linked::bigint in (" + sub + "))",
 				append(col.args, args...), nil
@@ -208,7 +208,7 @@ func columnFor(p *engine.Project, key string) (column, error) {
 	case "tags":
 		return column{expr: "tags", multi: true, kind: "text"}, nil
 	case "parent":
-		return column{expr: "parent_id", kind: "task"}, nil
+		return column{expr: "parent_id", kind: "work_item"}, nil
 	case "created_at", "updated_at", "status_changed_at":
 		return column{expr: key, kind: "time"}, nil
 	}
@@ -231,8 +231,8 @@ func fieldColumn(f *engine.Field) (column, error) {
 		return column{expr: "(fields->>?)::date", args: []any{key}, kind: "date"}, nil
 	case engine.List:
 		return column{expr: "fields->?", args: []any{key}, multi: true, kind: "text"}, nil
-	case engine.UserKind, engine.TaskKind:
-		kind := map[engine.FieldKind]string{engine.UserKind: "user", engine.TaskKind: "task"}[f.Kind]
+	case engine.UserKind, engine.WorkItemKind:
+		kind := map[engine.FieldKind]string{engine.UserKind: "user", engine.WorkItemKind: "work_item"}[f.Kind]
 		if f.Multiple {
 			return column{expr: "fields->?", args: []any{key}, multi: true, kind: kind}, nil
 		}
@@ -242,7 +242,7 @@ func fieldColumn(f *engine.Field) (column, error) {
 }
 
 // sqlValue turns a checked query value into what SQL compares with: ids for
-// users and tasks, numbers for task keys, and resolved q.now() and
+// users and work items, numbers for work item keys, and resolved q.now() and
 // q.today(). A handle or key that names nothing becomes an id no row has.
 func sqlValue(ctx context.Context, project *models.Project, col column, v any, viewer *models.User) (any, error) {
 	switch x := v.(type) {
@@ -257,7 +257,7 @@ func sqlValue(ctx context.Context, project *models.Project, col column, v any, v
 		return sqlValue(ctx, project, col, x.At(date.Now(ctx)), viewer)
 	case engine.User:
 		return x.ID, nil
-	case engine.TaskRef:
+	case engine.WorkItemRef:
 		return x.ID, nil
 	case date.Date:
 		return x.String(), nil
@@ -269,12 +269,12 @@ func sqlValue(ctx context.Context, project *models.Project, col column, v any, v
 		switch col.kind {
 		case "user":
 			return idOf(ctx, model.Query[models.User]().WhereEq("handle", x))
-		case "task":
+		case "work_item":
 			prefix, number, ok := ParseKey(project, x)
 			if !ok {
 				return int64(0), nil
 			}
-			return idOf(ctx, model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", number))
+			return idOf(ctx, model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", number))
 		}
 		return x, nil
 	}
@@ -292,7 +292,7 @@ func idOf[T any](ctx context.Context, q *model.Builder[T]) (any, error) {
 	return ids[0], nil
 }
 
-// ParseKey reads one of the project's task keys: its prefix as tasks store
+// ParseKey reads one of the project's work item keys: its prefix as work items store
 // it (empty for the project's own) and its number.
 func ParseKey(project *models.Project, key string) (string, int, bool) {
 	i := strings.LastIndex(key, "-")
@@ -310,11 +310,11 @@ func ParseKey(project *models.Project, key string) (string, int, bool) {
 	return prefix, n, true
 }
 
-// FindTaskByKey is the project's task with this key, or sql.ErrNoRows.
-func FindTaskByKey(ctx context.Context, project *models.Project, key string) (models.Task, error) {
+// FindWorkItemByKey is the project's work item with this key, or sql.ErrNoRows.
+func FindWorkItemByKey(ctx context.Context, project *models.Project, key string) (models.WorkItem, error) {
 	prefix, n, ok := ParseKey(project, key)
 	if !ok {
-		return models.Task{}, sql.ErrNoRows
+		return models.WorkItem{}, sql.ErrNoRows
 	}
-	return model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", n).First(ctx)
+	return model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", n).First(ctx)
 }

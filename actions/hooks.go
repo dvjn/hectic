@@ -107,10 +107,10 @@ func (r *hooks) call(ctx context.Context, fn engine.Handler, writes bool, args .
 	return workers.Call(ctx, host, fn, args...)
 }
 
-func (r *hooks) value(ctx context.Context, task *models.Task) (engine.Task, error) {
-	values, err := taskValues(ctx, r.project, r.cfg, []models.Task{*task})
+func (r *hooks) value(ctx context.Context, item *models.WorkItem) (engine.WorkItem, error) {
+	values, err := workItemValues(ctx, r.project, r.cfg, []models.WorkItem{*item})
 	if err != nil {
-		return engine.Task{}, err
+		return engine.WorkItem{}, err
 	}
 	return values[0], nil
 }
@@ -130,16 +130,16 @@ func (r *hooks) change(c engine.Change) engine.Change {
 	return c
 }
 
-// before runs the before hooks for e on the proposed task. With edits, each
+// before runs the before hooks for e on the proposed work item. With edits, each
 // hook may change it, and the result is checked against the project's rules
 // before the next hook sees it.
-func (r *hooks) before(ctx context.Context, e event, task *models.Task, c engine.Change, edits bool) error {
+func (r *hooks) before(ctx context.Context, e event, item *models.WorkItem, c engine.Change, edits bool) error {
 	c = r.change(c)
 	for _, h := range r.cfg.Project.Hooks {
 		if h.Phase != "before" || !e.matches(h) {
 			continue
 		}
-		sent, err := r.value(ctx, task)
+		sent, err := r.value(ctx, item)
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func (r *hooks) before(ctx context.Context, e event, task *models.Task, c engine
 			if res, got, err = engine.SplitEdits(res); err != nil {
 				return err
 			}
-			if err := apply(ctx, r.project, r.cfg.Project, task, editFrom(sent, got), task.ID == 0); err != nil {
+			if err := apply(ctx, r.project, r.cfg.Project, item, editFrom(sent, got), item.ID == 0); err != nil {
 				return err
 			}
 		}
@@ -167,12 +167,12 @@ func (r *hooks) before(ctx context.Context, e event, task *models.Task, c engine
 	return nil
 }
 
-// guard runs a transition's guard on the task as it would be saved.
-func (r *hooks) guard(ctx context.Context, t *engine.Transition, task *models.Task, c engine.Change) error {
+// guard runs a transition's guard on the work item as it would be saved.
+func (r *hooks) guard(ctx context.Context, t *engine.Transition, item *models.WorkItem, c engine.Change) error {
 	if t.Guard == "" {
 		return nil
 	}
-	v, err := r.value(ctx, task)
+	v, err := r.value(ctx, item)
 	if err != nil {
 		return err
 	}
@@ -194,9 +194,9 @@ func (r *hooks) has(phase string, e event) bool {
 	return slices.ContainsFunc(r.cfg.Project.Hooks, func(h *engine.Hook) bool { return h.Phase == phase && e.matches(h) })
 }
 
-// changeFor fills in the change's old task, when a hook or the guard will
+// changeFor fills in the change's old work item, when a hook or the guard will
 // see it.
-func (r *hooks) changeFor(ctx context.Context, e event, t *engine.Transition, old *models.Task, c engine.Change) (engine.Change, error) {
+func (r *hooks) changeFor(ctx context.Context, e event, t *engine.Transition, old *models.WorkItem, c engine.Change) (engine.Change, error) {
 	if !r.has("before", e) && !r.has("after", e) && (t == nil || t.Guard == "") {
 		return c, nil
 	}
@@ -211,16 +211,16 @@ func (r *hooks) changeFor(ctx context.Context, e event, t *engine.Transition, ol
 // after runs the after hooks for e once the change is saved. The changes
 // they make join the chain. An error stops only its own hook, and is kept
 // on the change's history row.
-func (r *hooks) after(ctx context.Context, e event, saved *models.Task, c engine.Change, row *models.TaskChange) {
+func (r *hooks) after(ctx context.Context, e event, saved *models.WorkItem, c engine.Change, row *models.WorkItemChange) {
 	if !r.has("after", e) {
 		return
 	}
-	task, err := r.value(ctx, saved)
+	item, err := r.value(ctx, saved)
 	if err != nil {
 		return
 	}
 	var failures []any
-	for _, f := range r.runAfter(ctx, e, task, c) {
+	for _, f := range r.runAfter(ctx, e, item, c) {
 		failures = append(failures, map[string]any{"line": f.line, "message": f.message})
 	}
 	if len(failures) > 0 && row != nil {
@@ -273,10 +273,10 @@ func refused(res []any) (string, bool) {
 	return "", true
 }
 
-// editFrom is the edit that turns the task a hook was sent into the one it
+// editFrom is the edit that turns the work item a hook was sent into the one it
 // left.
-func editFrom(sent engine.Task, got engine.Edits) TaskEdit {
-	var edit TaskEdit
+func editFrom(sent engine.WorkItem, got engine.Edits) WorkItemEdit {
+	var edit WorkItemEdit
 	if got.Title != sent.Title {
 		edit.Title = &got.Title
 	}
@@ -318,12 +318,12 @@ func changedFields(sent, got map[string]any) map[string]any {
 }
 
 // inputValue turns a value from Lua into the form storeField reads: users
-// and tasks by id, q.none as no value.
+// and work items by id, q.none as no value.
 func inputValue(v any) any {
 	switch x := v.(type) {
 	case engine.User:
 		return x.ID
-	case engine.TaskRef:
+	case engine.WorkItemRef:
 		return x.ID
 	case engine.None:
 		return nil
@@ -335,8 +335,8 @@ func inputValue(v any) any {
 		return out
 	case []any:
 		out := make([]any, len(x))
-		for i, item := range x {
-			out[i] = inputValue(item)
+		for i, el := range x {
+			out[i] = inputValue(el)
 		}
 		return out
 	case map[string]any:

@@ -110,7 +110,7 @@ func TestFieldsDecode(t *testing.T) {
     due = f.date { label = "Due" },
     steps = f.list { label = "Steps", min = 1, max = 5 },
     owner = f.user { label = "Owner", multiple = true },
-    epic = f.task { label = "Epic", to = "story" },
+    epic = f.work_item { label = "Epic", to = "story" },
     age = f.computed { label = "Age", value = function() return 1 end },
   },`))
 	p := cfg.Project
@@ -130,7 +130,7 @@ func TestFieldsDecode(t *testing.T) {
 	steps := p.Field("steps")
 	check("steps", steps.Kind == engine.List && *steps.Min == 1 && *steps.Max == 5)
 	check("owner", p.Field("owner").Kind == engine.UserKind && p.Field("owner").Multiple)
-	check("epic", p.Field("epic").Kind == engine.TaskKind && fmt.Sprint(p.Field("epic").To) == "[story]")
+	check("epic", p.Field("epic").Kind == engine.WorkItemKind && fmt.Sprint(p.Field("epic").To) == "[story]")
 	check("age", p.Field("age").Kind == engine.Computed && p.Field("age").Value != "")
 }
 
@@ -159,18 +159,18 @@ func TestHooksJobsAndCommandsDecode(t *testing.T) {
   },`, `
   fields = { area = f.text { label = "Area" } },
   automations = {
-    h.before { name = "Hook", on = "task.create", run = function(task) end },
-    h.after { name = "Hook", on = "task.transition", types = "story", from = { "todo" }, to = "done", transition = "finish", run = function(task, change) end },
-    h.before { name = "Hook", on = "task.update", fields = { "area", "title" }, run = function() end },
+    h.before { name = "Hook", on = "work_item.create", run = function(item) end },
+    h.after { name = "Hook", on = "work_item.transition", types = "story", from = { "todo" }, to = "done", transition = "finish", run = function(item, change) end },
+    h.before { name = "Hook", on = "work_item.update", fields = { "area", "title" }, run = function() end },
     h.schedule { name = "Hook", when = "weekly monday 09:30", run = function() end },
-    h.command { name = "Split", types = { "story" }, input = f.text { label = "Lines", multiline = true }, run = function(task, input) end },
+    h.command { name = "Split", types = { "story" }, input = f.text { label = "Lines", multiline = true }, run = function(item, input) end },
   },`)
 	p := load(t, src).Project
 	if len(p.Hooks) != 3 || len(p.Jobs) != 1 || len(p.Commands) != 1 {
 		t.Fatalf("hooks %d jobs %d commands %d", len(p.Hooks), len(p.Jobs), len(p.Commands))
 	}
 	create := p.Hooks[0]
-	if create.Phase != "before" || create.Event != "task.create" || create.Fn == "" || create.Line != lineOf(t, src, `h.before { name = "Hook", on = "task.create"`) {
+	if create.Phase != "before" || create.Event != "work_item.create" || create.Fn == "" || create.Line != lineOf(t, src, `h.before { name = "Hook", on = "work_item.create"`) {
 		t.Fatalf("create %+v", create)
 	}
 	tr := p.Hooks[1].Filter
@@ -193,8 +193,8 @@ func TestFunctionsAreNumberedTheSameEveryLoad(t *testing.T) {
 	src := config(`
   fields = { age = f.computed { label = "Age", value = function() return 1 end } },
   automations = {
-    h.before { name = "Hook", on = "task.create", run = function() end },
-    h.after { name = "Hook", on = "task.create", run = function() end },
+    h.before { name = "Hook", on = "work_item.create", run = function() end },
+    h.after { name = "Hook", on = "work_item.create", run = function() end },
     h.schedule { name = "Hook", when = "hourly", run = function() end },
   },`)
 	a, b := load(t, src).Project, load(t, src).Project
@@ -220,7 +220,7 @@ func TestViewsDecode(t *testing.T) {
     area = f.select { label = "Area", options = { { "api", label = "API" }, { "web", label = "Web" } } },
     owner = f.user { label = "Owner" },
     points = f.number { label = "Points" },
-    sprint = f.task { label = "Sprint", to = { "story" } },
+    sprint = f.work_item { label = "Sprint", to = { "story" } },
     age = f.computed { label = "Age", value = function() return 1 end },
   },
   views = {
@@ -294,7 +294,7 @@ func TestPresets(t *testing.T) {
     reviewer = f.assignee { label = "Reviewer", multiple = true },
   },
   automations = {
-    h.after { name = "Hook", on = "task.create", run = function() end },
+    h.after { name = "Hook", on = "work_item.create", run = function() end },
   },`)
 	p := load(t, src).Project
 	if a := p.Field("assignee"); a.Kind != engine.UserKind || a.Label != "Assignee" {
@@ -316,10 +316,10 @@ func TestPresets(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %s %v %v", h.Phase, h.Event, h.Filter.To, h.Filter.Fields))
 	}
 	want := []string{
-		"before task.transition [doing] []", // assignee
-		"before task.create [] []",          // estimate
-		"before task.update [] [estimate]",  // estimate
-		"after task.create [] []",           // the project's own
+		"before work_item.transition [doing] []", // assignee
+		"before work_item.create [] []",          // estimate
+		"before work_item.update [] [estimate]",  // estimate
+		"after work_item.create [] []",           // the project's own
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("hooks\n got %v\nwant %v", got, want)
@@ -353,8 +353,8 @@ func TestUserWrittenPreset(t *testing.T) {
         label = "Reviewer",
         automations = function(name)
           return {
-            h.before { name = "Hook", on = "task.transition", to = opts.on, run = function(task)
-              if not task.fields[name] then
+            h.before { name = "Hook", on = "work_item.transition", to = opts.on, run = function(item)
+              if not item.fields[name] then
                 return false, "Pick a reviewer first"
               end
             end },
@@ -368,7 +368,7 @@ func TestUserWrittenPreset(t *testing.T) {
 		t.Fatalf("hooks %+v", p.Hooks)
 	}
 	// Declared in config code, the hook keeps its own line.
-	if p.Hooks[0].Line != lineOf(t, src, `h.before { name = "Hook", on = "task.transition"`) {
+	if p.Hooks[0].Line != lineOf(t, src, `h.before { name = "Hook", on = "work_item.transition"`) {
 		t.Fatalf("hook line %d", p.Hooks[0].Line)
 	}
 }
@@ -380,7 +380,7 @@ func TestFieldAutomationsMustReturnAList(t *testing.T) {
 
 func TestQueriesTakeHandlesAndKeys(t *testing.T) {
 	p := load(t, config(`
-  fields = { owner = f.user { label = "Owner" }, epic = f.task { label = "Epic" } },
+  fields = { owner = f.user { label = "Owner" }, epic = f.work_item { label = "Epic" } },
   views = {
     theirs = h.view { label = "Theirs", layout = "list", query = { owner = { "dvjn", "nobody" }, parent = "APP-12", epic = "APP-1" } },
   },`)).Project
@@ -389,9 +389,9 @@ func TestQueriesTakeHandlesAndKeys(t *testing.T) {
 	}
 }
 
-func TestTaskFieldsTakeNestedQueries(t *testing.T) {
+func TestWorkItemFieldsTakeNestedQueries(t *testing.T) {
 	expectProblems(t, config(`
-  fields = { epic = f.task { label = "Epic" } },
+  fields = { epic = f.work_item { label = "Epic" } },
   views = { v = h.view { label = "V", layout = "list", query = { epic = { status = "closed" } } } },`),
 		want{"v = h.view", "views.v.query.epic.status", `no status named "closed"`})
 }

@@ -19,7 +19,7 @@ const header = `local h = require("hectic")
 local f = require("hectic.fields")
 local q = require("hectic.query")
 local time = require("hectic.time")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 local users = require("hectic.users")
 `
 

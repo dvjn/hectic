@@ -1,26 +1,26 @@
--- require("hectic.tasks"): finding, counting and creating tasks, and the task
+-- require("hectic.work_items"): finding, counting and creating work items, and the work item
 -- values functions receive. Only inside hooks, guards, computed fields,
 -- commands and scheduled jobs.
 
 -- The kernel from prelude.luau: helpers shared by modules, hidden from config code.
 local kernel = ...
 
-local tasks = {}
+local work_items = {}
 
--- A task is an empty table; its attributes live here, out of reach of config
--- code. A task Go sent only as a reference ({ id, key }) loads the rest the
+-- A work item is an empty table; its attributes live here, out of reach of config
+-- code. A work item Go sent only as a reference ({ id, key }) loads the rest the
 -- first time an attribute is read.
-local Task = { __metatable = "task" }
+local WorkItem = { __metatable = "work_item" }
 local data = setmetatable({}, { __mode = "k" })
 
 local methods = {}
 
--- A proposed task is the one a before hook gets: its writable attributes can
+-- A proposed work item is the one a before hook gets: its writable attributes can
 -- be assigned, and Go reads them back once the hook returns.
 local WRITABLE = { title = true, description = true, tags = true, parent = true, fields = true }
 
-local function newTask(attrs)
-  local t = setmetatable({}, Task)
+local function newWorkItem(attrs)
+  local t = setmetatable({}, WorkItem)
   local d = {}
   for k, v in attrs do
     d[k] = kernel.decode(v)
@@ -40,9 +40,9 @@ end
 local function full(t)
   local d = data[t]
   if not d.full then
-    local loaded = kernel.decode(kernel.host("tasks.get", d.id))
+    local loaded = kernel.decode(kernel.host("work_items.get", d.id))
     if loaded == nil then
-      error(("task %s no longer exists"):format(tostring(d.key or d.id)), 3)
+      error(("work item %s no longer exists"):format(tostring(d.key or d.id)), 3)
     end
     for k, v in data[loaded] do
       d[k] = v
@@ -51,7 +51,7 @@ local function full(t)
   return d
 end
 
-Task.__index = function(t, k)
+WorkItem.__index = function(t, k)
   local m = methods[k]
   if m then
     return m
@@ -63,10 +63,10 @@ Task.__index = function(t, k)
   return full(t)[k]
 end
 
-Task.__newindex = function(t, k, v)
+WorkItem.__newindex = function(t, k, v)
   local d = data[t]
   if not d.proposed then
-    error("tasks can only be assigned to in a before hook; use task:update", 2)
+    error("work items can only be assigned to in a before hook; use item:update", 2)
   end
   if not WRITABLE[k] then
     error(("%s can't be assigned: the writable attributes are title, description, tags, parent and fields"):format(tostring(k)), 2)
@@ -77,15 +77,15 @@ Task.__newindex = function(t, k, v)
   d[k] = v
 end
 
-Task.__eq = function(a, b)
+WorkItem.__eq = function(a, b)
   return data[a].id == data[b].id
 end
 
-Task.__tostring = function(t)
+WorkItem.__tostring = function(t)
   return tostring(data[t].key)
 end
 
-kernel.value_type(Task, "$task", function(t)
+kernel.value_type(WorkItem, "$work_item", function(t)
   local d = data[t]
   if not d.proposed then
     return { id = d.id, key = d.key }
@@ -95,10 +95,10 @@ kernel.value_type(Task, "$task", function(t)
     out[k] = kernel.encode(d[k])
   end
   return out
-end, newTask)
+end, newWorkItem)
 
 kernel.add_proposed(function(v)
-  return getmetatable(v) == "task" and data[v].proposed == true
+  return getmetatable(v) == "work_item" and data[v].proposed == true
 end)
 
 -- The change hooks and guards receive: plain data, read-only.
@@ -119,56 +119,56 @@ end, function(inner)
 end)
 
 local function writes(self, name)
-  if getmetatable(self) ~= "task" then
-    error(("call %s with a colon: task:%s(...)"):format(name, name), 3)
+  if getmetatable(self) ~= "work_item" then
+    error(("call %s with a colon: work item:%s(...)"):format(name, name), 3)
   end
-  kernel.runtime_only("task:" .. name)
+  kernel.runtime_only("item:" .. name)
 end
 
 function methods.transition(self, status, opts)
   writes(self, "transition")
   if type(status) ~= "string" then
-    error("task:transition takes a status name", 2)
+    error("item:transition takes a status name", 2)
   end
-  return kernel.decode(kernel.host("task.transition", data[self].id, status, kernel.encode(opts or {})))
+  return kernel.decode(kernel.host("work_item.transition", data[self].id, status, kernel.encode(opts or {})))
 end
 
 function methods.update(self, attrs, opts)
   writes(self, "update")
   if type(attrs) ~= "table" then
-    error("task:update takes a table: task:update { ... }", 2)
+    error("item:update takes a table: item:update { ... }", 2)
   end
-  return kernel.decode(kernel.host("task.update", data[self].id, kernel.encode(attrs), kernel.encode(opts or {})))
+  return kernel.decode(kernel.host("work_item.update", data[self].id, kernel.encode(attrs), kernel.encode(opts or {})))
 end
 
 function methods.children(self, query)
-  if getmetatable(self) ~= "task" then
-    error("call children with a colon: task:children { ... }", 2)
+  if getmetatable(self) ~= "work_item" then
+    error("call children with a colon: item:children { ... }", 2)
   end
   local q = {}
   for k, v in query or {} do
     q[k] = v
   end
   q.parent = self
-  return tasks.find(q)
+  return work_items.find(q)
 end
 
-function tasks.find(query, opts)
-  kernel.runtime_only("tasks.find")
-  return kernel.decode(kernel.host("tasks.find", kernel.encode(query or {}), kernel.encode(opts)))
+function work_items.find(query, opts)
+  kernel.runtime_only("work_items.find")
+  return kernel.decode(kernel.host("work_items.find", kernel.encode(query or {}), kernel.encode(opts)))
 end
 
-function tasks.count(query)
-  kernel.runtime_only("tasks.count")
-  return kernel.host("tasks.count", kernel.encode(query or {}))
+function work_items.count(query)
+  kernel.runtime_only("work_items.count")
+  return kernel.host("work_items.count", kernel.encode(query or {}))
 end
 
-function tasks.create(attrs)
-  kernel.runtime_only("tasks.create")
+function work_items.create(attrs)
+  kernel.runtime_only("work_items.create")
   if type(attrs) ~= "table" then
-    error("tasks.create takes a table: tasks.create { ... }", 2)
+    error("work_items.create takes a table: work_items.create { ... }", 2)
   end
-  return kernel.decode(kernel.host("tasks.create", kernel.encode(attrs)))
+  return kernel.decode(kernel.host("work_items.create", kernel.encode(attrs)))
 end
 
-return tasks
+return work_items

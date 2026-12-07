@@ -17,7 +17,7 @@ var (
 	projectKey = regexp.MustCompile(`^[A-Z]{2,10}$`)
 )
 
-var taskAttributes = []string{
+var workItemAttributes = []string{
 	"key", "title", "description", "type", "status", "tags", "parent",
 	"created_at", "updated_at", "status_changed_at",
 }
@@ -58,8 +58,8 @@ func describe(v any) string {
 		return "a function"
 	case date.Date:
 		return "a date"
-	case TaskRef:
-		return "a task"
+	case WorkItemRef:
+		return "a work item"
 	case User:
 		return "a user"
 	case None:
@@ -172,8 +172,8 @@ func (d *decoder) object(path string, line int, v any, want string) *obj {
 func (d *decoder) entry(path string, line int, v any, want string) *obj {
 	if list, ok := v.([]any); ok && len(list) > 0 {
 		m := make(map[string]any, len(list))
-		for i, item := range list {
-			m[strconv.Itoa(i+1)] = item
+		for i, el := range list {
+			m[strconv.Itoa(i+1)] = el
 		}
 		v = m
 	}
@@ -288,10 +288,10 @@ func (d *decoder) nameList(line int, path string, v any) []string {
 		return []string{}
 	}
 	out := make([]string, 0, len(list))
-	for i, item := range list {
-		s, ok := item.(string)
+	for i, el := range list {
+		s, ok := el.(string)
 		if !ok {
-			d.addf(line, index(path, i), "must be a name, got %s", describe(item))
+			d.addf(line, index(path, i), "must be a name, got %s", describe(el))
 			continue
 		}
 		out = append(out, s)
@@ -391,11 +391,11 @@ func (d *decoder) project(v any) *Project {
 		o.errf("types", "must declare at least one type")
 	}
 	o.byName("fields", false, "fields", func(name, path string, v any) {
-		if slices.Contains(taskAttributes, name) {
-			d.addf(lineOf(v, o.line), path, "%q is a task attribute and can't be a field name", name)
+		if slices.Contains(workItemAttributes, name) {
+			d.addf(lineOf(v, o.line), path, "%q is a work item attribute and can't be a field name", name)
 			return
 		}
-		if f := d.field(p, path, o.line, name, v, taskField); f != nil {
+		if f := d.field(p, path, o.line, name, v, workItemField); f != nil {
 			p.Fields = append(p.Fields, f)
 		}
 	})
@@ -630,11 +630,11 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 type fieldPlace int
 
 const (
-	taskField fieldPlace = iota
+	workItemField fieldPlace = iota
 	commandInput
 )
 
-var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, UserKind, TaskKind, Computed}
+var fieldKinds = []FieldKind{Text, Number, Select, DateKind, List, UserKind, WorkItemKind, Computed}
 
 func (d *decoder) field(p *Project, path string, line int, name string, v any, place fieldPlace) *Field {
 	m, _ := v.(map[string]any)
@@ -649,8 +649,8 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 	f.Label = o.str("label", true)
 
 	if f.Kind == Computed {
-		if place != taskField {
-			o.errf("", "computed fields are only for tasks")
+		if place != workItemField {
+			o.errf("", "computed fields are only for work items")
 		}
 		f.Value = o.fn("value", true)
 		o.done()
@@ -658,7 +658,7 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 	}
 
 	f.Required = o.boolean("required")
-	if place == taskField {
+	if place == workItemField {
 		if f.Types = o.names("types"); f.Types != nil {
 			for _, t := range f.Types {
 				if p.Type(t) == nil {
@@ -721,7 +721,7 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 		}
 	case UserKind:
 		f.Multiple = o.boolean("multiple")
-	case TaskKind:
+	case WorkItemKind:
 		f.Multiple = o.boolean("multiple")
 		f.To = o.names("to")
 		for _, t := range f.To {

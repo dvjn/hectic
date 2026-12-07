@@ -7,15 +7,15 @@ import (
 	"go.laravel.com/schema"
 )
 
-func createTasksTable(ctx context.Context) error {
+func createWorkItemsTable(ctx context.Context) error {
 	err := schema.Alter(ctx, "projects", func(table *schema.Blueprint) {
-		table.Integer("next_task_number").Default(1)
+		table.Integer("next_work_item_number").Default(1)
 	})
 	if err != nil {
 		return err
 	}
 
-	err = schema.Create(ctx, "tasks", func(table *schema.Blueprint) {
+	err = schema.Create(ctx, "work_items", func(table *schema.Blueprint) {
 		table.ID()
 		table.ForeignID("project_id").Constrained().CascadeOnDelete()
 		table.Integer("number")
@@ -24,7 +24,7 @@ func createTasksTable(ctx context.Context) error {
 		table.Text("title")
 		table.Text("description").Nullable()
 		table.JSONB("tags").Default("[]")
-		table.ForeignID("parent_id").Nullable().References("tasks").RestrictOnDelete()
+		table.ForeignID("parent_id").Nullable().References("work_items").RestrictOnDelete()
 		table.JSONB("fields").Default("{}")
 		table.ForeignID("created_by").Nullable().References("users").NullOnDelete()
 		table.Timestamps()
@@ -38,15 +38,15 @@ func createTasksTable(ctx context.Context) error {
 		return err
 	}
 	for _, column := range []string{"tags", "fields"} {
-		if _, err := db.Exec(ctx, "create index tasks_"+column+"_gin on tasks using gin ("+column+" jsonb_path_ops)"); err != nil {
+		if _, err := db.Exec(ctx, "create index work_items_"+column+"_gin on work_items using gin ("+column+" jsonb_path_ops)"); err != nil {
 			return err
 		}
 	}
 
-	return schema.Create(ctx, "task_changes", func(table *schema.Blueprint) {
+	return schema.Create(ctx, "work_item_changes", func(table *schema.Blueprint) {
 		table.ID()
 		table.ForeignID("project_id").Constrained().CascadeOnDelete()
-		table.BigInteger("task_id")
+		table.BigInteger("work_item_id")
 		table.UUID("chain_id")
 		table.Integer("depth")
 		table.String("kind")
@@ -61,7 +61,7 @@ func createTasksTable(ctx context.Context) error {
 		table.JSONB("error").Nullable()
 		table.Timestamp("created_at")
 
-		table.Index("task_id", "id")
+		table.Index("work_item_id", "id")
 		table.Index("chain_id")
 	})
 }

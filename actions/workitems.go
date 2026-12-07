@@ -36,9 +36,9 @@ func invalid(key, message string) *Invalid {
 	return &Invalid{Problems: map[string]string{key: message}}
 }
 
-// NewTask is what a task is created with. Field values take the forms
+// NewWorkItem is what a work item is created with. Field values take the forms
 // storeField reads.
-type NewTask struct {
+type NewWorkItem struct {
 	Type        string
 	Title       string
 	Description string
@@ -47,10 +47,10 @@ type NewTask struct {
 	Fields      map[string]any
 }
 
-// TaskEdit changes a task's writable attributes. Nil leaves an attribute as
+// WorkItemEdit changes a work item's writable attributes. Nil leaves an attribute as
 // it is; an empty Description clears it, and a nil field value clears the
 // field.
-type TaskEdit struct {
+type WorkItemEdit struct {
 	Title        *string
 	Description  *string
 	Tags         *[]string
@@ -71,10 +71,10 @@ type Move struct {
 	Fields      map[string]any
 }
 
-// CreateTask creates a task in its workflow's initial status. A task that
+// CreateWorkItem creates a work item in its workflow's initial status. A work item that
 // breaks the project's rules, or that a before hook refuses, is *Invalid,
 // and nothing is saved.
-func CreateTask(ctx context.Context, project *models.Project, actor *models.User, in NewTask) (*models.Task, error) {
+func CreateWorkItem(ctx context.Context, project *models.Project, actor *models.User, in NewWorkItem) (*models.WorkItem, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return nil, err
@@ -85,14 +85,14 @@ func CreateTask(ctx context.Context, project *models.Project, actor *models.User
 		return nil, invalid("type", fmt.Sprintf("no type named %q", in.Type))
 	}
 
-	task := models.Task{
+	item := models.WorkItem{
 		ProjectID: project.ID,
 		Type:      typ.Name,
 		Status:    p.Workflow(typ.Workflow).Initial,
 		Fields:    db.JSON[map[string]any]{V: map[string]any{}},
 	}
-	edit := TaskEdit{Title: &in.Title, Description: &in.Description, Tags: &in.Tags, ParentID: in.ParentID, Fields: in.Fields}
-	if err := apply(ctx, project, p, &task, edit, true); err != nil {
+	edit := WorkItemEdit{Title: &in.Title, Description: &in.Description, Tags: &in.Tags, ParentID: in.ParentID, Fields: in.Fields}
+	if err := apply(ctx, project, p, &item, edit, true); err != nil {
 		return nil, err
 	}
 	c, err := link(ctx, actor, "a new "+typ.Name)
@@ -100,43 +100,43 @@ func CreateTask(ctx context.Context, project *models.Project, actor *models.User
 		return nil, err
 	}
 	r := &hooks{project: project, cfg: cfg, chain: c}
-	e := event{name: "task.create", typ: task.Type}
+	e := event{name: "work_item.create", typ: item.Type}
 
-	var row *models.TaskChange
+	var row *models.WorkItemChange
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		// The number comes first, so before hooks can name the task from it;
-		// a refused task rolls the count back.
-		if err := numberTask(ctx, project, &task, typ.Key); err != nil {
+		// The number comes first, so before hooks can name the work item from it;
+		// a refused work item rolls the count back.
+		if err := numberWorkItem(ctx, project, &item, typ.Key); err != nil {
 			return err
 		}
-		if err := r.before(ctx, e, &task, engine.Change{}, true); err != nil {
+		if err := r.before(ctx, e, &item, engine.Change{}, true); err != nil {
 			return err
 		}
-		if task.Title == "" {
+		if item.Title == "" {
 			return invalid("title", "can't be empty")
 		}
 
 		now := date.Now(ctx)
-		task.StatusChangedAt = now
+		item.StatusChangedAt = now
 		if actor != nil {
-			task.CreatedBy = &actor.ID
+			item.CreatedBy = &actor.ID
 		}
-		if err := model.Create(ctx, &task); err != nil {
+		if err := model.Create(ctx, &item); err != nil {
 			return err
 		}
-		row, err = record(ctx, &task, c, change{kind: models.Created, diff: diff(nil, flat(&task))})
+		row, err = record(ctx, &item, c, change{kind: models.Created, diff: diff(nil, flat(&item))})
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	r.after(ctx, e, &task, engine.Change{}, row)
-	return &task, nil
+	r.after(ctx, e, &item, engine.Change{}, row)
+	return &item, nil
 }
 
-// UpdateTask changes a task's writable attributes and fields in one change.
+// UpdateWorkItem changes a work item's writable attributes and fields in one change.
 // A change that changes nothing saves nothing and runs no hooks.
-func UpdateTask(ctx context.Context, project *models.Project, actor *models.User, task *models.Task, edit TaskEdit) error {
+func UpdateWorkItem(ctx context.Context, project *models.Project, actor *models.User, item *models.WorkItem, edit WorkItemEdit) error {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return err
@@ -145,9 +145,9 @@ func UpdateTask(ctx context.Context, project *models.Project, actor *models.User
 	var r *hooks
 	var e event
 	var c engine.Change
-	var row *models.TaskChange
+	var row *models.WorkItemChange
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := lockTask(ctx, task)
+		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
 		}
@@ -158,7 +158,7 @@ func UpdateTask(ctx context.Context, project *models.Project, actor *models.User
 		}
 		d := diff(before, flat(&locked))
 		if len(d) == 0 {
-			*task = locked
+			*item = locked
 			return nil
 		}
 
@@ -167,7 +167,7 @@ func UpdateTask(ctx context.Context, project *models.Project, actor *models.User
 			return err
 		}
 		r = &hooks{project: project, cfg: cfg, chain: ch}
-		e = event{name: "task.update", typ: locked.Type, changed: changedNames(d)}
+		e = event{name: "work_item.update", typ: locked.Type, changed: changedNames(d)}
 		if c, err = r.changeFor(ctx, e, nil, &original, engine.Change{Comment: edit.Comment}); err != nil {
 			return err
 		}
@@ -175,28 +175,28 @@ func UpdateTask(ctx context.Context, project *models.Project, actor *models.User
 			return err
 		}
 		if d = diff(before, flat(&locked)); len(d) == 0 {
-			*task = locked
+			*item = locked
 			return nil
 		}
 
 		if err := model.Save(ctx, &locked); err != nil {
 			return err
 		}
-		*task = locked
-		row, err = record(ctx, task, ch, change{kind: models.Updated, diff: d, comment: edit.Comment})
+		*item = locked
+		row, err = record(ctx, item, ch, change{kind: models.Updated, diff: d, comment: edit.Comment})
 		return err
 	})
 	if err != nil || row == nil {
 		return err
 	}
 	e.changed = changedNames(row.Diff.V)
-	r.after(ctx, e, task, c, row)
+	r.after(ctx, e, item, c, row)
 	return nil
 }
 
-// TransitionTask moves a task to another status. A move to the current
+// TransitionWorkItem moves a work item to another status. A move to the current
 // status is no change.
-func TransitionTask(ctx context.Context, project *models.Project, actor *models.User, task *models.Task, move Move) error {
+func TransitionWorkItem(ctx context.Context, project *models.Project, actor *models.User, item *models.WorkItem, move Move) error {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return err
@@ -206,14 +206,14 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 	var r *hooks
 	var e event
 	var c engine.Change
-	var row *models.TaskChange
+	var row *models.WorkItemChange
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := lockTask(ctx, task)
+		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
 		}
 		if move.To == locked.Status {
-			*task = locked
+			*item = locked
 			return nil
 		}
 
@@ -237,11 +237,11 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		// The move's fields are checked in the status it moves to, and a field
 		// that applies only in the old one is cleared.
 		locked.Status = move.To
-		edit := TaskEdit{Description: move.Description, Tags: move.Tags, Fields: move.Fields}
+		edit := WorkItemEdit{Description: move.Description, Tags: move.Tags, Fields: move.Fields}
 		if err := apply(ctx, project, p, &locked, edit, false); err != nil {
 			return err
 		}
-		e = event{name: "task.transition", typ: locked.Type, from: from, to: move.To, transition: t.Name}
+		e = event{name: "work_item.transition", typ: locked.Type, from: from, to: move.To, transition: t.Name}
 		if c, err = r.changeFor(ctx, e, t, &original, engine.Change{From: from, To: move.To, Transition: t.Name, Comment: move.Comment}); err != nil {
 			return err
 		}
@@ -263,20 +263,20 @@ func TransitionTask(ctx context.Context, project *models.Project, actor *models.
 		if err := model.Save(ctx, &locked); err != nil {
 			return err
 		}
-		*task = locked
+		*item = locked
 
-		row, err = record(ctx, task, ch, change{kind: models.Transitioned, diff: diff(before, flat(&locked)), comment: move.Comment, from: from, to: move.To, transition: t.Name})
+		row, err = record(ctx, item, ch, change{kind: models.Transitioned, diff: diff(before, flat(&locked)), comment: move.Comment, from: from, to: move.To, transition: t.Name})
 		return err
 	})
 	if err != nil || row == nil {
 		return err
 	}
-	r.after(ctx, e, task, c, row)
+	r.after(ctx, e, item, c, row)
 	return nil
 }
 
-// DeleteTask deletes a task with no children. Its history keeps a snapshot.
-func DeleteTask(ctx context.Context, project *models.Project, actor *models.User, task *models.Task) error {
+// DeleteWorkItem deletes a work item with no children. Its history keeps a snapshot.
+func DeleteWorkItem(ctx context.Context, project *models.Project, actor *models.User, item *models.WorkItem) error {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return err
@@ -285,19 +285,19 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 	var r *hooks
 	var e event
 	var c engine.Change
-	var row *models.TaskChange
-	var deleted models.Task
+	var row *models.WorkItemChange
+	var deleted models.WorkItem
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := lockTask(ctx, task)
+		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
 		}
-		children, err := model.Query[models.Task]().WhereEq("parent_id", locked.ID).Count(ctx)
+		children, err := model.Query[models.WorkItem]().WhereEq("parent_id", locked.ID).Count(ctx)
 		if err != nil {
 			return err
 		}
 		if children > 0 {
-			return invalid("children", fmt.Sprintf("has %d child tasks: delete or move them first", children))
+			return invalid("children", fmt.Sprintf("has %d child work items: delete or move them first", children))
 		}
 		if err := notPointedTo(ctx, project, cfg.Project, &locked); err != nil {
 			return err
@@ -308,7 +308,7 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 			return err
 		}
 		r = &hooks{project: project, cfg: cfg, chain: ch}
-		e = event{name: "task.delete", typ: locked.Type}
+		e = event{name: "work_item.delete", typ: locked.Type}
 		if c, err = r.changeFor(ctx, e, nil, &locked, engine.Change{}); err != nil {
 			return err
 		}
@@ -334,26 +334,26 @@ func DeleteTask(ctx context.Context, project *models.Project, actor *models.User
 	return nil
 }
 
-// notPointedTo refuses deleting a task other tasks point to through a task
+// notPointedTo refuses deleting a work item other work items point to through a work item
 // field, as a sprint its stories are planned into: they'd point at nothing.
-func notPointedTo(ctx context.Context, project *models.Project, p *engine.Project, task *models.Task) error {
+func notPointedTo(ctx context.Context, project *models.Project, p *engine.Project, item *models.WorkItem) error {
 	for _, f := range p.Fields {
-		if f.Kind != engine.TaskKind {
+		if f.Kind != engine.WorkItemKind {
 			continue
 		}
 		col, err := fieldColumn(f)
 		if err != nil {
 			return err
 		}
-		sql, args := col.equals(task.ID)
-		n, err := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereRaw(sql, args...).Count(ctx)
+		sql, args := col.equals(item.ID)
+		n, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereRaw(sql, args...).Count(ctx)
 		if err != nil {
 			return err
 		}
 		if n > 0 {
-			what := fmt.Sprintf("%d tasks point to it as their %s: move them first", n, strings.ToLower(f.Label))
+			what := fmt.Sprintf("%d work items point to it as their %s: move them first", n, strings.ToLower(f.Label))
 			if n == 1 {
-				what = fmt.Sprintf("1 task points to it as its %s: move it first", strings.ToLower(f.Label))
+				what = fmt.Sprintf("1 work item points to it as its %s: move it first", strings.ToLower(f.Label))
 			}
 			return invalid("fields."+f.Name, what)
 		}
@@ -361,15 +361,15 @@ func notPointedTo(ctx context.Context, project *models.Project, p *engine.Projec
 	return nil
 }
 
-func clone(t models.Task) models.Task {
+func clone(t models.WorkItem) models.WorkItem {
 	t.Fields.V = maps.Clone(t.Fields.V)
 	t.Tags.V = slices.Clone(t.Tags.V)
 	return t
 }
 
-// numberTask gives a new task the next number of its project, or of its type's
+// numberWorkItem gives a new work item the next number of its project, or of its type's
 // own key.
-func numberTask(ctx context.Context, project *models.Project, task *models.Task, key string) error {
+func numberWorkItem(ctx context.Context, project *models.Project, item *models.WorkItem, key string) error {
 	locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
 	if err != nil {
 		return err
@@ -377,51 +377,51 @@ func numberTask(ctx context.Context, project *models.Project, task *models.Task,
 	if key == project.Key {
 		key = ""
 	}
-	task.Prefix = key
+	item.Prefix = key
 	if key == "" {
-		task.Number = locked.NextTaskNumber
-		return model.Increment(ctx, &locked, "next_task_number", 1)
+		item.Number = locked.NextWorkItemNumber
+		return model.Increment(ctx, &locked, "next_work_item_number", 1)
 	}
-	task.Number = max(locked.NextTypeNumbers.V[key], 1)
+	item.Number = max(locked.NextTypeNumbers.V[key], 1)
 	_, err = db.Table("projects").WhereEq("id", project.ID).Update(ctx, db.Values{
-		"next_type_numbers": db.Raw("jsonb_set(next_type_numbers, array[?], to_jsonb(?::int))", key, task.Number+1),
+		"next_type_numbers": db.Raw("jsonb_set(next_type_numbers, array[?], to_jsonb(?::int))", key, item.Number+1),
 	})
 	return err
 }
 
-// apply sets the edited attributes and fields on task and checks the
+// apply sets the edited attributes and fields on work item and checks the
 // result against the project's rules.
-func apply(ctx context.Context, project *models.Project, p *engine.Project, task *models.Task, edit TaskEdit, creating bool) error {
+func apply(ctx context.Context, project *models.Project, p *engine.Project, item *models.WorkItem, edit WorkItemEdit, creating bool) error {
 	problems := map[string]string{}
 
 	if edit.Title != nil {
-		task.Title = strings.TrimSpace(*edit.Title)
-		// A new task's title may come from a before hook; CreateTask checks
+		item.Title = strings.TrimSpace(*edit.Title)
+		// A new work item's title may come from a before hook; CreateWorkItem checks
 		// it once they've run.
-		if task.Title == "" && !creating {
+		if item.Title == "" && !creating {
 			problems["title"] = "can't be empty"
 		}
 	}
 	if edit.Description != nil {
-		task.Description = nil
+		item.Description = nil
 		if d := strings.TrimSpace(*edit.Description); d != "" {
-			task.Description = edit.Description
+			item.Description = edit.Description
 		}
 	}
-	if edit.Tags != nil || task.Tags.V == nil {
+	if edit.Tags != nil || item.Tags.V == nil {
 		var tags []string
 		if edit.Tags != nil {
 			tags = *edit.Tags
 		}
-		task.Tags.V = cleanTags(tags)
+		item.Tags.V = cleanTags(tags)
 	}
 	if edit.RemoveParent {
-		task.ParentID = nil
+		item.ParentID = nil
 	} else if edit.ParentID != nil {
-		task.ParentID = edit.ParentID
+		item.ParentID = edit.ParentID
 	}
 	if edit.RemoveParent || edit.ParentID != nil || creating {
-		if msg, err := checkParent(ctx, project, p, task); err != nil {
+		if msg, err := checkParent(ctx, project, p, item); err != nil {
 			return err
 		} else if msg != "" {
 			problems["parent"] = msg
@@ -438,11 +438,11 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 		case f.Kind == engine.Computed:
 			problems[key] = "is computed and can't be set"
 			continue
-		case !f.Applies(task.Type, task.Status):
-			if f.Types != nil && !slices.Contains(f.Types, task.Type) {
-				problems[key] = "doesn't apply to " + task.Type
+		case !f.Applies(item.Type, item.Status):
+			if f.Types != nil && !slices.Contains(f.Types, item.Type) {
+				problems[key] = "doesn't apply to " + item.Type
 			} else {
-				problems[key] = "doesn't apply in " + task.Status
+				problems[key] = "doesn't apply in " + item.Status
 			}
 			continue
 		}
@@ -452,14 +452,14 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 			continue
 		}
 		if stored == nil {
-			delete(task.Fields.V, name)
+			delete(item.Fields.V, name)
 		} else {
-			task.Fields.V[name] = stored
+			item.Fields.V[name] = stored
 		}
 	}
 	for _, f := range p.Fields {
 		_, edited := edit.Fields[f.Name]
-		if !f.Required || !f.Applies(task.Type, task.Status) || task.Fields.V[f.Name] != nil || problems["fields."+f.Name] != "" {
+		if !f.Required || !f.Applies(item.Type, item.Status) || item.Fields.V[f.Name] != nil || problems["fields."+f.Name] != "" {
 			continue
 		}
 		if creating {
@@ -475,26 +475,26 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, task
 	return nil
 }
 
-// checkParent returns why the task's parent isn't allowed, or "".
-func checkParent(ctx context.Context, project *models.Project, p *engine.Project, task *models.Task) (string, error) {
-	if task.ParentID == nil {
+// checkParent returns why the work item's parent isn't allowed, or "".
+func checkParent(ctx context.Context, project *models.Project, p *engine.Project, item *models.WorkItem) (string, error) {
+	if item.ParentID == nil {
 		return "", nil
 	}
-	parent, err := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereEq("id", *task.ParentID).First(ctx)
+	parent, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereEq("id", *item.ParentID).First(ctx)
 	if err != nil {
-		return "no such task in this project", nil
+		return "no such work item in this project", nil
 	}
-	if pt := p.Type(parent.Type); pt == nil || !slices.Contains(pt.Children, task.Type) {
-		return fmt.Sprintf("a %s can't hold a %s", parent.Type, task.Type), nil
+	if pt := p.Type(parent.Type); pt == nil || !slices.Contains(pt.Children, item.Type) {
+		return fmt.Sprintf("a %s can't hold a %s", parent.Type, item.Type), nil
 	}
-	for at := &parent; task.ID != 0; {
-		if at.ID == task.ID {
-			return "a task can't be under itself", nil
+	for at := &parent; item.ID != 0; {
+		if at.ID == item.ID {
+			return "a work item can't be under itself", nil
 		}
 		if at.ParentID == nil {
 			break
 		}
-		up, err := model.Find[models.Task](ctx, *at.ParentID)
+		up, err := model.Find[models.WorkItem](ctx, *at.ParentID)
 		if err != nil {
 			return "", err
 		}
@@ -504,7 +504,7 @@ func checkParent(ctx context.Context, project *models.Project, p *engine.Project
 }
 
 // requires checks what the transition needs once the move is made.
-func requires(t *engine.Transition, task *models.Task, comment string) error {
+func requires(t *engine.Transition, item *models.WorkItem, comment string) error {
 	problems := map[string]string{}
 	for _, name := range t.Requires {
 		var missing bool
@@ -513,12 +513,12 @@ func requires(t *engine.Transition, task *models.Task, comment string) error {
 		case "comment":
 			missing = strings.TrimSpace(comment) == ""
 		case "description":
-			missing = task.Description == nil
+			missing = item.Description == nil
 		case "tags":
-			missing = len(task.Tags.V) == 0
+			missing = len(item.Tags.V) == 0
 		default:
 			key = "fields." + name
-			missing = task.Fields.V[name] == nil
+			missing = item.Fields.V[name] == nil
 		}
 		if missing {
 			problems[key] = "is required for this move"
@@ -541,12 +541,12 @@ func cleanTags(tags []string) []string {
 	return out
 }
 
-func lockTask(ctx context.Context, task *models.Task) (models.Task, error) {
-	return model.Query[models.Task]().WhereEq("id", task.ID).LockForUpdate().First(ctx)
+func lockWorkItem(ctx context.Context, item *models.WorkItem) (models.WorkItem, error) {
+	return model.Query[models.WorkItem]().WhereEq("id", item.ID).LockForUpdate().First(ctx)
 }
 
-// flat is a task's writable values as history records them, in stored form.
-func flat(t *models.Task) map[string]any {
+// flat is a work item's writable values as history records them, in stored form.
+func flat(t *models.WorkItem) map[string]any {
 	m := map[string]any{"title": t.Title, "tags": t.Tags.V}
 	if t.Description != nil {
 		m["description"] = *t.Description
@@ -601,16 +601,16 @@ type change struct {
 	transition string
 }
 
-func record(ctx context.Context, task *models.Task, ch *chain, c change) (*models.TaskChange, error) {
-	row := models.TaskChange{
-		ProjectID: task.ProjectID,
-		TaskID:    task.ID,
-		ChainID:   ch.id,
-		Depth:     ch.depth,
-		Kind:      c.kind,
-		Diff:      db.JSON[map[string]models.Diff]{V: c.diff},
-		Source:    db.JSON[models.ChangeSource]{V: ch.source},
-		CreatedAt: date.Now(ctx),
+func record(ctx context.Context, item *models.WorkItem, ch *chain, c change) (*models.WorkItemChange, error) {
+	row := models.WorkItemChange{
+		ProjectID:  item.ProjectID,
+		WorkItemID: item.ID,
+		ChainID:    ch.id,
+		Depth:      ch.depth,
+		Kind:       c.kind,
+		Diff:       db.JSON[map[string]models.Diff]{V: c.diff},
+		Source:     db.JSON[models.ChangeSource]{V: ch.source},
+		CreatedAt:  date.Now(ctx),
 	}
 	if row.Diff.V == nil {
 		row.Diff.V = map[string]models.Diff{}

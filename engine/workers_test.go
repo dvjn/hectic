@@ -14,10 +14,10 @@ import (
 )
 
 // workersConfig has one computed field, n, that returns what the host answers
-// for tasks.count.
+// for work_items.count.
 func workersConfig(t *testing.T) (*engine.ProjectConfig, engine.Handler) {
 	t.Helper()
-	cfg := load(t, config(`  fields = { n = f.computed { label = "N", value = function() return tasks.count {} end } },`))
+	cfg := load(t, config(`  fields = { n = f.computed { label = "N", value = function() return work_items.count {} end } },`))
 	return cfg, cfg.Project.Field("n").Value
 }
 
@@ -225,7 +225,7 @@ func TestWorkersClose(t *testing.T) {
 func TestWorkersCallsDontSeeEachOther(t *testing.T) {
 	cfg := load(t, config(`  fields = { n = f.computed { label = "N", value = function(x)
     seen = x
-    local n = tasks.count {}
+    local n = work_items.count {}
     return seen, n
   end } },`))
 	ref := cfg.Project.Field("n").Value
@@ -259,7 +259,7 @@ func BenchmarkWorkersCall(b *testing.B) {
 			defer ws.Close()
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
-					if _, err := ws.Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "X-1"}); err != nil {
+					if _, err := ws.Call(context.Background(), host, guard, engine.WorkItem{ID: 1, Key: "X-1"}); err != nil {
 						b.Fatal(err)
 					}
 				}

@@ -24,7 +24,7 @@ type Type struct {
 	Icon     string
 	Children []string
 	Workflow string
-	// Key is the prefix of this type's own task keys, numbered on their
+	// Key is the prefix of this type's own work item keys, numbered on their
 	// own: SPRINT-1, SPRINT-2. Empty: the project's key and numbers.
 	Key string
 }
@@ -57,14 +57,14 @@ type Transition struct {
 type FieldKind string
 
 const (
-	Text     FieldKind = "text"
-	Number   FieldKind = "number"
-	Select   FieldKind = "select"
-	DateKind FieldKind = "date"
-	List     FieldKind = "list"
-	UserKind FieldKind = "user"
-	TaskKind FieldKind = "task"
-	Computed FieldKind = "computed"
+	Text         FieldKind = "text"
+	Number       FieldKind = "number"
+	Select       FieldKind = "select"
+	DateKind     FieldKind = "date"
+	List         FieldKind = "list"
+	UserKind     FieldKind = "user"
+	WorkItemKind FieldKind = "work_item"
+	Computed     FieldKind = "computed"
 )
 
 type Field struct {
@@ -80,9 +80,9 @@ type Field struct {
 	Min, Max  *float64 // number; list item counts
 	Integer   bool     // number
 	Options   []Option // select
-	Multiple  bool     // user, task
-	To        []string // task: the types it can point to
-	Choices   Query    // task: the tasks its picker offers; nil offers every task of To's types
+	Multiple  bool     // user, work item
+	To        []string // work item: the types it can point to
+	Choices   Query    // work item: the work items its picker offers; nil offers every work item of To's types
 	Value     Handler  // computed
 }
 
@@ -145,7 +145,7 @@ type View struct {
 	Line      int
 }
 
-// NewButton is a view's button for creating a task of one type.
+// NewButton is a view's button for creating a work item of one type.
 type NewButton struct {
 	Type  string
 	Label string
@@ -156,11 +156,11 @@ type NewButton struct {
 type Grouping struct {
 	By      string
 	Columns []Column
-	// Show is what a group's heading shows of the task it stands for, when
-	// grouped by parent or a task field.
+	// Show is what a group's heading shows of the work item it stands for, when
+	// grouped by parent or a work item field.
 	Show []string
-	// Targets narrows which tasks become groups, when grouped by parent or
-	// a task field. Nil: those the view's tasks point to, and the open tasks
+	// Targets narrows which work items become groups, when grouped by parent or
+	// a work item field. Nil: those the view's work items point to, and the open work items
 	// of the types the field points to.
 	Targets Query
 }
@@ -213,7 +213,7 @@ func (p *Project) View(name string) *View {
 	return nil
 }
 
-// Applies reports whether a task of the type, in the status, has this field.
+// Applies reports whether a work item of the type, in the status, has this field.
 // Elsewhere it never holds a value.
 func (f *Field) Applies(typ, status string) bool {
 	return (f.Types == nil || slices.Contains(f.Types, typ)) && (f.Statuses == nil || slices.Contains(f.Statuses, status))

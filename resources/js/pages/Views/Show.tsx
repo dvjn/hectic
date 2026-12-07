@@ -4,15 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '@/layouts/AppShell';
 import { showValue } from '@/components/FieldInput';
 import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/components/schema';
-import { MoveDialog, NewTaskDialog, type NewTaskDraft, type PendingMove } from '@/components/TaskDialogs';
+import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove } from '@/components/WorkItemDialogs';
 import { focusRing } from '@/components/ui/styles';
-import { TaskNav, TaskNavItem } from '@/components/ui/task-nav';
+import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 import { useKeys } from '@/components/keys';
 import { rememberView } from '@/components/lastView';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
-import type { Json, Schema, Shell, Task, Transition, UserRef } from '@/types';
+import type { Json, Schema, Shell, WorkItem, Transition, UserRef } from '@/types';
 
 // What a drop sets besides status.
 interface Drop {
@@ -64,11 +64,11 @@ interface Create {
 
 const holds = (statuses: string[] | null | undefined, status: string) => !statuses || statuses.includes(status);
 
-// A list's section: its tasks in the view's order, and the task it stands
-// for when the list is split by parent or a task field.
+// A list's section: its work items in the view's order, and the work item it stands
+// for when the list is split by parent or a work item field.
 interface Section extends Group {
-    task?: Task;
-    tasks: number[];
+    item?: WorkItem;
+    items: number[];
 }
 
 interface Props extends Shell {
@@ -82,22 +82,22 @@ interface Props extends Shell {
     };
     schema: Schema;
     members: UserRef[];
-    tasks: Task[];
+    items: WorkItem[];
     board?: Board;
     sections?: Section[];
 }
 
-export default function Show({ view, schema, members, tasks, board, sections, ...shell }: Props) {
+export default function Show({ view, schema, members, items, board, sections, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
-    const [creating, setCreating] = useState<NewTaskDraft | null>(null);
+    const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
-    const [choosing, setChoosing] = useState<{ task: Task; plan: Plan } | null>(null);
+    const [choosing, setChoosing] = useState<{ item: WorkItem; plan: Plan } | null>(null);
     const refs = useMemo(
-        () => [...shell.targets, ...tasks.map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type }))],
-        [shell.targets, tasks],
+        () => [...shell.targets, ...items.map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type }))],
+        [shell.targets, items],
     );
     const firstType =
-        schema.types.find((t) => tasks.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
+        schema.types.find((t) => items.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
 
     const first = view.new[0];
     const start = (b: NewButton, at?: Drop | null) =>
@@ -130,52 +130,52 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
 
     // The ways from the card's status into any of these. An unnamed transition
     // is what the server picks without `via`, so only the first one counts.
-    const waysInto = (task: Task, statuses: string[]): Way[] => {
-        const wf = workflowFor(schema, task.type);
+    const waysInto = (item: WorkItem, statuses: string[]): Way[] => {
+        const wf = workflowFor(schema, item.type);
         if (!wf) return [];
         return statuses.flatMap((to) => {
-            const all = transitionsTo(wf, task.status, to);
+            const all = transitionsTo(wf, item.status, to);
             return all.filter((t) => t.name || t === all.find((x) => !x.name)).map((t) => ({ t, to }));
         });
     };
 
-    const edit = (task: Task, d: Drop) => {
+    const edit = (item: WorkItem, d: Drop) => {
         const body: Record<string, Json> = { view: view.name };
         if (d.fields) body.fields = d.fields;
         if (d.parent_id !== undefined) body.parent_id = d.parent_id;
         if (Object.keys(body).length > 1) {
-            router.patch(`${base}/tasks/${task.key}`, body, {
+            router.patch(`${base}/items/${item.key}`, body, {
                 preserveScroll: true,
-                onError: fail(`update ${task.key}`),
+                onError: fail(`update ${item.key}`),
             });
         }
     };
 
-    const move = (task: Task, d: Drop, { t, to }: Way) => {
-        const names = moveForm(t, task);
+    const move = (item: WorkItem, d: Drop, { t, to }: Way) => {
+        const names = moveForm(t, item);
         if (names.length > 0) {
-            setPending({ task, to, options: [t], names });
+            setPending({ item, to, options: [t], names });
             return;
         }
         router.post(
-            `${base}/tasks/${task.key}/moves`,
+            `${base}/items/${item.key}/moves`,
             { to, via: t.name, fields: d.fields ?? {}, view: view.name },
             {
                 preserveScroll: true,
-                onError: fail(`move ${task.key} to ${statusLabel(schema, task.type, to)}`),
+                onError: fail(`move ${item.key} to ${statusLabel(schema, item.type, to)}`),
             },
         );
     };
 
-    const run = (task: Task, plan: Plan, way: Way | null) => {
-        if (way) move(task, plan.edit, way);
-        else edit(task, plan.edit);
+    const run = (item: WorkItem, plan: Plan, way: Way | null) => {
+        if (way) move(item, plan.edit, way);
+        else edit(item, plan.edit);
     };
 
-    const drop = (task: Task, plan: Plan) => {
+    const drop = (item: WorkItem, plan: Plan) => {
         const options = choices(plan);
-        if (options.length === 1) run(task, plan, options[0]);
-        else setChoosing({ task, plan });
+        if (options.length === 1) run(item, plan, options[0]);
+        else setChoosing({ item, plan });
     };
 
     return (
@@ -191,12 +191,12 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                         </Button>
                     ))}
                     <Button variant="primary" hint="C" onClick={() => keys.c()}>
-                        {first?.label ?? 'New Task'}
+                        {first?.label ?? 'New Work Item'}
                     </Button>
                 </>
             }
             keys={[
-                ['C', (first?.label ?? 'New Task').toLowerCase()],
+                ['C', (first?.label ?? 'New Work Item').toLowerCase()],
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >
@@ -204,7 +204,7 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                 {board ? (
                     <BoardView
                         schema={schema}
-                        tasks={tasks}
+                        items={items}
                         board={board}
                         show={view.show}
                         base={base}
@@ -216,7 +216,7 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                 ) : sections ? (
                     <SectionsView
                         schema={schema}
-                        tasks={tasks}
+                        items={items}
                         sections={sections}
                         show={view.show}
                         base={base}
@@ -228,17 +228,17 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                         onCreate={(at) => first && start(first, at)}
                     />
                 ) : (
-                    <ListView schema={schema} tasks={tasks} show={view.show} base={base} />
+                    <ListView schema={schema} items={items} show={view.show} base={base} />
                 )}
             </div>
 
-            <NewTaskDialog
+            <NewWorkItemDialog
                 open={creating !== null}
                 onClose={() => setCreating(null)}
                 schema={schema}
                 members={members}
-                tasks={refs}
-                action={`${base}/tasks`}
+                items={refs}
+                action={`${base}/items`}
                 draft={creating ?? undefined}
             />
             <DropDialog
@@ -248,7 +248,7 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                 onChoose={(way) => {
                     if (!choosing) return;
                     setChoosing(null);
-                    run(choosing.task, choosing.plan, way);
+                    run(choosing.item, choosing.plan, way);
                 }}
             />
             <MoveDialog
@@ -256,8 +256,8 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
                 onClose={() => setPending(null)}
                 schema={schema}
                 members={members}
-                tasks={refs}
-                action={(t) => `${base}/tasks/${t.key}/moves`}
+                items={refs}
+                action={(t) => `${base}/items/${t.key}/moves`}
                 view={view.name}
             />
         </AppShell>
@@ -266,41 +266,41 @@ export default function Show({ view, schema, members, tasks, board, sections, ..
 
 // A section heading's detail: dates read with their field's label ("Ends
 // Dec 10, 2026"), since a bare date doesn't say which one it is.
-function detail(schema: Schema, task: Task, name: string): string {
-    const v = attribute(schema, task, name);
+function detail(schema: Schema, item: WorkItem, name: string): string {
+    const v = attribute(schema, item, name);
     const field = schema.fields.find((f) => f.name === name);
     return v && field?.kind === 'date' ? `${field.label} ${v}` : v;
 }
 
-function attribute(schema: Schema, task: Task, name: string): string {
+function attribute(schema: Schema, item: WorkItem, name: string): string {
     switch (name) {
         case 'key':
-            return task.key;
+            return item.key;
         case 'title':
-            return task.title;
+            return item.title;
         case 'type':
-            return typeLabel(schema, task.type);
+            return typeLabel(schema, item.type);
         case 'status':
-            return statusLabel(schema, task.type, task.status);
+            return statusLabel(schema, item.type, item.status);
         case 'tags':
-            return task.tags.map((t) => `#${t}`).join(' ');
+            return item.tags.map((t) => `#${t}`).join(' ');
         case 'parent':
-            return task.parent?.key ?? '';
+            return item.parent?.key ?? '';
         case 'description':
-            return task.description ?? '';
+            return item.description ?? '';
         case 'created_at':
         case 'updated_at':
         case 'status_changed_at': {
             const at = {
-                created_at: task.createdAt,
-                updated_at: task.updatedAt,
-                status_changed_at: task.statusChangedAt,
+                created_at: item.createdAt,
+                updated_at: item.updatedAt,
+                status_changed_at: item.statusChangedAt,
             }[name];
             return new Date(at).toLocaleDateString();
         }
     }
     const f = schema.fields.find((x) => x.name === name);
-    return showValue(f, task.fields[name]);
+    return showValue(f, item.fields[name]);
 }
 
 function labelOf(schema: Schema, name: string): string {
@@ -311,7 +311,7 @@ function labelOf(schema: Schema, name: string): string {
 
 function BoardView({
     schema,
-    tasks,
+    items,
     board,
     show,
     base,
@@ -321,17 +321,17 @@ function BoardView({
     onCreate,
 }: {
     schema: Schema;
-    tasks: Task[];
+    items: WorkItem[];
     board: Board;
     show: string[] | null;
     base: string;
-    waysInto: (task: Task, statuses: string[]) => Way[];
-    onDrop: (task: Task, plan: Plan) => void;
+    waysInto: (item: WorkItem, statuses: string[]) => Way[];
+    onDrop: (item: WorkItem, plan: Plan) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
-    const byId = new Map(tasks.map((t) => [t.id, t]));
-    const [dragging, setDragging] = useState<{ task: Task; lane: number; column: number } | null>(null);
+    const byId = new Map(items.map((t) => [t.id, t]));
+    const [dragging, setDragging] = useState<{ item: WorkItem; lane: number; column: number } | null>(null);
     const [over, setOver] = useState<string | null>(null);
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const toggle = (label: string) =>
@@ -352,7 +352,7 @@ function BoardView({
     // What dropping the dragged card in a cell can do, or null if it can't go there.
     const target = (lane: number, column: number): Plan | null => {
         if (!dragging) return null;
-        const { task } = dragging;
+        const { item } = dragging;
         const col = board.columns[column];
         const row = board.lanes[lane];
         const edit: Drop = {};
@@ -367,11 +367,11 @@ function BoardView({
         if (lane !== dragging.lane && row.statuses) {
             statuses = statuses ? statuses.filter((st) => row.statuses!.includes(st)) : row.statuses;
         }
-        const keep = !statuses || statuses.includes(task.status);
+        const keep = !statuses || statuses.includes(item.status);
         const ways = statuses
             ? waysInto(
-                  task,
-                  statuses.filter((st) => st !== task.status),
+                  item,
+                  statuses.filter((st) => st !== item.status),
               )
             : [];
         if (!keep && ways.length === 0) return null;
@@ -379,7 +379,7 @@ function BoardView({
     };
 
     return (
-        <TaskNav aria-label="Tasks" className="min-w-min overflow-x-clip">
+        <WorkItemNav aria-label="Work Items" className="min-w-min overflow-x-clip">
             {/* The line under the headers runs the full width, like the swimlane bars; the
                 cover above hides whatever an overscroll bounce moves over the stuck header. */}
             <div
@@ -432,20 +432,20 @@ function BoardView({
                                     onDrop={(e) => {
                                         e.preventDefault();
                                         setOver(null);
-                                        if (dragging && d) onDrop(dragging.task, d);
+                                        if (dragging && d) onDrop(dragging.item, d);
                                     }}
                                     className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${over === id ? 'bg-accent-soft' : ''} ${dragging && !d ? 'opacity-40' : ''}`}
                                 >
-                                    {board.cells[i][j].map((taskId) => {
-                                        const t = byId.get(taskId);
+                                    {board.cells[i][j].map((workItemId) => {
+                                        const t = byId.get(workItemId);
                                         if (!t) return null;
                                         return (
-                                            <TaskNavItem
+                                            <WorkItemNavItem
                                                 key={t.id}
                                                 value={String(t.id)}
                                                 draggable
-                                                onClick={() => router.visit(`${base}/tasks/${t.key}`)}
-                                                onDragStart={() => setDragging({ task: t, lane: i, column: j })}
+                                                onClick={() => router.visit(`${base}/items/${t.key}`)}
+                                                onDragStart={() => setDragging({ item: t, lane: i, column: j })}
                                                 onDragEnd={() => setDragging(null)}
                                                 className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${focusRing}`}
                                             >
@@ -462,7 +462,7 @@ function BoardView({
                                                         })}
                                                     </span>
                                                 )}
-                                            </TaskNavItem>
+                                            </WorkItemNavItem>
                                         );
                                     })}
                                     {create &&
@@ -488,18 +488,18 @@ function BoardView({
                     </div>
                 </div>
             ))}
-        </TaskNav>
+        </WorkItemNav>
     );
 }
 
 function ListView({
     schema,
-    tasks,
+    items,
     show,
     base,
 }: {
     schema: Schema;
-    tasks: Task[];
+    items: WorkItem[];
     show: string[] | null;
     base: string;
 }) {
@@ -517,21 +517,21 @@ function ListView({
                     ))}
                 </tr>
             </thead>
-            <TaskNav aria-label="Tasks" render={<tbody />}>
-                {tasks.length === 0 && (
+            <WorkItemNav aria-label="Work Items" render={<tbody />}>
+                {items.length === 0 && (
                     <tr>
                         <td colSpan={columns.length + 2} className="px-4 py-8 text-mute">
-                            No tasks match this view.
+                            No items match this view.
                         </td>
                     </tr>
                 )}
-                {tasks.map((t) => (
-                    <TaskNavItem
+                {items.map((t) => (
+                    <WorkItemNavItem
                         key={t.id}
                         value={String(t.id)}
                         render={<tr />}
-                        onClick={() => router.visit(`${base}/tasks/${t.key}`)}
-                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/tasks/${t.key}`)}
+                        onClick={() => router.visit(`${base}/items/${t.key}`)}
+                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
                         className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
                     >
                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
@@ -541,9 +541,9 @@ function ListView({
                                 {attribute(schema, t, n)}
                             </td>
                         ))}
-                    </TaskNavItem>
+                    </WorkItemNavItem>
                 ))}
-            </TaskNav>
+            </WorkItemNav>
         </table>
     );
 }
@@ -574,7 +574,7 @@ function useCollapsed(key: string) {
 
 function SectionsView({
     schema,
-    tasks,
+    items,
     sections,
     show,
     base,
@@ -586,34 +586,34 @@ function SectionsView({
     onCreate,
 }: {
     schema: Schema;
-    tasks: Task[];
+    items: WorkItem[];
     sections: Section[];
     show: string[] | null;
     base: string;
     storage: string;
     headings: string[];
-    waysInto: (task: Task, statuses: string[]) => Way[];
-    onDrop: (task: Task, plan: Plan) => void;
+    waysInto: (item: WorkItem, statuses: string[]) => Way[];
+    onDrop: (item: WorkItem, plan: Plan) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
-    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const byId = new Map(items.map((t) => [t.id, t]));
     const [collapsed, toggle] = useCollapsed(storage);
-    const [dragging, setDragging] = useState<{ task: Task; from: number } | null>(null);
+    const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
     const [over, setOver] = useState<number | null>(null);
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
     const span = columns.length + 2;
     const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
     const target = (to: number): Plan | null => {
         if (!dragging || to === dragging.from) return null;
-        const { task } = dragging;
+        const { item } = dragging;
         const s = sections[to];
         if (!s.drop && !s.statuses) return null;
-        const keep = !s.statuses || s.statuses.includes(task.status);
+        const keep = !s.statuses || s.statuses.includes(item.status);
         const ways = s.statuses
             ? waysInto(
-                  task,
-                  s.statuses.filter((st) => st !== task.status),
+                  item,
+                  s.statuses.filter((st) => st !== item.status),
               )
             : [];
         if (!keep && ways.length === 0) return null;
@@ -621,7 +621,7 @@ function SectionsView({
     };
 
     return (
-        <TaskNav aria-label="Tasks" render={<table className="w-full border-collapse" />}>
+        <WorkItemNav aria-label="Work Items" render={<table className="w-full border-collapse" />}>
             <thead>
                 <tr className="h-control border-b border-line text-left text-mute">
                     <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
@@ -635,7 +635,7 @@ function SectionsView({
             </thead>
             {sections.map((s, i) => {
                 const sum = total
-                    ? s.tasks.reduce((n, id) => {
+                    ? s.items.reduce((n, id) => {
                           const v = byId.get(id)?.fields[total.name];
                           return n + (typeof v === 'number' ? v : 0);
                       }, 0)
@@ -656,19 +656,19 @@ function SectionsView({
                         onDrop={(e) => {
                             e.preventDefault();
                             setOver(null);
-                            if (dragging && plan) onDrop(dragging.task, plan);
+                            if (dragging && plan) onDrop(dragging.item, plan);
                         }}
                         className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
                     >
                         <tr className="border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
                                 <div className="flex min-h-control items-center gap-x-3 pl-4">
-                                    {s.task && headings.includes('key') && (
-                                        <span className="text-mute">{s.task.key}</span>
+                                    {s.item && headings.includes('key') && (
+                                        <span className="text-mute">{s.item.key}</span>
                                     )}
-                                    {s.task ? (
+                                    {s.item ? (
                                         <Link
-                                            href={`${base}/tasks/${s.task.key}`}
+                                            href={`${base}/items/${s.item.key}`}
                                             className={`font-semibold hover:text-accent-text hover:underline ${focusRing}`}
                                         >
                                             {s.label}
@@ -685,12 +685,12 @@ function SectionsView({
                                     >
                                         <span className="min-w-0 truncate text-mute">
                                             {[
-                                                ...(s.task
+                                                ...(s.item
                                                     ? headings
                                                           .filter((name) => name !== 'key')
-                                                          .map((name) => detail(schema, s.task!, name))
+                                                          .map((name) => detail(schema, s.item!, name))
                                                     : []),
-                                                `${s.tasks.length} ${s.tasks.length === 1 ? 'task' : 'tasks'}`,
+                                                `${s.items.length} ${s.items.length === 1 ? 'item' : 'items'}`,
                                                 ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
                                             ]
                                                 .filter(Boolean)
@@ -705,27 +705,27 @@ function SectionsView({
                                 </div>
                             </td>
                         </tr>
-                        {open && s.tasks.length === 0 && (
+                        {open && s.items.length === 0 && (
                             <tr className="border-b border-line">
                                 <td colSpan={span} className="px-4 py-3 text-mute">
-                                    {s.drop || s.statuses ? 'Drag tasks here.' : 'No tasks.'}
+                                    {s.drop || s.statuses ? 'Drag work items here.' : 'No work items.'}
                                 </td>
                             </tr>
                         )}
                         {open &&
-                            s.tasks.map((id) => {
+                            s.items.map((id) => {
                                 const t = byId.get(id);
                                 if (!t) return null;
                                 return (
-                                    <TaskNavItem
+                                    <WorkItemNavItem
                                         key={t.id}
                                         value={String(t.id)}
                                         render={<tr />}
                                         draggable
-                                        onDragStart={() => setDragging({ task: t, from: i })}
+                                        onDragStart={() => setDragging({ item: t, from: i })}
                                         onDragEnd={() => setDragging(null)}
-                                        onClick={() => router.visit(`${base}/tasks/${t.key}`)}
-                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/tasks/${t.key}`)}
+                                        onClick={() => router.visit(`${base}/items/${t.key}`)}
+                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
                                         className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
@@ -735,7 +735,7 @@ function SectionsView({
                                                 {attribute(schema, t, n)}
                                             </td>
                                         ))}
-                                    </TaskNavItem>
+                                    </WorkItemNavItem>
                                 );
                             })}
                         {open && create && (s.drop || s.statuses) && holds(s.statuses, create.initial) && (
@@ -748,7 +748,7 @@ function SectionsView({
                     </tbody>
                 );
             })}
-        </TaskNav>
+        </WorkItemNav>
     );
 }
 
@@ -772,16 +772,16 @@ function DropDialog({
     schema,
     onChoose,
 }: {
-    choosing: { task: Task; plan: Plan } | null;
+    choosing: { item: WorkItem; plan: Plan } | null;
     onClose: () => void;
     schema: Schema;
     onChoose: (way: Way | null) => void;
 }) {
     const options = choosing ? choices(choosing.plan) : [];
-    const label = (task: Task, w: Way | null) =>
+    const label = (item: WorkItem, w: Way | null) =>
         w
-            ? w.t.label || `Move to ${statusLabel(schema, task.type, w.to)}`
-            : `Keep in ${statusLabel(schema, task.type, task.status)}`;
+            ? w.t.label || `Move to ${statusLabel(schema, item.type, w.to)}`
+            : `Keep in ${statusLabel(schema, item.type, item.status)}`;
     const keydown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         const n = Number(e.key);
         if (n >= 1 && n <= options.length) {
@@ -799,7 +799,7 @@ function DropDialog({
         <Modal
             open={choosing !== null}
             onOpenChange={(o) => !o && onClose()}
-            title={choosing ? `Move ${choosing.task.key}` : ''}
+            title={choosing ? `Move ${choosing.item.key}` : ''}
         >
             {choosing && (
                 <div className="flex flex-col gap-2" onKeyDown={keydown}>
@@ -811,7 +811,7 @@ function DropDialog({
                             onClick={() => onChoose(w)}
                             className="w-full justify-between"
                         >
-                            {label(choosing.task, w)}
+                            {label(choosing.item, w)}
                         </Button>
                     ))}
                 </div>

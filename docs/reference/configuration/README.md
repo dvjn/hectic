@@ -10,8 +10,8 @@ Hectic projects are configured and extended in Lua: work types, fields, workflow
 - [Time-Boxes](time-boxes.md): sprints, Shape Up cycles, releases and milestones, as types that move on their dates.
 - [Automations](automations.md): `before` and `after` hooks, scheduled jobs and commands.
 - [Views](views.md): lists, boards and backlogs.
-- [Tasks](tasks.md): the task object, creating and changing tasks.
-- [Queries](queries.md): finding tasks with `tasks.find` and `task:children`.
+- [Work Items](work-items.md): the work item object, creating and changing work items.
+- [Queries](queries.md): finding work items with `work_items.find` and `item:children`.
 - [Values](values.md): times, dates, durations and users.
 
 ## A Minimal Project
@@ -55,14 +55,14 @@ local h = require("hectic")
 local f = require("hectic.fields")
 local q = require("hectic.query")
 local time = require("hectic.time")
-local tasks = require("hectic.tasks")
+local work_items = require("hectic.work_items")
 local users = require("hectic.users")
 ```
 
 While the config loads:
 
 - `h`: `project`, `workflow`, `view`, `command`, `before`, `after`, `schedule` and `timed`. See [Project](project.md), [Workflows](workflows.md), [Views](views.md), [Automations](automations.md) and [Time-Boxes](time-boxes.md).
-- `f`: field kinds (`text`, `number`, `select`, `date`, `list`, `user`, `task`, `computed`) and presets (`assignee`, `due`, `estimate`). See [Fields](fields.md).
+- `f`: field kinds (`text`, `number`, `select`, `date`, `list`, `user`, `item`, `computed`) and presets (`assignee`, `due`, `estimate`). See [Fields](fields.md).
 
 Anywhere:
 
@@ -71,18 +71,18 @@ Anywhere:
 
 Only inside hooks, guards, computed fields, commands and scheduled jobs:
 
-- `tasks`: `find`, `count` and `create`. See [Tasks](tasks.md).
+- `work_items`: `find`, `count` and `create`. See [Work Items](work-items.md).
 - `users`: `get`. See [Values](values.md#users).
 
 Calling one of these while the config loads, at the top level of the file or while building a table, is an error:
 
 ```
-config.lua:12: tasks.find is only available inside hooks, guards, computed fields, commands and scheduled jobs
+config.lua:12: work_items.find is only available inside hooks, guards, computed fields, commands and scheduled jobs
 ```
 
 Each run already knows its project and the person acting, so they are never passed in.
 
-Any local name works: `local Tasks = require("hectic.tasks")` keeps `tasks` free for a variable.
+Any local name works: `local WorkItems = require("hectic.work_items")` keeps `work_items` free for a variable.
 
 A hook or guard rejects a change by returning `false` and a message, and allows it by returning nothing or `true`. See [Automations](automations.md#before-hooks).
 
@@ -97,11 +97,11 @@ Configurations are written in Luau, a dialect of Lua, and run in a sandbox:
 
 ## How a Change Is Made
 
-Every change to a task, whether made in the UI, through the API, or by a hook, job or command, goes through the same steps:
+Every change to a work item, whether made in the UI, through the API, or by a hook, job or command, goes through the same steps:
 
 1. `before` hooks run on the proposed change and may edit or reject it.
 2. `requires` and guards check the result.
-3. The change is saved and recorded in the task's history.
+3. The change is saved and recorded in the work item's history.
 4. `after` hooks run.
 
-Lua code changes tasks only through these steps. See [Automations](automations.md) for how changes made by hooks run hooks of their own.
+Lua code changes work items only through these steps. See [Automations](automations.md) for how changes made by hooks run hooks of their own.

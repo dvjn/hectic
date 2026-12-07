@@ -11,7 +11,7 @@
 --  Time
 --    ├── Sprint 1 ──┤ ├── Sprint 2 ──┤ ├── Sprint 3 ──┤ ──► …
 --    Mon          Fri Mon          Fri Mon          Fri
---    • a sprint is a task of type `sprint`, with its own workflow
+--    • a sprint is a work item of type `sprint`, with its own workflow
 --    • it starts on its start date and ends after its end date, by itself
 --    • the first sprint is created by hand; each next one by a hook
 --
@@ -35,11 +35,11 @@
 --    • sprint end: the next sprint opens; unfinished work moves into it
 --
 --  Shows
---    • a time-box as a task type: fields, a workflow, `h.timed`
+--    • a time-box as a work item type: fields, a workflow, `h.timed`
 --    • a field pointing at sprints, and queries through it
 --    • a type with keys of its own, and naming from them in a hook
 --    • a guard keeping sprints apart
---    • a `task.transition` hook changing many tasks at once
+--    • a `work_item.transition` hook changing many work items at once
 --    • a sprint board, and a backlog split into a section per sprint
 --
 -- ════════════════════════════════════════════════════════════════════════
@@ -48,14 +48,14 @@ local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds
 local q = require("hectic.query") -- query operators
 local time = require("hectic.time")
-local tasks = require("hectic.tasks") -- data; not while the config loads
+local work_items = require("hectic.work_items") -- data; not while the config loads
 
 local WORK = { "story", "bug", "task" }
 local OPEN = { "todo", "doing", "review" }
 
 -- One at a time: a sprint's dates may not overlap another's.
 local function apart(sprint)
-  local overlapping = tasks.find {
+  local overlapping = work_items.find {
     type = "sprint",
     starts_on = q.lte(sprint.fields.ends_on),
     ends_on = q.gte(sprint.fields.starts_on),
@@ -83,15 +83,15 @@ return h.project {
   },
 
   -- ── Fields ─────────────────────────────────────────────────────────────
-  --    field       kind     on            notes
-  --    points      number   story, bug    the estimate
-  --    sprint      task     work          the sprint it's planned into
-  --    starts_on   date     sprint        required
-  --    ends_on     date     sprint        required
-  --    goal        text     sprint        why it matters · asked on start
+  --    field       kind      on            notes
+  --    points      number    story, bug    the estimate
+  --    sprint      work_item work          the sprint it's planned into
+  --    starts_on   date      sprint        required
+  --    ends_on     date      sprint        required
+  --    goal        text      sprint        why it matters · asked on start
   fields = {
     points = f.number { label = "Points", min = 0, types = { "story", "bug" } },
-    sprint = f.task { label = "Sprint", to = { "sprint" }, types = WORK, choices = { status = { "planned", "active" } } },
+    sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = WORK, choices = { status = { "planned", "active" } } },
     starts_on = f.date { label = "Starts", types = { "sprint" }, required = true },
     ends_on = f.date { label = "Ends", types = { "sprint" }, required = true },
     goal = f.text { label = "Goal", multiline = true, types = { "sprint" } },
@@ -188,7 +188,7 @@ return h.project {
     -- Naming: SPRINT-4 is "Sprint 4", unless given a title
     h.before {
       name = "Name the Sprint",
-      on = "task.create",
+      on = "work_item.create",
       types = { "sprint" },
       run = function(sprint)
         if sprint.title == "" then
@@ -200,13 +200,13 @@ return h.project {
     -- One sprint at a time
     h.before {
       name = "One Sprint at a Time",
-      on = "task.create",
+      on = "work_item.create",
       types = { "sprint" },
       run = apart,
     },
     h.before {
       name = "One Sprint at a Time",
-      on = "task.update",
+      on = "work_item.update",
       types = { "sprint" },
       fields = { "starts_on", "ends_on" },
       run = apart,
@@ -216,17 +216,17 @@ return h.project {
     --  • actor nil → carried over by the sprint-end hook: always allowed
     h.before {
       name = "Planning Rules",
-      on = "task.update",
+      on = "work_item.update",
       fields = { "sprint" },
-      run = function(task, change)
-        local sprint = task.fields.sprint
+      run = function(item, change)
+        local sprint = item.fields.sprint
         if not sprint or not change.actor then
           return
         end
         if sprint.status == "done" then
           return false, ("%s has ended"):format(sprint.title)
         end
-        if task.type ~= "task" and not task.fields.points then
+        if item.type ~= "task" and not item.fields.points then
           return false, "Estimate before planning into a sprint"
         end
       end,
@@ -239,22 +239,22 @@ return h.project {
     --                        ends_on        ends_on + 3        ends_on + 14
     --
     --  • the next sprint: the earliest planned one, or a new one
-    --  • each moved task's history: "Carried over from Sprint 4"
+    --  • each moved work item's history: "Carried over from Sprint 4"
     h.after {
       name = "Carry Over Unfinished Work",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "sprint" },
       to = "done",
       run = function(sprint)
         local ends_on = sprint.fields.ends_on
-        local next_sprint = tasks.find({ type = "sprint", status = "planned" }, { sort = { "starts_on" }, limit = 1 })[1]
-          or tasks.create {
+        local next_sprint = work_items.find({ type = "sprint", status = "planned" }, { sort = { "starts_on" }, limit = 1 })[1]
+          or work_items.create {
             type = "sprint",
             fields = { starts_on = ends_on + time.days(3), ends_on = ends_on + time.days(14) },
           }
 
-        for _, task in ipairs(tasks.find { sprint = sprint, status = OPEN }) do
-          task:update({ fields = { sprint = next_sprint } }, { comment = ("Carried over from %s"):format(sprint.title) })
+        for _, item in ipairs(work_items.find { sprint = sprint, status = OPEN }) do
+          item:update({ fields = { sprint = next_sprint } }, { comment = ("Carried over from %s"):format(sprint.title) })
         end
       end,
     },

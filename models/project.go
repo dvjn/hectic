@@ -15,9 +15,9 @@ type Project struct {
 	Key           string `json:"key"`
 	Name          string `json:"name"`
 	ConfigVersion int    `json:"config_version"`
-	// NextTaskNumber is the number the project's next task gets.
-	NextTaskNumber int `json:"next_task_number" db:",default"`
-	// NextTypeNumbers is the number the next task of each type with a key of
+	// NextWorkItemNumber is the number the project's next work item gets.
+	NextWorkItemNumber int `json:"next_work_item_number" db:",default"`
+	// NextTypeNumbers is the number the next work item of each type with a key of
 	// its own gets, by that key.
 	NextTypeNumbers db.JSON[map[string]int] `json:"next_type_numbers" db:",default"`
 	CreatedAt       time.Time               `json:"created_at"`

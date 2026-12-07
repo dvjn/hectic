@@ -124,7 +124,7 @@
 --  Shows
 --    • six types, five workflows, cut and dropped work kept apart from done
 --    • time-boxes as types: dates, keys of their own, `h.timed`
---    • task fields pointing at cycles and cool-downs; guards on their status
+--    • work item fields pointing at cycles and cool-downs; guards on their status
 --    • `requires` on fields; hooks filtered by type, status and field
 --    • `after` hooks that cascade cuts, and hooks on a cycle starting and ending
 --    • time-based and summary computed fields
@@ -136,7 +136,7 @@
 local h = require("hectic") -- project, workflows, views, hooks
 local f = require("hectic.fields") -- field kinds and presets
 local q = require("hectic.query") -- query operators
-local tasks = require("hectic.tasks") -- data; not while the config loads
+local work_items = require("hectic.work_items") -- data; not while the config loads
 
 local TIMEBOXES = { "cycle", "cooldown" }
 
@@ -144,7 +144,7 @@ local TIMEBOXES = { "cycle", "cooldown" }
 
 -- One at a time: cycles follow each other, and cool-downs too.
 local function apart(box)
-  local overlapping = tasks.find {
+  local overlapping = work_items.find {
     type = box.type,
     starts_on = q.lte(box.fields.ends_on),
     ends_on = q.gte(box.fields.starts_on),
@@ -162,18 +162,18 @@ local OPEN = { "todo", "uphill", "downhill" }
 --  • "~ Remember last filter"      → yes
 --  • any task under a "~ …" scope   → yes
 --  • everything else is a must-have
-local function nice_to_have(task)
-  if task.title:match("^~") then
+local function nice_to_have(item)
+  if item.title:match("^~") then
     return true
   end
-  local parent = task.parent
+  local parent = item.parent
   return parent ~= nil and parent.type == "scope" and parent.title:match("^~") ~= nil
 end
 
 -- Open must-have children of a pitch or scope.
-local function open_must_haves(task)
+local function open_must_haves(item)
   local found = {}
-  for _, child in ipairs(task:children { status = OPEN }) do
+  for _, child in ipairs(item:children { status = OPEN }) do
     if not nice_to_have(child) then
       table.insert(found, child)
     end
@@ -182,8 +182,8 @@ local function open_must_haves(task)
 end
 
 -- The pitch a scope or task belongs to: its parent, or its scope's parent.
-local function pitch_of(task)
-  local parent = task.parent
+local function pitch_of(item)
+  local parent = item.parent
   if parent and parent.type == "scope" then
     return parent.parent
   end
@@ -197,7 +197,7 @@ local function next_cycle_only(cycle)
   if cycle.status ~= "upcoming" then
     return false, ("%s has started: nothing joins a running cycle"):format(cycle.title)
   end
-  if tasks.count { type = "cycle", status = "upcoming", starts_on = q.lt(cycle.fields.starts_on) } > 0 then
+  if work_items.count { type = "cycle", status = "upcoming", starts_on = q.lt(cycle.fields.starts_on) } > 0 then
     return false, "Bet on the next cycle only: one cycle ahead, never further"
   end
 end
@@ -212,16 +212,16 @@ end
 
 -- Guard: scope → done, pitch → shipped.
 --  • every must-have done; ~ items may stay open, they get cut after
-local function must_haves_done(task)
-  local open = open_must_haves(task)
+local function must_haves_done(item)
+  local open = open_must_haves(item)
   if #open > 0 then
     return false, ("%d must-haves open: finish them, or mark them ~"):format(#open)
   end
 end
 
 -- Guard: → cut. Decide it's a nice-to-have first, then cut it.
-local function only_nice_to_haves(task)
-  if not nice_to_have(task) then
+local function only_nice_to_haves(item)
+  if not nice_to_have(item) then
     return false, "Only ~ items can be cut: mark it ~ first"
   end
 end
@@ -261,9 +261,9 @@ local function chores_self_assigned(chore, change)
 end
 
 -- After a scope closes or a pitch ships: cut its leftover ~ items.
-local function cut_leftovers(task, change)
-  local why = ("Nice-to-have left when %s became %s"):format(task.key, change.to)
-  for _, child in ipairs(task:children { status = OPEN }) do
+local function cut_leftovers(item, change)
+  local why = ("Nice-to-have left when %s became %s"):format(item.key, change.to)
+  for _, child in ipairs(item:children { status = OPEN }) do
     if nice_to_have(child) then
       child:transition("cut", { comment = why })
     end
@@ -298,8 +298,8 @@ return h.project {
   --    no_gos         list      pitch  shaping → pitched · 1 or more
   --    starts_on      date      cycle, cool-down
   --    ends_on        date      cycle, cool-down
-  --    cycle          task      pitch  the cycle it's bet on
-  --    cooldown       task      chore  the cool-down it's done in
+  --    cycle          work_item pitch  the cycle it's bet on
+  --    cooldown       work_item chore  the cool-down it's done in
   --    crisis         text      chore  (optional) lets it start mid-cycle
   --    assignee       preset    all    who's doing it
   --    days_left      computed  pitch  building or extended
@@ -328,8 +328,8 @@ return h.project {
     no_gos = f.list { label = "No-Gos", min = 1, types = { "pitch" } },
     starts_on = f.date { label = "Starts", required = true, types = TIMEBOXES },
     ends_on = f.date { label = "Ends", required = true, types = TIMEBOXES },
-    cycle = f.task { label = "Cycle", to = { "cycle" }, types = { "pitch" }, choices = { status = "upcoming" } },
-    cooldown = f.task { label = "Cool-Down", to = { "cooldown" }, types = { "chore" }, choices = { status = { "upcoming", "running" } } },
+    cycle = f.work_item { label = "Cycle", to = { "cycle" }, types = { "pitch" }, choices = { status = "upcoming" } },
+    cooldown = f.work_item { label = "Cool-Down", to = { "cooldown" }, types = { "chore" }, choices = { status = { "upcoming", "running" } } },
     crisis = f.text { label = "Crisis: Why It Can't Wait", types = { "chore" } },
     assignee = f.assignee {},
     position = f.number { label = "Hill Position", min = 0, max = 100, integer = true, types = { "scope" } },
@@ -340,16 +340,16 @@ return h.project {
     --  • reads the clock → recalculated every time it's shown
     days_left = f.computed {
       label = "Days Left",
-      value = function(task)
-        local cycle = task.type == "pitch" and task.fields.cycle
+      value = function(item)
+        local cycle = item.type == "pitch" and item.fields.cycle
         if not cycle then
           return nil
         end
-        if task.status == "building" then
+        if item.status == "building" then
           return (cycle.fields.ends_on - q.today()):days()
-        elseif task.status == "extended" then
+        elseif item.status == "extended" then
           local after = { type = "cooldown", starts_on = q.gt(cycle.fields.ends_on) }
-          local cooldown = tasks.find(after, { sort = { "starts_on" }, limit = 1 })[1]
+          local cooldown = work_items.find(after, { sort = { "starts_on" }, limit = 1 })[1]
           return cooldown and (cooldown.fields.ends_on - q.today()):days()
         end
       end,
@@ -360,12 +360,12 @@ return h.project {
     --    the task list keeps growing as work is discovered
     hill = f.computed {
       label = "Hill",
-      value = function(task)
-        if task.type ~= "pitch" or tasks.count { parent = task, type = "scope" } == 0 then
+      value = function(item)
+        if item.type ~= "pitch" or work_items.count { parent = item, type = "scope" } == 0 then
           return nil
         end
         local function scopes(status)
-          return tasks.count { parent = task, type = "scope", status = status }
+          return work_items.count { parent = item, type = "scope", status = status }
         end
         return ("%d uphill · %d downhill · %d done"):format(scopes("uphill"), scopes("downhill"), scopes("done"))
       end,
@@ -565,7 +565,7 @@ return h.project {
     -- Naming: CYCLE-2 is "Cycle 2", COOL-2 is "Cool-Down 2", unless given a title
     h.before {
       name = "Name the Time-Box",
-      on = "task.create",
+      on = "work_item.create",
       types = TIMEBOXES,
       run = function(box)
         if box.title == "" then
@@ -577,13 +577,13 @@ return h.project {
     -- One cycle and one cool-down at a time
     h.before {
       name = "One at a Time",
-      on = "task.create",
+      on = "work_item.create",
       types = TIMEBOXES,
       run = apart,
     },
     h.before {
       name = "One at a Time",
-      on = "task.update",
+      on = "work_item.update",
       types = TIMEBOXES,
       fields = { "starts_on", "ends_on" },
       run = apart,
@@ -595,10 +595,10 @@ return h.project {
     --  • the list grows as work is discovered; that's expected, not creep
     h.before {
       name = "Tasks Come from Building",
-      on = "task.create",
+      on = "work_item.create",
       types = { "scope", "task" },
-      run = function(task)
-        local pitch = pitch_of(task)
+      run = function(item)
+        local pitch = pitch_of(item)
         if pitch and pitch.status ~= "building" and pitch.status ~= "extended" then
           return false, "Tasks are found by building: add them once the bet is building"
         end
@@ -611,7 +611,7 @@ return h.project {
     --  • clearing it is always allowed
     h.before {
       name = "Bet Sets the Cycle",
-      on = "task.update",
+      on = "work_item.update",
       types = { "pitch" },
       fields = { "cycle" },
       run = function(pitch)
@@ -629,13 +629,13 @@ return h.project {
     -- Nobody assigns cool-down work
     h.before {
       name = "Nobody Assigns Cool-Down Work",
-      on = "task.create",
+      on = "work_item.create",
       types = { "chore" },
       run = chores_self_assigned,
     },
     h.before {
       name = "Nobody Assigns Cool-Down Work",
-      on = "task.update",
+      on = "work_item.update",
       types = { "chore" },
       fields = { "assignee" },
       run = chores_self_assigned,
@@ -646,7 +646,7 @@ return h.project {
     --  • the history keeps which cycle it was on
     h.after {
       name = "Off the Cycle",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "pitch" },
       to = { "pitched", "shaping" },
       run = function(pitch)
@@ -662,7 +662,7 @@ return h.project {
     --  • unset position counts as 0: the foot of the hill
     h.after {
       name = "Hill: Dot Moves the Status",
-      on = "task.update",
+      on = "work_item.update",
       types = { "scope" },
       fields = { "position" },
       run = function(scope)
@@ -680,7 +680,7 @@ return h.project {
     --  • already on the right side → left where the team put it
     h.before {
       name = "Hill: Status Moves the Dot",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "scope" },
       run = function(scope, change)
         local position = scope.fields.position or 0
@@ -702,14 +702,14 @@ return h.project {
     --     └► open ~ tasks → cut
     h.after {
       name = "Scope Hammering",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "pitch" },
       to = { "shipped", "extended" },
       run = cut_leftovers,
     },
     h.after {
       name = "Scope Hammering",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "scope" },
       to = { "done", "cut" },
       run = cut_leftovers,
@@ -721,14 +721,14 @@ return h.project {
     --    (re-pitching is how an idea comes back; important ones do)
     h.after {
       name = "Cycle Start",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "cycle" },
       to = "running",
       run = function(cycle)
-        for _, pitch in ipairs(tasks.find { type = "pitch", cycle = cycle, status = "bet" }) do
+        for _, pitch in ipairs(work_items.find { type = "pitch", cycle = cycle, status = "bet" }) do
           pitch:transition("building")
         end
-        for _, pitch in ipairs(tasks.find { type = "pitch", status = "pitched" }) do
+        for _, pitch in ipairs(work_items.find { type = "pitch", status = "pitched" }) do
           pitch:transition("let_go", {
             comment = ("Not bet on for %s. No backlog: pitch it again if it still matters"):format(cycle.title),
           })
@@ -742,11 +742,11 @@ return h.project {
     --  • extended pitches were decided before this and keep going
     h.after {
       name = "Cycle End",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "cycle" },
       to = "over",
       run = function(cycle)
-        for _, pitch in ipairs(tasks.find { type = "pitch", cycle = cycle, status = "building" }) do
+        for _, pitch in ipairs(work_items.find { type = "pitch", cycle = cycle, status = "building" }) do
           pitch:transition("not_shipped", {
             comment = ("Circuit breaker: not shipped in %s. Reshape before betting again"):format(cycle.title),
           })
@@ -758,11 +758,11 @@ return h.project {
     --  • an extension lasts one cool-down, never into the next cycle
     h.after {
       name = "Cool-Down End",
-      on = "task.transition",
+      on = "work_item.transition",
       types = { "cooldown" },
       to = "over",
       run = function(cooldown)
-        for _, pitch in ipairs(tasks.find { type = "pitch", status = "extended" }) do
+        for _, pitch in ipairs(work_items.find { type = "pitch", status = "extended" }) do
           pitch:transition("not_shipped", { comment = ("Extension ran out with %s"):format(cooldown.title) })
         end
       end,

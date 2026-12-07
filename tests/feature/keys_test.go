@@ -34,9 +34,9 @@ return h.project {
       transitions = { { from = "*", to = "*" } },
     },
   },
-  fields = { sprint = f.task { label = "Sprint", to = { "sprint" }, types = { "story" } } },
+  fields = { sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = { "story" } } },
   automations = {
-    h.before { name = "Hook", on = "task.create", types = { "sprint" }, run = function(sprint)
+    h.before { name = "Hook", on = "work_item.create", types = { "sprint" }, run = function(sprint)
       if sprint.title == "" then
         sprint.title = ("Sprint %d"):format(sprint.number)
       end
@@ -59,22 +59,22 @@ func TestTypesNumberTheirOwnKeys(t *testing.T) {
 	}
 	k := kanban{client: client, project: project, user: &user}
 
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Checkout"})
-	first := k.create(t, actions.NewTask{Type: "sprint"})
-	second := k.create(t, actions.NewTask{Type: "sprint", Title: "Launch"})
-	other := k.create(t, actions.NewTask{Type: "story", Title: "Cart", Fields: map[string]any{"sprint": first.ID}})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	first := k.create(t, actions.NewWorkItem{Type: "sprint"})
+	second := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Launch"})
+	other := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart", Fields: map[string]any{"sprint": first.ID}})
 
 	got := []string{story.Key(project), first.Key(project), first.Title, second.Key(project), second.Title, other.Key(project)}
 	if want := []string{"APP-1", "SPRINT-1", "Sprint 1", "SPRINT-2", "Launch", "APP-2"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	// A refused task gives its number back.
-	_, err = actions.CreateTask(ctx, project, &user, actions.NewTask{Type: "story", Title: " "})
+	// A refused work item gives its number back.
+	_, err = actions.CreateWorkItem(ctx, project, &user, actions.NewWorkItem{Type: "story", Title: " "})
 	if got := problems(t, err)["title"]; got != "can't be empty" {
 		t.Fatalf("title: %q", got)
 	}
-	if third := k.create(t, actions.NewTask{Type: "story", Title: "Pay"}); third.Key(project) != "APP-3" {
+	if third := k.create(t, actions.NewWorkItem{Type: "story", Title: "Pay"}); third.Key(project) != "APP-3" {
 		t.Fatalf("after a refusal: %s", third.Key(project))
 	}
 
@@ -88,10 +88,10 @@ func TestTypesNumberTheirOwnKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := fmt.Sprintf("/w/%s/APP/tasks/", workspaceRow.Slug)
-	client.ActingAs(&user).Get(page+"SPRINT-1").AssertOK().AssertProp("task.title", "Sprint 1")
-	client.ActingAs(&user).Get(page+"APP-1").AssertOK().AssertProp("task.title", "Checkout")
-	client.ActingAs(&user).Get(page+"1").AssertOK().AssertProp("task.title", "Checkout")
+	page := fmt.Sprintf("/w/%s/APP/items/", workspaceRow.Slug)
+	client.ActingAs(&user).Get(page+"SPRINT-1").AssertOK().AssertProp("item.title", "Sprint 1")
+	client.ActingAs(&user).Get(page+"APP-1").AssertOK().AssertProp("item.title", "Checkout")
+	client.ActingAs(&user).Get(page+"1").AssertOK().AssertProp("item.title", "Checkout")
 	client.ActingAs(&user).Get(page + "SPRINT-7").AssertNotFound()
 }
 
@@ -110,9 +110,9 @@ func TestTypesShareKeys(t *testing.T) {
 	}
 	k := kanban{client: client, project: shared, user: &user}
 	got := []string{
-		k.create(t, actions.NewTask{Type: "sprint"}).Key(shared),
-		k.create(t, actions.NewTask{Type: "cooldown", Title: "Rest"}).Key(shared),
-		k.create(t, actions.NewTask{Type: "sprint"}).Key(shared),
+		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(shared),
+		k.create(t, actions.NewWorkItem{Type: "cooldown", Title: "Rest"}).Key(shared),
+		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(shared),
 	}
 	if want := []string{"TIME-1", "TIME-2", "TIME-3"}; !slices.Equal(got, want) {
 		t.Fatalf("shared: got %v, want %v", got, want)
@@ -124,8 +124,8 @@ func TestTypesShareKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	k = kanban{client: client, project: withProject, user: &user}
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Cart"})
-	sprint := k.create(t, actions.NewTask{Type: "sprint"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart"})
+	sprint := k.create(t, actions.NewWorkItem{Type: "sprint"})
 	if got := []string{story.Key(withProject), sprint.Key(withProject), sprint.Title}; !slices.Equal(got, []string{"OPS-1", "OPS-2", "Sprint 2"}) {
 		t.Fatalf("project key: got %v", got)
 	}
@@ -151,7 +151,7 @@ func TestTypeKeysAreChecked(t *testing.T) {
 	}
 }
 
-func TestTasksOthersPointToAreKeptUntilMoved(t *testing.T) {
+func TestWorkItemsOthersPointToAreKeptUntilMoved(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -164,22 +164,22 @@ func TestTasksOthersPointToAreKeptUntilMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := kanban{client: client, project: project, user: &user}
-	sprint := k.create(t, actions.NewTask{Type: "sprint"})
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Cart", Fields: map[string]any{"sprint": sprint.ID}})
+	sprint := k.create(t, actions.NewWorkItem{Type: "sprint"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart", Fields: map[string]any{"sprint": sprint.ID}})
 
-	err = actions.DeleteTask(ctx, project, &user, sprint)
-	if got := problems(t, err)["fields.sprint"]; got != "1 task points to it as its sprint: move it first" {
+	err = actions.DeleteWorkItem(ctx, project, &user, sprint)
+	if got := problems(t, err)["fields.sprint"]; got != "1 work item points to it as its sprint: move it first" {
 		t.Fatalf("delete: %q", got)
 	}
-	if err := actions.UpdateTask(ctx, project, &user, story, actions.TaskEdit{Fields: map[string]any{"sprint": nil}}); err != nil {
+	if err := actions.UpdateWorkItem(ctx, project, &user, story, actions.WorkItemEdit{Fields: map[string]any{"sprint": nil}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := actions.DeleteTask(ctx, project, &user, sprint); err != nil {
+	if err := actions.DeleteWorkItem(ctx, project, &user, sprint); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestTaskPickersOfferTheirChoices(t *testing.T) {
+func TestWorkItemPickersOfferTheirChoices(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -193,18 +193,18 @@ func TestTaskPickersOfferTheirChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := kanban{client: client, project: project, user: &user}
-	done := k.create(t, actions.NewTask{Type: "sprint"})
-	next := k.create(t, actions.NewTask{Type: "sprint"})
-	if err := actions.TransitionTask(ctx, project, &user, done, actions.Move{To: "done"}); err != nil {
+	done := k.create(t, actions.NewWorkItem{Type: "sprint"})
+	next := k.create(t, actions.NewWorkItem{Type: "sprint"})
+	if err := actions.TransitionWorkItem(ctx, project, &user, done, actions.Move{To: "done"}); err != nil {
 		t.Fatal(err)
 	}
-	story := k.create(t, actions.NewTask{Type: "story", Title: "Cart"})
+	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart"})
 
 	workspaceRow, err := model.Find[models.Workspace](ctx, project.WorkspaceID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.ActingAs(&user).Get(fmt.Sprintf("/w/%s/APP/tasks/%s", workspaceRow.Slug, story.Key(project))).
+	client.ActingAs(&user).Get(fmt.Sprintf("/w/%s/APP/items/%s", workspaceRow.Slug, story.Key(project))).
 		AssertOK().
 		AssertProp("choices.sprint", []any{float64(next.ID)})
 }

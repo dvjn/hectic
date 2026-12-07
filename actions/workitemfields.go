@@ -16,7 +16,7 @@ import (
 
 // storeField turns an input value for f into its stored form, or nil for no
 // value. Inputs are what a form or code sends: a string, a number, a date
-// (date.Date or "YYYY-MM-DD"), a list of strings, and user or task ids
+// (date.Date or "YYYY-MM-DD"), a list of strings, and user or work item ids
 // (int64, or a list for a multiple field).
 func storeField(ctx context.Context, project *models.Project, f *engine.Field, v any) (any, error) {
 	if v == nil {
@@ -73,23 +73,23 @@ func storeField(ctx context.Context, project *models.Project, f *engine.Field, v
 		return nil, fmt.Errorf("must be a date")
 
 	case engine.List:
-		items, ok := stringList(v)
+		els, ok := stringList(v)
 		if !ok {
 			return nil, fmt.Errorf("must be a list of text")
 		}
-		items = slices.DeleteFunc(items, func(s string) bool { return strings.TrimSpace(s) == "" })
-		if f.Min != nil && float64(len(items)) < *f.Min {
+		els = slices.DeleteFunc(els, func(s string) bool { return strings.TrimSpace(s) == "" })
+		if f.Min != nil && float64(len(els)) < *f.Min {
 			return nil, fmt.Errorf("needs at least %v items", *f.Min)
 		}
-		if f.Max != nil && float64(len(items)) > *f.Max {
+		if f.Max != nil && float64(len(els)) > *f.Max {
 			return nil, fmt.Errorf("holds at most %v items", *f.Max)
 		}
-		if len(items) == 0 {
+		if len(els) == 0 {
 			return nil, nil
 		}
-		return items, nil
+		return els, nil
 
-	case engine.UserKind, engine.TaskKind:
+	case engine.UserKind, engine.WorkItemKind:
 		ids, ok := ids(v, f.Multiple)
 		if !ok {
 			if f.Multiple {
@@ -104,7 +104,7 @@ func storeField(ctx context.Context, project *models.Project, f *engine.Field, v
 		if f.Kind == engine.UserKind {
 			err = checkMembers(ctx, project, ids)
 		} else {
-			err = checkTasks(ctx, project, ids, f.To)
+			err = checkWorkItems(ctx, project, ids, f.To)
 		}
 		if err != nil {
 			return nil, err
@@ -136,8 +136,8 @@ func stringList(v any) ([]string, bool) {
 		return slices.Clone(x), true
 	case []any:
 		out := make([]string, 0, len(x))
-		for _, item := range x {
-			s, ok := item.(string)
+		for _, el := range x {
+			s, ok := el.(string)
 			if !ok {
 				return nil, false
 			}
@@ -204,8 +204,8 @@ func checkMembers(ctx context.Context, project *models.Project, ids []int64) err
 	return nil
 }
 
-func checkTasks(ctx context.Context, project *models.Project, ids []int64, to []string) error {
-	q := model.Query[models.Task]().WhereEq("project_id", project.ID).WhereIn("id", ids)
+func checkWorkItems(ctx context.Context, project *models.Project, ids []int64, to []string) error {
+	q := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereIn("id", ids)
 	if to != nil {
 		q = q.WhereIn("type", to)
 	}
@@ -215,14 +215,14 @@ func checkTasks(ctx context.Context, project *models.Project, ids []int64, to []
 	}
 	if int(n) != len(ids) {
 		if to != nil {
-			return fmt.Errorf("must be tasks of type %s in this project", strings.Join(to, ", "))
+			return fmt.Errorf("must be work items of type %s in this project", strings.Join(to, ", "))
 		}
-		return fmt.Errorf("must be tasks in this project")
+		return fmt.Errorf("must be work items in this project")
 	}
 	return nil
 }
 
-// storedIDs reads the user or task ids a stored field holds.
+// storedIDs reads the user or work item ids a stored field holds.
 func storedIDs(v any) []int64 {
 	switch x := v.(type) {
 	case float64:
@@ -231,8 +231,8 @@ func storedIDs(v any) []int64 {
 		return []int64{x}
 	case []any:
 		out := make([]int64, 0, len(x))
-		for _, item := range x {
-			out = append(out, storedIDs(item)...)
+		for _, el := range x {
+			out = append(out, storedIDs(el)...)
 		}
 		return out
 	case []int64:

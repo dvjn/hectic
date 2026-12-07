@@ -176,7 +176,7 @@ func BenchmarkColdStart(b *testing.B) {
 					time.Sleep(50 * time.Microsecond)
 				}
 				b.StartTimer()
-				if _, err := e.Workers("SHOP", cfg).Call(context.Background(), host, guard, engine.Task{ID: 1, Key: "X-1"}); err != nil {
+				if _, err := e.Workers("SHOP", cfg).Call(context.Background(), host, guard, engine.WorkItem{ID: 1, Key: "X-1"}); err != nil {
 					b.Fatal(err)
 				}
 			}

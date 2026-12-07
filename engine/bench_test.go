@@ -39,7 +39,7 @@ func BenchmarkLoad(b *testing.B) {
 // the whole config before the function.
 func BenchmarkCall(b *testing.B) {
 	host := func(name string, args []any) (any, error) {
-		if name == "tasks.count" {
+		if name == "work_items.count" {
 			return 0.0, nil
 		}
 		return clock()(name, args)
@@ -60,11 +60,11 @@ func BenchmarkCall(b *testing.B) {
 		if guard == "" {
 			continue
 		}
-		task := engine.Task{ID: 1, Key: "X-1", Type: "task", Status: "todo"}
+		item := engine.WorkItem{ID: 1, Key: "X-1", Type: "task", Status: "todo"}
 		change := map[string]any{"from": "todo", "to": "done"}
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
-				if _, err := cfg.Call(context.Background(), host, guard, task, change); err != nil {
+				if _, err := cfg.Call(context.Background(), host, guard, item, change); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -76,7 +76,7 @@ func BenchmarkCall(b *testing.B) {
 			}
 			defer worker.Close()
 			for b.Loop() {
-				if _, err := worker.Call(context.Background(), host, guard, task, change); err != nil {
+				if _, err := worker.Call(context.Background(), host, guard, item, change); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -96,7 +96,7 @@ func BenchmarkCall(b *testing.B) {
 		b.Run(name+"/parallel", func(b *testing.B) {
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
-					if _, err := cfg.Call(context.Background(), host, guard, task, change); err != nil {
+					if _, err := cfg.Call(context.Background(), host, guard, item, change); err != nil {
 						b.Fatal(err)
 					}
 				}

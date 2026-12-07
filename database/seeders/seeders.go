@@ -24,7 +24,7 @@ var All = []laravel.Seeder{
 }
 
 // database makes a workspace with the example projects, whose members are a
-// test user and the mock SSO provider's people, and a few tasks to look at.
+// test user and the mock SSO provider's people, and a few work items to look at.
 func database(ctx context.Context) error {
 	user, err := factories.User.Create(ctx, func(user *models.User) {
 		user.Name = "Test User"
@@ -81,23 +81,23 @@ func database(ctx context.Context) error {
 	// them (start), then seeds the work, and may go on from there (then).
 	demos := []struct {
 		key   string
-		boxes []demoTask
+		boxes []demoWorkItem
 		start func(*demo) error
-		tasks []demoTask
+		items []demoWorkItem
 		then  func(*demo) error
 	}{
-		{key: "SHOP", tasks: shopDemo(ctx)},
-		{key: "MOBILE", boxes: mobileSprints, start: mobileStart, tasks: mobileDemo()},
-		{key: "CRM", boxes: crmCycles, tasks: crmDemo(), then: crmStart},
-		{key: "LIB", boxes: libReleases, start: libStart, tasks: libDemo()},
-		{key: "WEB", tasks: webDemo(ctx)},
+		{key: "SHOP", items: shopDemo(ctx)},
+		{key: "MOBILE", boxes: mobileSprints, start: mobileStart, items: mobileDemo()},
+		{key: "CRM", boxes: crmCycles, items: crmDemo(), then: crmStart},
+		{key: "LIB", boxes: libReleases, start: libStart, items: libDemo()},
+		{key: "WEB", items: webDemo(ctx)},
 	}
 	for _, p := range demos {
 		d := &demo{ctx: ctx, project: projects[p.key], people: people}
 		if err := d.seed(p.boxes, nil); err != nil {
 			return err
 		}
-		for _, step := range []func(*demo) error{p.start, func(d *demo) error { return d.seed(p.tasks, nil) }, p.then} {
+		for _, step := range []func(*demo) error{p.start, func(d *demo) error { return d.seed(p.items, nil) }, p.then} {
 			if step == nil {
 				continue
 			}
