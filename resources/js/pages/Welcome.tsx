@@ -13,9 +13,7 @@ export default function Welcome({ oidcEnabled, signedInAs }: Props) {
     const [errors, setErrors] = useState<Record<string, string>>({});
     return (
         <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
-            <h1 className="flex items-center gap-2 text-lg font-bold">
-                <span className="bg-accent px-1.5 text-on-accent">H</span> Hectic
-            </h1>
+            <h1 className="text-lg font-bold">Hectic</h1>
             {signedInAs ? (
                 <form
                     className="flex w-80 flex-col gap-3"
