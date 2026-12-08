@@ -1,0 +1,231 @@
+import { router, useForm } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { Button, buttonClass } from '@/components/ui/button';
+import { Field, TextInput } from '@/components/ui/field';
+import { CentredShell } from '@/layouts/CentredShell';
+
+interface Props {
+    setup: boolean;
+    /** Whether anything on the install signs in with SSO: without, sign-in is one form. */
+    steps: boolean;
+    methods: Methods | null;
+}
+
+interface Methods {
+    email: string;
+    sso: SSO | null;
+    step: 'options' | 'password';
+}
+
+interface SSO {
+    url: string;
+}
+
+export default function SignIn({ setup, steps, methods }: Props) {
+    const [email, setEmail] = useState('');
+    const changeEmail = (from: string) => {
+        setEmail(from);
+        router.delete('/login/methods');
+    };
+    return (
+        <CentredShell
+            title={setup ? 'Create First Account' : 'Sign In'}
+            lead={setup ? 'This account is the instance admin.' : undefined}
+        >
+            {setup ? (
+                <FirstAccount />
+            ) : !steps ? (
+                <PlainForm />
+            ) : !methods ? (
+                <EmailStep email={email} />
+            ) : methods.step === 'options' && methods.sso ? (
+                <OptionsStep email={methods.email} sso={methods.sso} onChange={() => changeEmail(methods.email)} />
+            ) : (
+                <PasswordStep key={methods.email} methods={methods} onChange={() => changeEmail(methods.email)} />
+            )}
+        </CentredShell>
+    );
+}
+
+function PlainForm() {
+    const form = useForm({ email: '', password: '' });
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!form.processing) form.post('/login', { onFinish: () => form.reset('password') });
+            }}
+        >
+            <Field label="Email" error={form.errors.email}>
+                <TextInput
+                    type="email"
+                    autoComplete="username"
+                    autoFocus
+                    value={form.data.email}
+                    onChange={(e) => form.setData('email', e.target.value)}
+                />
+            </Field>
+            <Field label="Password" error={form.errors.password}>
+                <TextInput
+                    type="password"
+                    autoComplete="current-password"
+                    value={form.data.password}
+                    onChange={(e) => form.setData('password', e.target.value)}
+                />
+            </Field>
+            <Button type="submit" variant="primary" disabled={form.processing}>
+                Sign In
+            </Button>
+        </form>
+    );
+}
+
+function EmailStep({ email }: { email: string }) {
+    const form = useForm({ email });
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!form.processing) form.post('/login/methods');
+            }}
+        >
+            <Field label="Email" error={form.errors.email}>
+                <TextInput
+                    type="email"
+                    autoComplete="username"
+                    autoFocus
+                    value={form.data.email}
+                    onChange={(e) => form.setData('email', e.target.value)}
+                />
+            </Field>
+            <Button type="submit" variant="primary" disabled={form.processing}>
+                Continue
+            </Button>
+        </form>
+    );
+}
+
+/** The email being signed in, as text, with the way back to the email step. */
+function ChosenEmail({ email, onChange }: { email: string; onChange: () => void }) {
+    return (
+        <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate" title={email}>
+                {email}
+            </span>
+            <Button variant="ghost" onClick={onChange}>
+                Change
+            </Button>
+        </div>
+    );
+}
+
+function OptionsStep({ email, sso, onChange }: { email: string; sso: SSO; onChange: () => void }) {
+    const link = useRef<HTMLAnchorElement>(null);
+    useEffect(() => link.current?.focus(), []);
+    const [pending, setPending] = useState(false);
+    return (
+        <div className="flex flex-col gap-3">
+            <ChosenEmail email={email} onChange={onChange} />
+            <a ref={link} href={sso.url} className={buttonClass('primary')}>
+                Continue with SSO
+            </a>
+            <Button
+                disabled={pending}
+                onClick={() =>
+                    router.post(
+                        '/login/methods/password',
+                        {},
+                        { onStart: () => setPending(true), onFinish: () => setPending(false) },
+                    )
+                }
+            >
+                Use Password
+            </Button>
+        </div>
+    );
+}
+
+function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () => void }) {
+    const { email, sso } = methods;
+    const form = useForm({ email, password: '' });
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!form.processing) form.post('/login', { onFinish: () => form.reset('password') });
+            }}
+        >
+            <ChosenEmail email={email} onChange={onChange} />
+            <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
+            <Field label="Password" error={form.errors.password ?? form.errors.email}>
+                <TextInput
+                    type="password"
+                    autoComplete="current-password"
+                    autoFocus
+                    value={form.data.password}
+                    onChange={(e) => form.setData('password', e.target.value)}
+                />
+            </Field>
+            <Button type="submit" variant="primary" disabled={form.processing}>
+                Sign In
+            </Button>
+            {sso && (
+                <a href={sso.url} className={buttonClass('secondary')}>
+                    Use SSO
+                </a>
+            )}
+        </form>
+    );
+}
+
+function FirstAccount() {
+    const form = useForm({ name: '', email: '', password: '', password_confirmation: '' });
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!form.processing) form.post('/accounts');
+            }}
+        >
+            <Field label="Name" error={form.errors.name}>
+                <TextInput
+                    autoComplete="name"
+                    autoFocus
+                    value={form.data.name}
+                    onChange={(e) => form.setData('name', e.target.value)}
+                />
+            </Field>
+            <Field label="Email" error={form.errors.email}>
+                <TextInput
+                    type="email"
+                    autoComplete="username"
+                    value={form.data.email}
+                    onChange={(e) => form.setData('email', e.target.value)}
+                />
+            </Field>
+            <Field label="Password" hint="At least 8 characters." error={form.errors.password}>
+                <TextInput
+                    type="password"
+                    autoComplete="new-password"
+                    value={form.data.password}
+                    onChange={(e) => form.setData('password', e.target.value)}
+                />
+            </Field>
+            <Field label="Confirm password" error={form.errors.password_confirmation}>
+                <TextInput
+                    type="password"
+                    autoComplete="new-password"
+                    value={form.data.password_confirmation}
+                    onChange={(e) => form.setData('password_confirmation', e.target.value)}
+                />
+            </Field>
+            <Button type="submit" variant="primary" disabled={form.processing}>
+                Create Account
+            </Button>
+        </form>
+    );
+}

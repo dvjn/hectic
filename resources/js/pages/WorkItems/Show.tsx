@@ -1,4 +1,4 @@
-import { ArrowUpRight, Copy, Link2, Play, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
 import { Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -23,7 +23,7 @@ import { Field as Row } from '@/components/ui/field';
 import { focusRing } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
-import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef, UserRef } from '@/types';
+import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { History, type Change } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
@@ -34,11 +34,10 @@ interface Props extends Shell {
     computed: Record<string, { value: unknown; error?: string }>;
     // Changes, newest first, and the work items their diffs name.
     history: { changes: Change[]; items: WorkItemRef[] };
-    members: UserRef[];
     tags: string[];
 }
 
-export default function Show({ schema, item, computed, history, members, tags, ...shell }: Props) {
+export default function Show({ schema, item, computed, history, tags, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const url = `${base}/items/${item.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -145,7 +144,7 @@ export default function Show({ schema, item, computed, history, members, tags, .
                     separated: i === 0,
                     onSelect: () => (c.input ? setRunning(c) : run(c.name)),
                 })),
-                { label: 'Delete', icon: Trash2, danger: true, separated: true, onSelect: () => setDeleting(true) },
+                { label: 'Delete', icon: Trash, danger: true, separated: true, onSelect: () => setDeleting(true) },
             ]}
             actions={
                 <ConfirmDialog
@@ -165,12 +164,7 @@ export default function Show({ schema, item, computed, history, members, tags, .
             }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
-            <CommandDialog
-                command={running}
-                onClose={() => setRunning(null)}
-                members={members}
-                action={`${url}/commands`}
-            />
+            <CommandDialog command={running} onClose={() => setRunning(null)} action={`${url}/commands`} />
             <div className="flex min-h-full">
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
@@ -290,7 +284,7 @@ export default function Show({ schema, item, computed, history, members, tags, .
                                         }
                                     />
                                 ) : (
-                                    <FieldEditor field={f} item={item} members={members} save={save} />
+                                    <FieldEditor field={f} item={item} save={save} />
                                 )}
                             </Row>
                         ),
@@ -302,7 +296,6 @@ export default function Show({ schema, item, computed, history, members, tags, .
                 move={pending}
                 onClose={() => setPending(null)}
                 schema={schema}
-                members={members}
                 items={known}
                 action={() => `${url}/moves`}
             />

@@ -1,6 +1,7 @@
 package workspaces
 
 import (
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -18,6 +19,30 @@ type NewWorkspace struct {
 
 func (f *NewWorkspace) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Name, rule.Required, rule.Max(80)))
+}
+
+// Index lists the workspaces the user belongs to, a page at a time, narrowed
+// by ?q=.
+func Index(r *web.Request) *web.Response {
+	type membership struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	if err := scope.Outside(r); err != nil {
+		return web.Fail(err)
+	}
+	search := scope.Search(r)
+	workspaces, err := scope.Matching(db.Table("workspaces as ws"), search, "ws.name").
+		Join("user_workspace as w", "w.workspace_id", "=", "ws.id").
+		WhereEq("w.user_id", models.CurrentUser(r).ID).
+		Select("ws.name", "ws.slug").
+		OrderBy("ws.name").
+		OrderBy("ws.id").
+		Paginate[membership](r, r.Page(scope.PageSize))
+	if err != nil {
+		return web.Fail(err)
+	}
+	return inertia.Render("Workspaces/Index", inertia.Props{"memberships": scope.Page(workspaces, search), "q": search})
 }
 
 func Store(r *web.Request) *web.Response {

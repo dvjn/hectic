@@ -11,7 +11,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from 
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { buttonClass, Kbd } from './button';
 import { TextInput } from './field';
-import { fade, focusRing } from './styles';
+import { buttonRing, fade } from './styles';
 
 const firstField = 'input, textarea, [role=combobox], button';
 const head = 'flex h-bar flex-none items-center justify-between border-b border-line px-4';
@@ -43,7 +43,7 @@ export function Modal({
             >
                 <header className={head}>
                     <DialogTitle className="font-semibold">{title}</DialogTitle>
-                    <DialogClose className={`cursor-pointer text-mute hover:text-fg ${focusRing}`} aria-label="Close">
+                    <DialogClose className={`cursor-pointer text-mute hover:text-fg ${buttonRing}`} aria-label="Close">
                         <Kbd>Esc</Kbd>
                     </DialogClose>
                 </header>
@@ -91,7 +91,7 @@ export function ConfirmDialog({
                 <header className={head}>
                     <AlertDialogTitle className="font-semibold">{title}</AlertDialogTitle>
                     <AlertDialogClose
-                        className={`cursor-pointer text-mute hover:text-fg ${focusRing}`}
+                        className={`cursor-pointer text-mute hover:text-fg ${buttonRing}`}
                         aria-label="Close"
                     >
                         <Kbd>Esc</Kbd>

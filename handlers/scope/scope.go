@@ -5,6 +5,7 @@ package scope
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"maps"
 	"slices"
@@ -37,8 +38,48 @@ func Workspace(r *web.Request) (*models.Workspace, error) {
 	if err := auth.Authorize(r, models.ViewWorkspace(r, &workspace)); err != nil {
 		return nil, err
 	}
+	if last, _ := r.Session().Value[int64](lastWorkspaceKey); last != workspace.ID {
+		r.Session().Put(lastWorkspaceKey, workspace.ID)
+	}
 	shareWorkspace(r, &workspace)
 	return &workspace, nil
+}
+
+const lastWorkspaceKey = "last_workspace"
+
+// Home is the workspace the user opened last this session, else their first
+// by name, or nil when they belong to none.
+func Home(r *web.Request) (*models.Workspace, error) {
+	mine := func() *model.Builder[models.Workspace] { return models.WorkspacesOf(models.CurrentUser(r).ID) }
+	if last, ok := r.Session().Value[int64](lastWorkspaceKey); ok {
+		workspace, err := mine().WhereEq("id", last).First(r)
+		if err == nil {
+			return &workspace, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	workspace, err := mine().OrderBy("name").First(r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &workspace, nil
+}
+
+// Outside shares the sidebar of a page outside any workspace, such as
+// Account: the user's home workspace and its projects, so the way back stays
+// at hand. It shares none when they belong to none.
+func Outside(r *web.Request) error {
+	workspace, err := Home(r)
+	if err != nil || workspace == nil {
+		return err
+	}
+	shareWorkspace(r, workspace)
+	return nil
 }
 
 // Find is the {workspace} and {project} in the path, with the project's
@@ -107,14 +148,23 @@ func shareWorkspace(r *web.Request, workspace *models.Workspace) {
 }
 
 // share opens the project in the sidebar. Its views come from the config the
-// handler loads, so they're read when the page renders.
+// handler loaded, read when the page renders, or else from the config in
+// effect; a config that doesn't load has none.
 func (s *Project) share(r *web.Request) {
 	inertia.Share(r, "current", s.Project.Key)
-	inertia.Share(r, "views", inertia.Lazy(func(context.Context) ([]map[string]any, error) {
-		if s.Config == nil {
-			return []map[string]any{}, nil
+	inertia.Share(r, "views", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
+		config := s.Config
+		if config == nil {
+			var err error
+			config, err = actions.LoadedConfig(ctx, s.Project)
+			if errors.As(err, new(*engine.Error)) {
+				return []map[string]any{}, nil
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
-		return viewLinks(Views(s.Config.Project)), nil
+		return viewLinks(Views(config.Project)), nil
 	}))
 }
 

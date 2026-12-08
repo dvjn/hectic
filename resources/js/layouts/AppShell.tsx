@@ -1,28 +1,33 @@
-import { ChevronDown, ChevronsUpDown, Plus, Settings } from 'lucide-react';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { ChevronDown, Settings } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
-import { Button, IconButton, Kbd } from '@/components/ui/button';
-import { Modal } from '@/components/ui/dialog';
-import { Field, TextInput } from '@/components/ui/field';
+import type { Section } from '@/components/shell/sections';
+import { Sidebar } from '@/components/shell/Sidebar';
+import { Kbd } from '@/components/ui/button';
 import { Menu, type MenuAction } from '@/components/ui/menu';
 import { focusRing } from '@/components/ui/styles';
 import { Toaster } from '@/components/ui/toast';
 import type { SharedProps, Shell } from '@/types';
 
 /**
- * The page frame. The breadcrumb reads project / view / title; each crumb with
- * a menu opens it: projects and Configure Project, the views, `titleMenu`.
+ * The frame of every signed-in page: the sidebar, the breadcrumb and the
+ * footer's keys. The breadcrumb reads project / view / title, where each
+ * crumb with a menu opens it: projects and Project Settings, the views,
+ * `titleMenu`. A page of a `section`, one level of settings, takes the level
+ * as its title, and gets the level's pages as tabs under the header.
  */
 export function AppShell({
+    section,
     view,
     trail = [],
-    title,
+    title: pageTitle,
     titleMenu,
     notice,
     actions,
     keys = [],
     children,
 }: {
+    section?: Section;
     view?: string;
     /** Crumbs between the project and the title, such as a work item's parent. */
     trail?: { label: string; href: string; menu?: MenuAction[] }[];
@@ -34,93 +39,20 @@ export function AppShell({
     keys?: [string, string][];
     children: ReactNode;
 }) {
-    const page = usePage<SharedProps & Shell>();
-    const { user, workspaces = [], ...shell } = page.props;
+    const page = usePage<SharedProps & Partial<Shell>>();
     const path = page.url.split('?')[0];
-    const [dialog, setDialog] = useState<'workspace' | 'project' | null>(null);
-    const base = `/w/${shell.workspace.slug}`;
-    const project = shell.projects.find((p) => p.key === shell.current);
-    const at = `${base}/${shell.current}`;
-    const viewLink = shell.views.find((v) => v.name === view);
+    const title = section?.label ?? pageTitle;
+    const { workspace, projects = [], current = '', views = [] } = page.props;
+    const base = workspace ? `/w/${workspace.slug}` : '';
+    const project = projects.find((p) => p.key === current);
+    const at = `${base}/${current}`;
+    const viewLink = views.find((v) => v.name === view);
     const footer: [string, string][] = project ? [...keys, ['P', 'projects']] : keys;
+    const crumb = `px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`;
 
     return (
         <div className="flex h-screen">
-            <aside className="flex w-64 flex-none flex-col border-r border-line">
-                <div className="flex h-bar flex-none items-center gap-2 border-b border-line px-4">
-                    <span className="font-bold">Hectic</span>
-                </div>
-                <Menu
-                    fit
-                    trigger={
-                        <button
-                            type="button"
-                            className={`flex h-control w-full flex-none cursor-pointer items-center justify-between gap-2 border-b border-line px-4 text-left hover:bg-soft data-open:bg-soft ${focusRing}`}
-                        >
-                            <span className="truncate font-semibold">{shell.workspace.name}</span>
-                            <ChevronsUpDown size={14} aria-hidden="true" className="flex-none text-mute" />
-                        </button>
-                    }
-                    actions={[
-                        ...workspaces.map((w) => ({
-                            label: w.name,
-                            current: w.slug === shell.workspace.slug,
-                            onSelect: () => router.visit(`/w/${w.slug}`),
-                        })),
-                        { label: 'New Workspace', icon: Plus, separated: true, onSelect: () => setDialog('workspace') },
-                    ]}
-                />
-                <nav className="flex flex-1 flex-col overflow-y-auto py-2">
-                    <div className="flex h-row flex-none items-center justify-between mb-1 pr-3 pl-4 text-meta tracking-wider text-mute uppercase">
-                        Projects
-                        <IconButton label="New Project" onClick={() => setDialog('project')}>
-                            <Plus size={14} aria-hidden="true" />
-                        </IconButton>
-                    </div>
-                    {shell.projects.map((p) => {
-                        const at = `${base}/${p.key}`;
-                        const open = p.key === shell.current;
-                        const links = open
-                            ? shell.views.map((v, i) => ({
-                                  href: `${at}/views/${v.name}`,
-                                  label: v.label,
-                                  hint: i < 9 ? String(i + 1) : '',
-                                  on: path === `${at}/views/${v.name}` || (i === 0 && path === at),
-                              }))
-                            : [];
-                        const here = open && !links.some((l) => l.on);
-                        return (
-                            <div key={p.key} className="flex flex-none flex-col">
-                                <Link
-                                    href={at}
-                                    aria-current={here ? 'page' : undefined}
-                                    className={`flex h-row items-center gap-2 pr-4 pl-4 font-semibold hover:bg-soft ${focusRing} ${here ? 'text-accent-text' : open ? '' : 'text-mute hover:text-fg'}`}
-                                >
-                                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                                    <span className="text-meta font-normal text-mute">{p.key}</span>
-                                </Link>
-                                {links.map((l) => (
-                                    <Link
-                                        key={l.href}
-                                        href={l.href}
-                                        aria-current={l.on ? 'page' : undefined}
-                                        aria-keyshortcuts={l.hint || undefined}
-                                        className={`flex h-row items-center pr-4 pl-8 hover:bg-soft ${focusRing} ${l.on ? 'text-accent-text' : 'text-mute hover:text-fg'}`}
-                                    >
-                                        <span className="truncate">{l.label}</span>
-                                    </Link>
-                                ))}
-                            </div>
-                        );
-                    })}
-                </nav>
-                {user && (
-                    <div className="flex h-control flex-none items-center gap-2 border-t border-line px-4">
-                        <span className="flex-1 truncate">{user.name}</span>
-                        <span className="text-meta text-mute">@{user.handle}</span>
-                    </div>
-                )}
-            </aside>
+            <Sidebar section={section} />
 
             <main className="flex min-w-0 flex-1 flex-col">
                 <header className="flex h-bar flex-none items-center gap-3 border-b border-line px-4">
@@ -130,16 +62,15 @@ export function AppShell({
                                 label={project.name}
                                 shortcut="p"
                                 actions={[
-                                    ...shell.projects.map((p) => ({
+                                    ...projects.map((p) => ({
                                         label: p.name,
-                                        current: p.key === shell.current,
+                                        current: p.key === current,
                                         onSelect: () => router.visit(`${base}/${p.key}`),
                                     })),
                                     {
-                                        label: 'Configure Project',
+                                        label: 'Project Settings',
                                         icon: Settings,
                                         separated: true,
-                                        current: path === `${at}/config`,
                                         onSelect: () => router.visit(`${at}/config`),
                                     },
                                 ]}
@@ -151,7 +82,7 @@ export function AppShell({
                                 <Crumb
                                     label={viewLink.label}
                                     strong={!title}
-                                    actions={shell.views.map((v, i) => ({
+                                    actions={views.map((v, i) => ({
                                         label: v.label,
                                         hint: i < 9 ? String(i + 1) : undefined,
                                         current: v.name === view,
@@ -166,10 +97,7 @@ export function AppShell({
                                 {c.menu ? (
                                     <Crumb label={c.label} actions={c.menu} />
                                 ) : (
-                                    <Link
-                                        href={c.href}
-                                        className={`px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`}
-                                    >
+                                    <Link href={c.href} className={crumb}>
                                         {c.label}
                                     </Link>
                                 )}
@@ -189,6 +117,23 @@ export function AppShell({
                     <span className="flex-1" />
                     {actions}
                 </header>
+                {section && (
+                    <nav
+                        aria-label={section.label}
+                        className="flex h-control flex-none items-stretch border-b border-line px-2"
+                    >
+                        {section.links.map((l) => (
+                            <Link
+                                key={l.href}
+                                href={l.href}
+                                aria-current={path === l.href ? 'page' : undefined}
+                                className={`flex items-center border-y-2 border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
+                            >
+                                {l.label}
+                            </Link>
+                        ))}
+                    </nav>
+                )}
                 {notice}
                 <Scroller>{children}</Scroller>
                 <footer className="flex h-row flex-none items-center gap-4 border-t border-line px-4 text-meta text-mute">
@@ -200,25 +145,6 @@ export function AppShell({
                     ))}
                 </footer>
             </main>
-
-            <NameDialog
-                open={dialog === 'workspace'}
-                onClose={() => setDialog(null)}
-                title="New Workspace"
-                action="/workspaces"
-                fields={[['name', 'Name']]}
-            />
-            <NameDialog
-                open={dialog === 'project'}
-                onClose={() => setDialog(null)}
-                title="New Project"
-                action={`${base}/projects`}
-                fields={[
-                    ['name', 'Name'],
-                    ['key', 'Key, 2–10 letters'],
-                ]}
-                note="Starts with a simple config you can edit."
-            />
             <Toaster />
         </div>
     );
@@ -267,53 +193,4 @@ function Crumb({
         />
     );
     return strong ? <h1 className="min-w-0">{button}</h1> : button;
-}
-
-function NameDialog({
-    open,
-    onClose,
-    title,
-    action,
-    fields,
-    note,
-}: {
-    open: boolean;
-    onClose: () => void;
-    title: string;
-    action: string;
-    fields: [string, string][];
-    note?: string;
-}) {
-    const form = useForm<Record<string, string>>({});
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (form.processing) return;
-        form.post(action, {
-            onSuccess: () => {
-                form.reset();
-                onClose();
-            },
-        });
-    };
-    return (
-        <Modal open={open} onOpenChange={(o) => !o && onClose()} title={title}>
-            <form onSubmit={submit} className="flex flex-col gap-3">
-                {fields.map(([name, label], i) => (
-                    <Field key={name} label={label} error={form.errors[name]}>
-                        <TextInput
-                            data-autofocus={i === 0 || undefined}
-                            value={form.data[name] ?? ''}
-                            onChange={(e) => form.setData(name, e.target.value)}
-                        />
-                    </Field>
-                ))}
-                {note && <p className="text-mute">{note}</p>}
-                <div className="flex justify-end">
-                    <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
-                        Create
-                    </Button>
-                </div>
-            </form>
-        </Modal>
-    );
 }

@@ -19,7 +19,6 @@ import (
 
 	"app/actions"
 	"app/models"
-	"app/services"
 )
 
 const pendingLoginKey = "oidc_pending"
@@ -41,7 +40,10 @@ type claims struct {
 }
 
 func Create(r *web.Request) *web.Response {
-	settings := services.From(r).OIDC
+	settings, err := actions.LoadInstallSSO(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	if !settings.Enabled() {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -64,7 +66,10 @@ func Create(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	settings := services.From(r).OIDC
+	settings, err := actions.LoadInstallSSO(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	if !settings.Enabled() {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -105,7 +110,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if user == nil {
+	if user == nil || user.SuspendedAt != nil {
 		return web.Abort(http.StatusForbidden)
 	}
 	if err := auth.Login(r, user, false); err != nil {
@@ -115,7 +120,7 @@ func Store(r *web.Request) *web.Response {
 	return auth.RedirectIntended("/")
 }
 
-func discover(ctx context.Context, settings services.OIDC) (*oidc.Provider, *oauth2.Config, error) {
+func discover(ctx context.Context, settings *actions.InstallSSO) (*oidc.Provider, *oauth2.Config, error) {
 	provider, err := oidc.NewProvider(ctx, settings.Issuer)
 	if err != nil {
 		return nil, nil, err
@@ -167,6 +172,10 @@ func findOrProvision(ctx context.Context, issuer, subject string, profile claims
 	if err != nil {
 		return nil, err
 	}
+	first, err := actions.FirstAccount(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	now := date.Now(ctx)
 	user = models.User{
@@ -176,6 +185,7 @@ func findOrProvision(ctx context.Context, issuer, subject string, profile claims
 		EmailVerifiedAt: &now,
 		OIDCIssuer:      &issuer,
 		OIDCSubject:     &subject,
+		IsAdmin:         first,
 	}
 
 	return &user, model.Create(ctx, &user)

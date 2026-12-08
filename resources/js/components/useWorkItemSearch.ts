@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useAsyncOptions } from '@ui-sdk/react/async-options';
-import type { WorkItemRef } from '@/types';
+import type { UserRef, WorkItemRef } from '@/types';
 
 export interface Matches {
     pick: string;
@@ -8,24 +8,34 @@ export interface Matches {
     items: WorkItemRef[];
 }
 
-export type Search = ReturnType<typeof useWorkItemSearch>;
-
-// The work items a picker may hold that match what's typed, from a partial
-// reload of the page's optional `matches` prop. `pick` names the picker for the
-// server: "field:sprint", "input:Split" or "parent:story".
-export function useWorkItemSearch(pick: string) {
-    return useAsyncOptions<WorkItemRef>(
+// What a picker offers for what's typed, from a partial reload of one of the
+// page's optional props.
+function usePropSearch<T>(prop: string, data: Record<string, string>, read: (value: unknown) => T[]) {
+    return useAsyncOptions<T>(
         (q, { signal }) =>
             new Promise((resolve, reject) => {
                 router.reload({
-                    only: ['matches'],
-                    data: { pick, q },
+                    only: [prop],
+                    data: { ...data, q },
                     preserveUrl: true,
                     onCancelToken: (token) => signal.addEventListener('abort', () => token.cancel()),
                     onCancel: () => reject(signal.reason),
-                    onSuccess: (page) => resolve((page.props.matches as Matches | undefined)?.items ?? []),
+                    onSuccess: (page) => resolve(read(page.props[prop])),
                     onError: () => reject(new Error("Couldn't search")),
                 });
             }),
     );
+}
+
+// The work items a picker may hold that match what's typed, from the `matches`
+// prop. `pick` names the picker for the server: "field:sprint", "input:Split"
+// or "parent:story".
+export function useWorkItemSearch(pick: string) {
+    return usePropSearch<WorkItemRef>('matches', { pick }, (v) => (v as Matches | undefined)?.items ?? []);
+}
+
+// A workspace's members whose name or handle matches what's typed, from the
+// `people` prop. `data` names the workspace on a page that lists several.
+export function usePeopleSearch(data: Record<string, string> = {}) {
+    return usePropSearch<UserRef>('people', data, (v) => (v as UserRef[] | undefined) ?? []);
 }

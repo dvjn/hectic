@@ -3,13 +3,19 @@ package feature_test
 import (
 	"testing"
 
-	"go.laravel.com/laraveltest"
-
+	"app/database/factories"
 	"app/tests"
 )
 
-func TestTheWelcomePageRenders(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{"OIDC_ISSUER": ""}))
+func TestGuestsAreSentToSignIn(t *testing.T) {
+	client := tests.New(t)
 
-	client.Get("/").AssertOK().AssertInertia("Welcome").AssertProp("oidcEnabled", false)
+	client.Get("/").AssertRedirect("/login")
+}
+
+func TestAUserWithoutAWorkspaceIsOfferedOne(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).Get("/").AssertOK().AssertInertia("Welcome").AssertProp("signedInAs", user.Name)
 }

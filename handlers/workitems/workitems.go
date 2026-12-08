@@ -76,13 +76,11 @@ func Show(r *web.Request) *web.Response {
 	props["history"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
 		return history(ctx, s, item)
 	})
-	props["members"] = inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
-		return scope.Members(ctx, s.Workspace)
-	})
 	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
 		return actions.ProjectTags(ctx, s.Project)
 	})
 	props["matches"] = scope.Matches(r, s, item.ID)
+	props["people"] = scope.People(r, s.Workspace)
 	return inertia.Render("WorkItems/Show", props)
 }
 

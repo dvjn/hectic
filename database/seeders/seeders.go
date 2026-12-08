@@ -9,6 +9,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
 	"app/actions"
@@ -16,7 +17,6 @@ import (
 	"app/dev/mocksso"
 	"app/examples"
 	"app/models"
-	"app/services"
 )
 
 var All = []laravel.Seeder{
@@ -24,12 +24,19 @@ var All = []laravel.Seeder{
 }
 
 // database makes a workspace with the example projects, whose members are a
-// test user and the mock SSO provider's people, and a few work items to look at.
+// test user (an admin, signing in with the password "password") and the mock
+// SSO provider's people, and a few work items to look at.
 func database(ctx context.Context) error {
+	password, err := hash.Make(ctx, "password")
+	if err != nil {
+		return err
+	}
 	user, err := factories.User.Create(ctx, func(user *models.User) {
 		user.Name = "Test User"
 		user.Handle = "test"
 		user.Email = "test@example.com"
+		user.Password = &password
+		user.IsAdmin = true
 	})
 	if err != nil {
 		return err
@@ -40,7 +47,11 @@ func database(ctx context.Context) error {
 		return err
 	}
 
-	issuer := services.From(ctx).OIDC.Issuer
+	install, err := actions.LoadInstallSSO(ctx)
+	if err != nil {
+		return err
+	}
+	issuer := install.Issuer
 	people := map[string]*models.User{"test": &user}
 	for _, p := range mocksso.People {
 		person := models.User{

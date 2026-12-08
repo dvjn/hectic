@@ -1,8 +1,8 @@
 import { usePage } from '@inertiajs/react';
 import { useRef } from 'react';
-import type { Field, WorkItemRef, UserRef } from '@/types';
+import type { Field, SharedProps, WorkItemRef, UserRef } from '@/types';
 import { MultiPicker, Picker } from './ui/combobox';
-import { useWorkItemSearch } from './useWorkItemSearch';
+import { usePeopleSearch, useWorkItemSearch } from './useWorkItemSearch';
 import { TextArea, TextInput } from './ui/field';
 import { DateField, NumberField } from './ui/inputs';
 import { Select } from './ui/select';
@@ -10,26 +10,26 @@ import { focusRing } from './ui/styles';
 
 /**
  * Edits one field. Values come in display form (users and work items as objects)
- * and go out in input form (ids), which is what the server takes. A work item
- * field searches the server; `pick` names it there, by default as a field.
+ * and go out in input form (ids), which is what the server takes. User and
+ * work item fields search the server; `pick` names a work item field there, by
+ * default as a field.
  */
 export function FieldInput({
     field,
     value,
     onChange,
-    members,
+    people = [],
     pick = `field:${field.name}`,
     known = [],
 }: {
     field: Field;
     value: unknown;
     onChange: (v: unknown) => void;
-    members: UserRef[];
+    /** People the page already has, to show prefilled ids by. */
+    people?: UserRef[];
     pick?: string;
     known?: WorkItemRef[];
 }) {
-    const { user } = usePage<{ user?: { handle: string } }>().props;
-    const me = members.find((m) => m.handle === user?.handle);
     switch (field.kind) {
         case 'text':
             return field.multiline ? (
@@ -71,43 +71,74 @@ export function FieldInput({
             );
         case 'work_item':
             return <WorkItemInput field={field} value={value} onChange={onChange} pick={pick} known={known} />;
-        case 'user': {
-            const current = value as { id: number } | { id: number }[] | null | undefined;
-            const held = Array.isArray(current) ? current.map((x) => x.id) : current ? [current.id] : [];
-            const options = members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }));
-            const toMe =
-                me && !held.includes(me.id) ? (
-                    <button
-                        type="button"
-                        onClick={() => onChange(field.multiple ? [...held, me.id] : me.id)}
-                        className={`self-start px-1 -mx-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
-                    >
-                        Assign to me
-                    </button>
-                ) : null;
-            return (
-                <div className="flex flex-col gap-1">
-                    {field.multiple ? (
-                        <MultiPicker
-                            options={options}
-                            value={held.map(String)}
-                            onChange={(next) => onChange(next.length ? next.map(Number) : null)}
-                        />
-                    ) : (
-                        <Picker
-                            options={options}
-                            value={held.length ? String(held[0]) : null}
-                            onChange={(v) => onChange(v === null ? null : Number(v))}
-                        />
-                    )}
-                    {toMe}
-                </div>
-            );
-        }
+        case 'user':
+            return <UserInput field={field} value={value} onChange={onChange} known={people} />;
         case 'computed':
             // Computed fields are read-only; their places show the value instead.
             return null;
     }
+}
+
+// Takes its value as people or as ids; ids show by the people it has seen, from
+// `known`, the value, search results and the signed-in user.
+function UserInput({
+    field,
+    value,
+    onChange,
+    known,
+}: {
+    field: Field;
+    value: unknown;
+    onChange: (v: unknown) => void;
+    known: UserRef[];
+}) {
+    const { user: me } = usePage<SharedProps>().props;
+    const search = usePeopleSearch();
+    const seen = useRef(new Map<number, UserRef>());
+    const raw = (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]) as (
+        | number
+        | (Partial<UserRef> & { id: number })
+    )[];
+    for (const u of [...known, ...search.items, ...(me ? [me] : []), ...raw]) {
+        if (typeof u !== 'number' && u.handle && u.name) seen.current.set(u.id, u as UserRef);
+    }
+    const held = raw.map((x) => (typeof x === 'number' ? x : x.id));
+    const option = (u: UserRef) => ({ value: String(u.id), label: `${u.name} @${u.handle}` });
+    const options = search.items.map(option);
+    const selected = held.flatMap((id) => {
+        const u = seen.current.get(id);
+        return u ? [option(u)] : [];
+    });
+    return (
+        <div className="flex flex-col gap-1">
+            {field.multiple ? (
+                <MultiPicker
+                    search={search}
+                    options={options}
+                    selected={selected}
+                    value={held.map(String)}
+                    onChange={(next) => onChange(next.length ? next.map(Number) : null)}
+                />
+            ) : (
+                <Picker
+                    search={search}
+                    options={options}
+                    selected={selected}
+                    value={held.length ? String(held[0]) : null}
+                    onChange={(v) => onChange(v === null ? null : Number(v))}
+                />
+            )}
+            {me && !held.includes(me.id) && (
+                <button
+                    type="button"
+                    onClick={() => onChange(field.multiple ? [...held, me.id] : me.id)}
+                    className={`self-start px-1 -mx-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+                >
+                    Assign to me
+                </button>
+            )}
+        </div>
+    );
 }
 
 // Takes its value as refs or as ids; ids show by the refs it has seen, from
@@ -168,6 +199,15 @@ export function refOptions(items: WorkItemRef[]) {
     return items
         .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
         .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
+}
+
+// The people a work item's fields point to.
+export function peopleIn(item: { fields: Record<string, unknown> }): UserRef[] {
+    return Object.values(item.fields).flatMap((v) =>
+        (Array.isArray(v) ? v : [v]).filter(
+            (x): x is UserRef => typeof x === 'object' && x !== null && 'handle' in x && 'name' in x,
+        ),
+    );
 }
 
 // The work items a work item's fields point to, as refs.

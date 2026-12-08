@@ -57,21 +57,33 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 
 - Sizes: `h-row` (28px) for nav, menu and list rows and the footer; `h-control` (32px) for buttons, inputs and header strips; `h-bar` (48px) for top bars and dialog headers. Otherwise standard Tailwind steps; no bracketed pixel values.
 - One 16px gutter (`px-4`).
-- A row reads, left to right: an icon (Lucide, size 14, muted), the label, muted secondary text, then the shortcut keycap.
-- Shortcuts are always visible, as a `Kbd` keycap on the right of the button or menu item they trigger. The sidebar shows none. The footer lists the page's keys.
-- The current location is amber text (`text-accent-text`). In a menu it also gets a check, in the icon column on the left; pickers mark a selected value with a check on the right.
+- Every signed-in page is in `AppShell`, with one sidebar (`components/shell/Sidebar.tsx`): the workspace switcher, the Projects list with the open project's views, and the user row. A page outside a workspace (Account, Admin) calls `scope.Outside`, and gets the sidebar of the workspace opened last; with no workspace the switcher reads "Workspaces" and there's no Projects list. The pages before the app (sign-in, first account, first workspace) are in `CentredShell`.
+- Settings are three levels, each a `Section` (`components/shell/sections.ts`) its pages pass as `section`: Admin (the instance), Account (the person) and Project Settings. A new settings page joins the level it belongs to, as a link in its `Section`.
+- The sidebar is the same on a settings page: it never lists a level's pages. A level is one row at what it configures, amber while a page of it is open: a Settings row under the open project's views, and for Account and Admin the name in the user row. Nothing duplicates a row: the switcher's menu has no settings item, and projects have no "…" menu. A project's breadcrumb menu has "Project Settings", and the user row's menu has Account and Admin, each opening the level's first page.
+- A level's pages are tabs: `AppShell` draws them in an `h-control` strip under the header, Title Case, the current one amber with an amber underline. The breadcrumb stops at the level ("Account", "Admin"; a project's reads project / "Settings"), so a settings page passes no `title`.
+- Icons on the sidebar's right edge (chevrons, "+") are size 14 and end at the gutter, in one column; an icon button there takes `edge` (`components/shell/Sidebar.tsx`).
+- A settings page is `PageBody` with `PageSection`s: forms `max-w-sm`, lists in `Table`. A one-line form puts its button beside the fields (`items-start`, `mt-6` on the button), so an error under a field doesn't move it.
+- Icons are Lucide, size 14, in the plainest variant of a glyph (`Trash`, `Box`; not `Trash2`, `Boxes`); settings is the `Settings` gear.
+- A menu or list row reads, left to right: an icon (Lucide, size 14, muted), the label, muted secondary text, then the shortcut keycap. The sidebar's rows (projects, views, Settings) are text only.
+- Shortcuts are always visible, as a `Kbd` keycap on the right of the button or menu item they trigger. The sidebar shows none. The footer lists the page's keys. A form's submit button shows no ↵: Enter submitting the form is a given; a text area that submits with ⌘↵ shows that.
+- The current location is amber text (`text-accent-text`). In a menu it also gets a check, in the icon column on the left, and a menu marks at most one item; pickers mark a selected value with a check on the right.
 - Hover is a background highlight (`hover:bg-soft`), never a border change. Borders change only for focus.
-- Keyboard focus is one style everywhere, `focusRing` in `components/ui/styles.ts`: a 2px amber ring inside the element's edge; on a filled button it sits outside, past a 2px gap, since inside a fill it reads as a border. Fills (`hover:bg-soft`, a menu's highlighted item) are pointer feedback only; they're too faint to show focus.
+- Keyboard focus is a 2px amber ring, from `components/ui/styles.ts`. On a button (`Button`, `IconButton`, a menu's trigger, a dialog's close, a checkbox) it sits outside, past a 2px gap (`buttonRing`), never on the border or fill. On inputs, links and rows (the sidebar, lists, tabs, breadcrumbs) it sits inside the edge (`focusRing`), so a scrolling list never clips it. Fills (`hover:bg-soft`, a menu's highlighted item) are pointer feedback only; they're too faint to show focus.
 - A page's work items are one keyboard group (`WorkItemNav`): arrows move to the nearest work item, Enter opens it, Esc lets go. While nothing has focus, Tab or an arrow enters it first.
 - Amber fill is for the primary button only. Danger is red text with its icon.
-- Breadcrumbs show containment only: project, parent work item, work item. Views aren't containers.
+- Breadcrumbs show containment only: project, parent work item, work item; or project, settings level. Views and a level's tabs aren't containers.
+- Wording is terse and specific. Buttons are Title Case verbs ("Add Member", "Use SSO"); a page that is one edit form just says "Save". Labels and hints are sentence case. It's "SSO", never "single sign-on". A status is one or two words ("Verified", "Record missing"). An error says what's wrong, then what to do, and shows at its field or row.
+- A table row's actions are a "…" menu (`Ellipsis` `IconButton`, `Menu`) in its last cell; a row with none shows no button. What opens the row's thing is the link on its name. An action that needs input or a confirmation opens inline, in or under the row, with Cancel.
+- A value to take elsewhere (a redirect URI, a DNS record, a one-time password) is a `CopyValue`.
+- An instance setting resolves from the environment first, then the `instance_settings` table, then its default (`actions.LoadInstallSSO`). One the environment sets shows locked: a disabled control with "Set by `VARIABLE`" as its hint. A section the environment sets whole shows `ReadOnly` (`why="Set by the environment"`) and a disabled Save.
 
 ## Page Data Conventions
 
 - Pages read and write through Inertia: page visits, `router` calls and forms. Data a page loads on demand is an `inertia.Optional` prop that the client fetches with `router.reload({ only, data, preserveUrl: true })`.
 - Page props that cost a query are `inertia.Lazy`, so a partial reload runs only the props it asks for.
-- The sidebar's props are shared by `scope.Workspace` and `scope.Locate` with `inertia.Share`; `AppShell` reads them from the page, and handlers add only the page's own props.
-- Send a page only what it shows. Work item pickers search the `matches` prop (`scope.Matches`, `useWorkItemSearch`) and hold just their current values.
+- The sidebar's props are shared by `scope.Workspace` and `scope.Locate` (which loads the project's views itself when the handler loads no config) with `inertia.Share`, outside a workspace by `scope.Outside`, and by `share` in `bootstrap/app.go` (the user and the switcher's workspaces); `AppShell` reads them from the page, and handlers add only the page's own props.
+- Send a page only what it shows. Work item pickers search the `matches` prop (`scope.Matches`, `useWorkItemSearch`), user pickers the `people` prop (`scope.People`, `usePeopleSearch`), and both hold just their current values.
+- A list that can grow without bound (accounts, workspaces) is never sent whole. Its page gets one page of it, `scope.PageSize` rows from a query narrowed by `?q=` (`scope.Search`, `scope.Matching`, `scope.Page`), and shows `ListSearch` and `Pager` (`components/ListTools.tsx`). Those keep `q` and `page` in the URL, so a redirect back after a change returns to the same rows. The sidebar's switcher lists the first 20 workspaces; the rest are on the Workspaces page.
 - Filter, de-duplicate and group in SQL, in one query per page section; Go code works on the rows that query returns.
 - Forms use `useForm`, with the submit button disabled while `processing`. Inline field edits save with `router.patch`.
 - What opens a work item is a `<Link>`: cards are links, and table rows carry one on the title, so new tabs and middle clicks work.

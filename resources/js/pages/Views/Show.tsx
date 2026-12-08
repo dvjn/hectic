@@ -10,7 +10,7 @@ import { rememberView } from '@/components/lastView';
 import { Button } from '@/components/ui/button';
 
 import { toast } from '@/components/ui/toast';
-import type { Json, Schema, Shell, WorkItem, UserRef } from '@/types';
+import type { Json, Schema, Shell, WorkItem } from '@/types';
 import {
     type Drop,
     type Way,
@@ -34,13 +34,12 @@ interface Props extends Shell {
         new: string[];
     };
     schema: Schema;
-    members: UserRef[];
     items: WorkItem[];
     board?: Board;
     sections?: Section[];
 }
 
-export default function Show({ view, schema, members, items, board, sections, ...shell }: Props) {
+export default function Show({ view, schema, items, board, sections, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
@@ -55,6 +54,14 @@ export default function Show({ view, schema, members, items, board, sections, ..
                 type: t.type,
             })),
         [items, sections],
+    );
+    // The people its groups stand for, to show a prefilled person in the New dialog by.
+    const people = useMemo(
+        () =>
+            [...(board?.columns ?? []), ...(board?.lanes ?? []), ...(sections ?? [])].flatMap((g) =>
+                g.user ? [g.user] : [],
+            ),
+        [board, sections],
     );
     const firstType =
         schema.types.find((t) => items.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
@@ -188,7 +195,7 @@ export default function Show({ view, schema, members, items, board, sections, ..
                 open={creating !== null}
                 onClose={() => setCreating(null)}
                 schema={schema}
-                members={members}
+                people={people}
                 items={refs}
                 action={`${base}/items`}
                 draft={creating ?? undefined}
@@ -207,7 +214,7 @@ export default function Show({ view, schema, members, items, board, sections, ..
                 move={pending}
                 onClose={() => setPending(null)}
                 schema={schema}
-                members={members}
+                people={people}
                 items={refs}
                 action={(t) => `${base}/items/${t.key}/moves`}
                 view={view.name}

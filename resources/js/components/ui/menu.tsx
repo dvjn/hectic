@@ -65,7 +65,7 @@ export function Menu({
             <MenuContent
                 alignOffset={fit ? 8 : undefined}
                 sideOffset={fit ? 8 : undefined}
-                className={`${popup} ${fade} ${fit ? 'w-anchor-inset' : 'min-w-(--anchor-width)'}`}
+                className={`${popup} ${fade} text-left ${fit ? 'w-anchor-inset' : 'min-w-(--anchor-width)'}`}
             >
                 {actions.length === 0 && empty && <p className="px-2 py-1.5 text-mute">{empty}</p>}
                 {actions.map((a) => (

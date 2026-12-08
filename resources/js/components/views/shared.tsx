@@ -6,7 +6,7 @@ import { statusLabel, typeLabel } from '@/components/schema';
 
 import { focusRing } from '@/components/ui/styles';
 
-import type { Json, Schema, WorkItem, Transition } from '@/types';
+import type { Json, Schema, WorkItem, Transition, UserRef } from '@/types';
 
 // What a drop sets besides status.
 export interface Drop {
@@ -18,6 +18,7 @@ export interface Group {
     label: string;
     statuses?: string[] | null;
     drop: Drop | null;
+    user?: UserRef;
 }
 
 // A way into a status: the transition and the status it's taken to.
