@@ -60,8 +60,8 @@ export default function Edit({ schema, source, version, broken, problems, ...she
                 </div>
                 {problems.length > 0 && (
                     <ul className="flex max-h-48 flex-none flex-col overflow-auto border-b border-line">
-                        {problems.map((p, i) => (
-                            <li key={i}>
+                        {problems.map((p) => (
+                            <li key={`${p.line}:${p.path}:${p.message}`}>
                                 <button
                                     type="button"
                                     onClick={() => p.line && editor.current?.goTo(p.line)}

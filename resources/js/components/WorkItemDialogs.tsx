@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import type { Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
+import type { Command, Field as FieldDef, Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
 import { FieldInput, refOptions, refsIn, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
@@ -8,6 +8,7 @@ import { Picker } from './ui/combobox';
 import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
+import { toast } from './ui/toast';
 import { useWorkItemSearch } from './useWorkItemSearch';
 
 // A work item to create: of one of `types` (every type when left out), starting
@@ -282,4 +283,73 @@ export function MoveDialog({
             )}
         </Modal>
     );
+}
+
+// Asks for a command's input, then runs it.
+export function CommandDialog({
+    command,
+    onClose,
+    members,
+    action,
+}: {
+    command: Command | null;
+    onClose: () => void;
+    members: UserRef[];
+    action: string;
+}) {
+    const form = useForm({ name: '' });
+    const errors = form.errors as Record<string, string>;
+    // The input stays out of the form's data: its types can't take Json.
+    const [value, setValue] = useState<unknown>(null);
+    const [seen, setSeen] = useState<Command | null>(null);
+    if (command !== seen) {
+        setSeen(command);
+        setValue(null);
+        form.clearErrors();
+    }
+    const input = command?.input;
+    return (
+        <Modal open={command !== null} onOpenChange={(o) => !o && onClose()} title={command?.name ?? ''}>
+            {command && input && (
+                <form
+                    className="flex flex-col gap-3"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (form.processing) return;
+                        form.transform(() => ({ name: command.name, input: toInput(input, value) as Json }));
+                        form.post(action, {
+                            preserveScroll: true,
+                            onSuccess: () => {
+                                onClose();
+                                toast.success(`Ran ${command.name}`);
+                            },
+                        });
+                    }}
+                >
+                    <Field label={input.label} error={errors.input}>
+                        <FieldInput
+                            field={input}
+                            value={value}
+                            onChange={(v) => setValue(asDisplay(input, v))}
+                            members={members}
+                            pick={`input:${command.name}`}
+                        />
+                    </Field>
+                    {errors.change && <p className="text-danger">{errors.change}</p>}
+                    <div className="flex justify-end">
+                        <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
+                            Run
+                        </Button>
+                    </div>
+                </form>
+            )}
+        </Modal>
+    );
+}
+
+// An editor's output (ids) in the form it reads back: { id } objects.
+function asDisplay(field: FieldDef, v: unknown): unknown {
+    if (field.kind !== 'user') return v;
+    if (Array.isArray(v)) return v.map((id) => ({ id }));
+    return typeof v === 'number' ? { id: v } : null;
 }

@@ -1,0 +1,233 @@
+import { ChevronRight } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { focusRing } from '@/components/ui/styles';
+import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
+
+import type { Schema, WorkItem } from '@/types';
+
+import {
+    type Drop,
+    type Way,
+    type Plan,
+    type Create,
+    holds,
+    type Section,
+    detail,
+    attribute,
+    labelOf,
+    RowLink,
+    openRow,
+    endDrag,
+    justDragged,
+    AddButton,
+} from './shared';
+
+// Which sections the viewer has collapsed, kept in this browser.
+function useCollapsed(key: string) {
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+        try {
+            return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]);
+        } catch {
+            return new Set();
+        }
+    });
+    const toggle = (label: string) =>
+        setCollapsed((prev) => {
+            const next = new Set(prev);
+            if (next.has(label)) next.delete(label);
+            else next.add(label);
+            try {
+                localStorage.setItem(key, JSON.stringify([...next]));
+            } catch {
+                // Private windows may refuse storage; collapsing still works until reload.
+            }
+            return next;
+        });
+    return [collapsed, toggle] as const;
+}
+
+export function SectionsView({
+    schema,
+    items,
+    sections,
+    show,
+    base,
+    storage,
+    headings,
+    waysInto,
+    onDrop,
+    create,
+    onCreate,
+}: {
+    schema: Schema;
+    items: WorkItem[];
+    sections: Section[];
+    show: string[] | null;
+    base: string;
+    storage: string;
+    headings: string[];
+    waysInto: (item: WorkItem, statuses: string[]) => Way[];
+    onDrop: (item: WorkItem, plan: Plan) => void;
+    create: Create | null;
+    onCreate: (at: Drop | null) => void;
+}) {
+    const byId = new Map(items.map((t) => [t.id, t]));
+    const [collapsed, toggle] = useCollapsed(storage);
+    const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
+    const [over, setOver] = useState<number | null>(null);
+    const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
+    const span = columns.length + 2;
+    const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
+    const target = (to: number): Plan | null => {
+        if (!dragging || to === dragging.from) return null;
+        const { item } = dragging;
+        const s = sections[to];
+        if (!s.drop && !s.statuses) return null;
+        const keep = !s.statuses || s.statuses.includes(item.status);
+        const ways = s.statuses
+            ? waysInto(
+                  item,
+                  s.statuses.filter((st) => st !== item.status),
+              )
+            : [];
+        if (!keep && ways.length === 0) return null;
+        return { edit: s.drop ?? {}, ways, keep };
+    };
+
+    return (
+        <WorkItemNav aria-label="Work Items" render={<table className="w-full border-collapse" />}>
+            <thead>
+                <tr className="h-control border-b border-line text-left text-mute">
+                    <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
+                    <th className="pr-4 font-normal">Title</th>
+                    {columns.map((n) => (
+                        <th key={n} className="pr-4 font-normal">
+                            {labelOf(schema, n)}
+                        </th>
+                    ))}
+                </tr>
+            </thead>
+            {sections.map((s, i) => {
+                const sum = total
+                    ? s.items.reduce((n, id) => {
+                          const v = byId.get(id)?.fields[total.name];
+                          return n + (typeof v === 'number' ? v : 0);
+                      }, 0)
+                    : null;
+                const plan = target(i);
+                const open = !collapsed.has(s.label);
+                return (
+                    <tbody
+                        key={s.label}
+                        onDragOver={(e) => {
+                            if (!plan) return;
+                            e.preventDefault();
+                            setOver(i);
+                        }}
+                        onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                        }}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setOver(null);
+                            if (dragging && plan) onDrop(dragging.item, plan);
+                        }}
+                        className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
+                    >
+                        <tr className="group border-b border-line bg-soft">
+                            <td colSpan={span} className="p-0">
+                                <div className="flex min-h-control items-center gap-x-3 pr-1 pl-4">
+                                    {s.item && headings.includes('key') && (
+                                        <span className="text-mute">{s.item.key}</span>
+                                    )}
+                                    {s.item ? (
+                                        <Link
+                                            href={`${base}/items/${s.item.key}`}
+                                            className={`font-semibold hover:text-accent-text hover:underline ${focusRing}`}
+                                        >
+                                            {s.label}
+                                        </Link>
+                                    ) : (
+                                        <span className="font-semibold">{s.label}</span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        aria-expanded={open}
+                                        aria-label={`${open ? 'Collapse' : 'Expand'} ${s.label}`}
+                                        onClick={() => toggle(s.label)}
+                                        className={`flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pr-4 text-left ${focusRing}`}
+                                    >
+                                        <span className="min-w-0 truncate text-mute">
+                                            {[
+                                                ...(s.item
+                                                    ? headings
+                                                          .filter((name) => name !== 'key')
+                                                          .map((name) => detail(schema, s.item!, name))
+                                                    : []),
+                                                `${s.items.length} ${s.items.length === 1 ? 'item' : 'items'}`,
+                                                ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                        <ChevronRight
+                                            size={14}
+                                            aria-hidden="true"
+                                            className={`flex-none text-mute transition-transform ${open ? 'rotate-90' : ''}`}
+                                        />
+                                    </button>
+                                    {create && (s.drop || s.statuses) && holds(s.statuses, create.initial) && (
+                                        <AddButton
+                                            label={`${create.label} in ${s.label}`}
+                                            onClick={() => onCreate(s.drop)}
+                                        />
+                                    )}
+                                </div>
+                            </td>
+                        </tr>
+                        {open && s.items.length === 0 && (
+                            <tr className="border-b border-line">
+                                <td colSpan={span} className="px-4 py-3 text-mute">
+                                    No items.
+                                </td>
+                            </tr>
+                        )}
+                        {open &&
+                            s.items.map((id) => {
+                                const t = byId.get(id);
+                                if (!t) return null;
+                                return (
+                                    <WorkItemNavItem
+                                        key={t.id}
+                                        value={String(t.id)}
+                                        render={<tr />}
+                                        draggable
+                                        onDragStart={() => setDragging({ item: t, from: i })}
+                                        onDragEnd={() => {
+                                            setDragging(null);
+                                            endDrag();
+                                        }}
+                                        onClick={(e) => justDragged() || openRow(e, `${base}/items/${t.key}`)}
+                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
+                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
+                                    >
+                                        <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
+                                        <td className="pr-4">
+                                            <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
+                                        </td>
+                                        {columns.map((n) => (
+                                            <td key={n} className="pr-4 text-mute">
+                                                {attribute(schema, t, n)}
+                                            </td>
+                                        ))}
+                                    </WorkItemNavItem>
+                                );
+                            })}
+                    </tbody>
+                );
+            })}
+        </WorkItemNav>
+    );
+}
