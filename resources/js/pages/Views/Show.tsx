@@ -1,5 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
+import { useCan } from '@/components/access';
+import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
 
 import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/components/schema';
@@ -76,13 +78,13 @@ export default function Show({ view, schema, items, board, sections, ...shell }:
             fields: at?.fields,
             parent_id: at?.parent_id ?? undefined,
         });
-    const create: Create | null = first
-        ? { label: newLabel, initial: workflowFor(schema, first)?.initial ?? '' }
-        : null;
+    const canEdit = useCan('editor');
+    const create: Create | null =
+        first && canEdit ? { label: newLabel, initial: workflowFor(schema, first)?.initial ?? '' } : null;
 
     const keys = useMemo(
         () => ({
-            c: () => start(),
+            c: () => canEdit && start(),
             ...Object.fromEntries(
                 shell.views.slice(0, 9).map((v, i) => [String(i + 1), () => router.visit(`${base}/views/${v.name}`)]),
             ),
@@ -150,12 +152,16 @@ export default function Show({ view, schema, items, board, sections, ...shell }:
         <AppShell
             view={view.name}
             actions={
-                <Button variant="primary" hint="C" onClick={() => keys.c()}>
-                    {newLabel}
-                </Button>
+                canEdit ? (
+                    <Button variant="primary" hint="C" onClick={() => keys.c()}>
+                        {newLabel}
+                    </Button>
+                ) : (
+                    <ReadOnly editors="editors" />
+                )
             }
             keys={[
-                ['C', newLabel.toLowerCase()],
+                ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >

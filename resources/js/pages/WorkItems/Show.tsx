@@ -2,6 +2,8 @@ import { ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
 import { Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+import { useCan } from '@/components/access';
+import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
 import { refsIn, showValue } from '@/components/FieldInput';
 import {
@@ -101,6 +103,7 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
     const keys = useMemo(() => ({ Escape: () => router.visit(back) }), [back]);
     useKeys(keys);
     const [deleting, setDeleting] = useState(false);
+    const canEdit = useCan('editor');
     const copy = (text: string, what: string) =>
         navigator.clipboard.writeText(text).then(
             () => toast.success(`${what} copied`),
@@ -138,34 +141,49 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
             titleMenu={[
                 { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
                 { label: 'Copy Key', icon: Copy, onSelect: () => copy(item.key, 'Key') },
-                ...commands.map((c, i) => ({
-                    label: c.input ? `${c.name}…` : c.name,
-                    icon: Play,
-                    separated: i === 0,
-                    onSelect: () => (c.input ? setRunning(c) : run(c.name)),
-                })),
-                { label: 'Delete', icon: Trash, danger: true, separated: true, onSelect: () => setDeleting(true) },
+                ...(canEdit
+                    ? [
+                          ...commands.map((c, i) => ({
+                              label: c.input ? `${c.name}…` : c.name,
+                              icon: Play,
+                              separated: i === 0,
+                              onSelect: () => (c.input ? setRunning(c) : run(c.name)),
+                          })),
+                          {
+                              label: 'Delete',
+                              icon: Trash,
+                              danger: true,
+                              separated: true,
+                              onSelect: () => setDeleting(true),
+                          },
+                      ]
+                    : []),
             ]}
             actions={
-                <ConfirmDialog
-                    open={deleting}
-                    onOpenChange={setDeleting}
-                    title={`Delete ${item.key}?`}
-                    description="Deleting a work item can't be undone. Its history keeps a copy."
-                    confirmLabel="Delete"
-                    typeToConfirm={item.key}
-                    onConfirm={() =>
-                        router.delete(from ? `${url}?view=${encodeURIComponent(from.name)}` : url, {
-                            onError: (e) =>
-                                toast.error(`Couldn't delete ${item.key}`, { description: Object.values(e).join(' ') }),
-                        })
-                    }
-                />
+                <>
+                    {!canEdit && <ReadOnly editors="editors" />}
+                    <ConfirmDialog
+                        open={deleting}
+                        onOpenChange={setDeleting}
+                        title={`Delete ${item.key}?`}
+                        description="Deleting a work item can't be undone. Its history keeps a copy."
+                        confirmLabel="Delete"
+                        typeToConfirm={item.key}
+                        onConfirm={() =>
+                            router.delete(from ? `${url}?view=${encodeURIComponent(from.name)}` : url, {
+                                onError: (e) =>
+                                    toast.error(`Couldn't delete ${item.key}`, {
+                                        description: Object.values(e).join(' '),
+                                    }),
+                            })
+                        }
+                    />
+                </>
             }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
             <CommandDialog command={running} onClose={() => setRunning(null)} action={`${url}/commands`} />
-            <div className="flex min-h-full">
+            <fieldset disabled={!canEdit} className="flex min-h-full min-w-0">
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2 text-mute">
@@ -290,7 +308,7 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                         ),
                     )}
                 </aside>
-            </div>
+            </fieldset>
 
             <MoveDialog
                 move={pending}

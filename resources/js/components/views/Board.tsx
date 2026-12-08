@@ -1,3 +1,4 @@
+import { useCan } from '@/components/access';
 import { ChevronRight } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
@@ -47,6 +48,7 @@ export function BoardView({
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
+    const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
     const [dragging, setDragging] = useState<{ item: WorkItem; lane: number; column: number } | null>(null);
     const [over, setOver] = useState<string | null>(null);
@@ -181,7 +183,7 @@ export function BoardView({
                                                 key={t.id}
                                                 value={String(t.id)}
                                                 render={<Link href={`${base}/items/${t.key}`} />}
-                                                draggable
+                                                draggable={canEdit}
                                                 onClick={(e) => justDragged() && e.preventDefault()}
                                                 onDragStart={() => setDragging({ item: t, lane: i, column: j })}
                                                 onDragEnd={() => {

@@ -11,8 +11,8 @@ import (
 	"app/models"
 )
 
-// CreateWorkspace creates a workspace with owner as its first member.
-func CreateWorkspace(ctx context.Context, owner *models.User, name string) (*models.Workspace, error) {
+// CreateWorkspace creates a workspace with its creator as its first admin.
+func CreateWorkspace(ctx context.Context, creator *models.User, name string) (*models.Workspace, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (*models.Workspace, error) {
 		slug, err := freeSlug(ctx, name)
 		if err != nil {
@@ -24,7 +24,7 @@ func CreateWorkspace(ctx context.Context, owner *models.User, name string) (*mod
 			return nil, err
 		}
 
-		err = model.AttachWith(ctx, &workspace, "users", map[int64]db.Values{owner.ID: {"role": models.Owner}})
+		err = model.AttachWith(ctx, &workspace, "users", map[int64]db.Values{creator.ID: {"role": models.Admin}})
 		return &workspace, err
 	})
 }

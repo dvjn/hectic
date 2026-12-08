@@ -15,8 +15,12 @@ import (
 	"app/handlers/adminsso"
 	"app/handlers/adminuserpasswords"
 	"app/handlers/adminusers"
+	"app/handlers/adminworkspaceadmins"
+	"app/handlers/adminworkspaces"
 	"app/handlers/oidcsessions"
+	"app/handlers/projectaccess"
 	"app/handlers/projectconfigs"
+	"app/handlers/projectmembers"
 	"app/handlers/projects"
 	"app/handlers/sessions"
 	"app/handlers/views"
@@ -24,6 +28,8 @@ import (
 	"app/handlers/workitemcommands"
 	"app/handlers/workitemmoves"
 	"app/handlers/workitems"
+	"app/handlers/workspacemembers"
+	"app/handlers/workspacememberships"
 	"app/handlers/workspaces"
 )
 
@@ -57,17 +63,31 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/users", adminusers.Store)
 		route.Patch("/admin/users/{user}", adminusers.Update)
 		route.Post("/admin/users/{user}/password", adminuserpasswords.Store)
+		route.Get("/admin/workspaces", adminworkspaces.Index)
+		route.Put("/admin/workspaces/{workspace}/admins", adminworkspaceadmins.Store)
 		route.Get("/admin/sso", adminsso.Edit)
 		route.Put("/admin/sso", adminsso.Update)
 		route.Delete("/admin/sso", adminsso.Destroy)
 		route.Get("/workspaces", workspaces.Index)
 		route.Post("/workspaces", workspaces.Store)
 		route.Get("/w/{workspace}", workspaces.Show)
+		route.Patch("/w/{workspace}", workspaces.Update)
+		route.Delete("/w/{workspace}", workspaces.Destroy)
+		route.Delete("/w/{workspace}/membership", workspacememberships.Destroy)
+		route.Get("/w/{workspace}/settings", workspaces.Edit)
+		route.Get("/w/{workspace}/settings/members", workspacemembers.Index)
+		route.Post("/w/{workspace}/settings/members", workspacemembers.Store)
+		route.Patch("/w/{workspace}/settings/members/{user}", workspacemembers.Update)
+		route.Delete("/w/{workspace}/settings/members/{user}", workspacemembers.Destroy)
 		route.Post("/w/{workspace}/projects", projects.Store)
 		route.Get("/w/{workspace}/{project}", views.Show)
 		route.Get("/w/{workspace}/{project}/views/{view}", views.Show)
 		route.Get("/w/{workspace}/{project}/config", projectconfigs.Edit)
 		route.Put("/w/{workspace}/{project}/config", projectconfigs.Update)
+		route.Get("/w/{workspace}/{project}/access", projectaccess.Edit)
+		route.Patch("/w/{workspace}/{project}/access", projectaccess.Update)
+		route.Put("/w/{workspace}/{project}/members/{user}", projectmembers.Update)
+		route.Delete("/w/{workspace}/{project}/members/{user}", projectmembers.Destroy)
 		route.Post("/w/{workspace}/{project}/items", workitems.Store)
 		route.Get("/w/{workspace}/{project}/items/{item}", workitems.Show)
 		route.Patch("/w/{workspace}/{project}/items/{item}", workitems.Update)

@@ -13,11 +13,15 @@ import (
 	"app/models"
 )
 
-// open finds the project even when its config in effect doesn't load, so it
-// can be fixed here; the load's problems come back to show.
+// open finds the project for a maintainer, the only one who sees its config,
+// even when its config in effect doesn't load, so it can be fixed here; the
+// load's problems come back to show.
 func open(r *web.Request) (*scope.Project, []engine.Problem, error) {
 	s, err := scope.Locate(r)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.Allow(r, models.Maintainer); err != nil {
 		return nil, nil, err
 	}
 	s.Config, err = actions.LoadedConfig(r, s.Project)

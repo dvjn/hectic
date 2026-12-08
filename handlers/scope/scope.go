@@ -26,6 +26,13 @@ type Project struct {
 	Workspace *models.Workspace
 	Project   *models.Project
 	Config    *engine.ProjectConfig
+	// Role is what the signed-in user may do in the project.
+	Role models.ProjectRole
+}
+
+// Allow fails unless the user's role on the project is at least min.
+func (s *Project) Allow(r *web.Request, min models.ProjectRole) error {
+	return auth.Authorize(r, models.OnProject(s.Role, min))
 }
 
 // Workspace is the {workspace} in the path, by slug, if the user belongs
@@ -35,13 +42,17 @@ func Workspace(r *web.Request) (*models.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := auth.Authorize(r, models.ViewWorkspace(r, &workspace)); err != nil {
+	role, err := models.RoleIn(r, workspace.ID, models.CurrentUser(r).ID)
+	if err != nil {
 		return nil, err
+	}
+	if role == "" {
+		return nil, auth.DenyAsNotFound()
 	}
 	if last, _ := r.Session().Value[int64](lastWorkspaceKey); last != workspace.ID {
 		r.Session().Put(lastWorkspaceKey, workspace.ID)
 	}
-	shareWorkspace(r, &workspace)
+	shareWorkspace(r, &workspace, role)
 	return &workspace, nil
 }
 
@@ -78,7 +89,11 @@ func Outside(r *web.Request) error {
 	if err != nil || workspace == nil {
 		return err
 	}
-	shareWorkspace(r, workspace)
+	role, err := models.RoleIn(r, workspace.ID, models.CurrentUser(r).ID)
+	if err != nil {
+		return err
+	}
+	shareWorkspace(r, workspace, role)
 	return nil
 }
 
@@ -123,17 +138,24 @@ func Locate(r *web.Request) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Project{Workspace: workspace, Project: &project}
+	role, err := models.RoleOn(r, &project, models.CurrentUser(r).ID)
+	if err != nil {
+		return nil, err
+	}
+	s := &Project{Workspace: workspace, Project: &project, Role: role}
+	if err := s.Allow(r, models.Viewer); err != nil {
+		return nil, err
+	}
 	s.share(r)
 	return s, nil
 }
 
 // shareWorkspace shares the sidebar of a workspace page: the workspace and its
 // projects, with none open.
-func shareWorkspace(r *web.Request, workspace *models.Workspace) {
-	inertia.Share(r, "workspace", map[string]any{"name": workspace.Name, "slug": workspace.Slug})
+func shareWorkspace(r *web.Request, workspace *models.Workspace, role models.WorkspaceRole) {
+	inertia.Share(r, "workspace", map[string]any{"name": workspace.Name, "slug": workspace.Slug, "role": role})
 	inertia.Share(r, "projects", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
-		projects, err := model.Query[models.Project]().WhereEq("workspace_id", workspace.ID).OrderBy("name").Get(ctx)
+		projects, err := models.VisibleProjects(workspace.ID, models.CurrentUser(r).ID).OrderBy("name").Get(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -152,6 +174,7 @@ func shareWorkspace(r *web.Request, workspace *models.Workspace) {
 // effect; a config that doesn't load has none.
 func (s *Project) share(r *web.Request) {
 	inertia.Share(r, "current", s.Project.Key)
+	inertia.Share(r, "role", s.Role)
 	inertia.Share(r, "views", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
 		config := s.Config
 		if config == nil {

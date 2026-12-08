@@ -168,7 +168,7 @@ func TestTheLoadedConfigIsSharedUntilANewVersion(t *testing.T) {
 	}
 }
 
-func TestCreatingAWorkspaceMakesItsCreatorTheOwner(t *testing.T) {
+func TestCreatingAWorkspaceMakesItsCreatorAnAdmin(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -182,7 +182,7 @@ func TestCreatingAWorkspaceMakesItsCreatorTheOwner(t *testing.T) {
 	if first.Slug != "acme-labs" || second.Slug != "acme-labs-2" {
 		t.Fatalf("slugs %q %q", first.Slug, second.Slug)
 	}
-	client.AssertDatabaseHas("user_workspace", db.Values{"workspace_id": first.ID, "user_id": user.ID, "role": "owner"})
+	client.AssertDatabaseHas("user_workspace", db.Values{"workspace_id": first.ID, "user_id": user.ID, "role": "admin"})
 }
 
 func TestHandlesAreCleanedAndFree(t *testing.T) {
@@ -258,4 +258,13 @@ func TestAConfigThatNoLongerLoadsCanBeFixed(t *testing.T) {
 	config := "/w/" + workspace.Slug + "/OPS/config"
 	client.ActingAs(&user).Get(config).AssertOK().
 		AssertProp("broken", true).AssertProp("source", "local x = nil + 1").AssertProp("problems.0.line", float64(1))
+	client.ActingAs(&user).Get("/w/"+workspace.Slug+"/OPS/access").AssertOK().AssertProp("views", []any{})
+}
+
+func TestProjectSettingsPagesKeepTheProjectsViewsInTheSidebar(t *testing.T) {
+	tm := newTeam(t)
+
+	for _, page := range []string{"/config", "/access"} {
+		tm.client.ActingAs(&tm.creator).Get(tm.at+page).AssertOK().AssertProp("views.0.name", "board")
+	}
 }
