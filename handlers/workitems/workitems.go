@@ -2,15 +2,14 @@ package workitems
 
 import (
 	"context"
-
-	"maps"
-	"slices"
+	"strings"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/engine"
 	"app/handlers/scope"
 	"app/models"
 )
@@ -43,61 +42,50 @@ func Store(r *web.Request) *web.Response {
 	return web.Back()
 }
 
+// Show renders a work item. Its props are lazy, so a picker's partial reload
+// for matches runs only the search.
 func Show(r *web.Request) *web.Response {
 	s, item, err := find(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	user := models.CurrentUser(r)
-
-	rows, err := scope.WorkItems(r, s.Project, s.Config.Project, []models.WorkItem{*item})
-	if err != nil {
-		return web.Fail(err)
-	}
-	computed, err := actions.ComputedFields(r, s.Project, item, user)
-	if err != nil {
-		return web.Fail(err)
-	}
-	values := map[string]any{}
-	for name, c := range computed {
-		v := map[string]any{"value": c.Value}
-		if c.Err != nil {
-			v["error"] = c.Err.Error()
-		}
-		values[name] = v
-	}
-	history, err := history(r, item)
-	if err != nil {
-		return web.Fail(err)
-	}
-	others, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereNe("id", item.ID).OrderBy("id").Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	candidates := make([]map[string]any, len(others))
-	used := map[string]bool{}
-	for i, t := range others {
-		candidates[i] = map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type}
-		for _, tag := range t.Tags.V {
-			used[tag] = true
-		}
-	}
-	members, err := scope.Members(r, s.Workspace)
-	if err != nil {
-		return web.Fail(err)
-	}
-
 	props, err := scope.Shell(r, s.Workspace, s)
 	if err != nil {
 		return web.Fail(err)
 	}
 	props["schema"] = scope.Schema(s.Config.Project)
-	props["item"] = rows[0]
-	props["computed"] = values
-	props["history"] = history
-	props["candidates"] = candidates
-	props["members"] = members
-	props["tags"] = slices.Sorted(maps.Keys(used))
+	props["item"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
+		rows, err := scope.WorkItems(ctx, s.Project, s.Config.Project, []models.WorkItem{*item})
+		if err != nil {
+			return nil, err
+		}
+		return rows[0], nil
+	})
+	props["computed"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
+		computed, err := actions.ComputedFields(ctx, s.Project, item, models.CurrentUser(r))
+		if err != nil {
+			return nil, err
+		}
+		values := map[string]any{}
+		for name, c := range computed {
+			v := map[string]any{"value": c.Value}
+			if c.Err != nil {
+				v["error"] = c.Err.Error()
+			}
+			values[name] = v
+		}
+		return values, nil
+	})
+	props["history"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
+		return history(ctx, s, item)
+	})
+	props["members"] = inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
+		return scope.Members(ctx, s.Workspace)
+	})
+	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
+		return actions.ProjectTags(ctx, s.Project)
+	})
+	props["matches"] = scope.Matches(r, s, item.ID)
 	return inertia.Render("WorkItems/Show", props)
 }
 
@@ -170,25 +158,43 @@ func find(r *web.Request) (*scope.Project, *models.WorkItem, error) {
 	return s, item, nil
 }
 
-func history(r *web.Request, item *models.WorkItem) ([]map[string]any, error) {
-	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Get(r)
+// history is the work item's changes, newest first, with the work items their
+// diffs name, as refs to show them by.
+func history(ctx context.Context, s *scope.Project, item *models.WorkItem) (map[string]any, error) {
+	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var actorIDs []int64
+	var actorIDs, named []int64
 	for _, c := range changes {
 		if c.ActorID != nil {
 			actorIDs = append(actorIDs, *c.ActorID)
 		}
+		for key, d := range c.Diff.V {
+			if f := s.Config.Project.Field(strings.TrimPrefix(key, "fields.")); f != nil && f.Kind == engine.WorkItemKind {
+				named = append(named, ids(d.Old)...)
+				named = append(named, ids(d.New)...)
+			}
+		}
 	}
 	names := map[int64]string{}
 	if len(actorIDs) > 0 {
-		users, err := model.Query[models.User]().WhereIn("id", actorIDs).Get(r)
+		users, err := model.Query[models.User]().WhereIn("id", actorIDs).Get(ctx)
 		if err != nil {
 			return nil, err
 		}
 		for _, u := range users {
 			names[u.ID] = u.Name
+		}
+	}
+	refs := []map[string]any{}
+	if len(named) > 0 {
+		found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", named).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range found {
+			refs = append(refs, map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type})
 		}
 	}
 	out := make([]map[string]any, len(changes))
@@ -205,5 +211,22 @@ func history(r *web.Request, item *models.WorkItem) ([]map[string]any, error) {
 		}
 		out[i] = row
 	}
-	return out, nil
+	return map[string]any{"changes": out, "items": refs}, nil
+}
+
+// ids are the work item ids a diff value holds: one, a list, or none.
+func ids(v any) []int64 {
+	switch x := v.(type) {
+	case float64:
+		return []int64{int64(x)}
+	case int64:
+		return []int64{x}
+	case []any:
+		var out []int64
+		for _, e := range x {
+			out = append(out, ids(e)...)
+		}
+		return out
+	}
+	return nil
 }

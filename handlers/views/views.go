@@ -5,9 +5,11 @@ package views
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -39,53 +41,94 @@ func Show(r *web.Request) *web.Response {
 	}
 	view := views[i]
 
-	user := models.CurrentUser(r)
-	items, err := actions.FindWorkItems(r, s.Project, view.Query, user)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if view.Layout == engine.ListLayout {
-		sortWorkItems(p, items, view.Sort)
-	}
-	rows, err := scope.WorkItems(r, s.Project, p, items)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if err := addComputed(r, s, view, items, rows); err != nil {
-		return web.Fail(err)
-	}
-	members, err := scope.Members(r, s.Workspace)
-	if err != nil {
-		return web.Fail(err)
-	}
-
 	props, err := scope.Shell(r, s.Workspace, s)
 	if err != nil {
 		return web.Fail(err)
 	}
 	props["schema"] = scope.Schema(p)
-	props["members"] = members
-	props["items"] = rows
 	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": view.New}
 	if view.Sections != nil {
 		viewProps["sectionShow"] = view.Sections.Show
 	}
 	props["view"] = viewProps
-	if view.Layout == engine.BoardLayout {
-		board, err := buildBoard(r, s, view, items, members, user)
+
+	// The work items, board and sections come from one load, run only when a
+	// response includes them: a picker's partial reload for matches skips it.
+	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view) })
+	props["members"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
+		pg, err := load()
 		if err != nil {
-			return web.Fail(err)
+			return nil, err
 		}
-		props["board"] = board
+		return pg.members, nil
+	})
+	props["items"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
+		pg, err := load()
+		if err != nil {
+			return nil, err
+		}
+		return pg.rows, nil
+	})
+	if view.Layout == engine.BoardLayout {
+		props["board"] = inertia.Lazy(func(context.Context) (map[string]any, error) {
+			pg, err := load()
+			if err != nil {
+				return nil, err
+			}
+			return pg.board, nil
+		})
 	}
 	if view.Sections != nil {
-		sections, err := buildSections(r, s, view, items, members, user)
-		if err != nil {
-			return web.Fail(err)
-		}
-		props["sections"] = sections
+		props["sections"] = inertia.Lazy(func(context.Context) ([]section, error) {
+			pg, err := load()
+			if err != nil {
+				return nil, err
+			}
+			return pg.sections, nil
+		})
 	}
+	props["matches"] = scope.Matches(r, s)
 	return inertia.Render("Views/Show", props)
+}
+
+type page struct {
+	members  []map[string]any
+	rows     []map[string]any
+	board    map[string]any
+	sections []section
+}
+
+func loadPage(r *web.Request, s *scope.Project, view *engine.View) (*page, error) {
+	p := s.Config.Project
+	user := models.CurrentUser(r)
+	items, err := actions.FindWorkItems(r, s.Project, view.Query, user)
+	if err != nil {
+		return nil, err
+	}
+	if view.Layout == engine.ListLayout {
+		sortWorkItems(p, items, view.Sort)
+	}
+	pg := &page{}
+	if pg.rows, err = scope.WorkItems(r, s.Project, p, items); err != nil {
+		return nil, err
+	}
+	if err := addComputed(r, s, view, items, pg.rows); err != nil {
+		return nil, err
+	}
+	if pg.members, err = scope.Members(r, s.Workspace); err != nil {
+		return nil, err
+	}
+	if view.Layout == engine.BoardLayout {
+		if pg.board, err = buildBoard(r, s, view, items, pg.members, user); err != nil {
+			return nil, err
+		}
+	}
+	if view.Sections != nil {
+		if pg.sections, err = buildSections(r, s, view, items, pg.members, user); err != nil {
+			return nil, err
+		}
+	}
+	return pg, nil
 }
 
 func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, rows []map[string]any) error {

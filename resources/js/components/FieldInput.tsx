@@ -1,6 +1,8 @@
 import { usePage } from '@inertiajs/react';
+import { useRef } from 'react';
 import type { Field, WorkItemRef, UserRef } from '@/types';
 import { MultiPicker, Picker } from './ui/combobox';
+import { useWorkItemSearch } from './useWorkItemSearch';
 import { TextArea, TextInput } from './ui/field';
 import { DateField, NumberField } from './ui/inputs';
 import { Select } from './ui/select';
@@ -8,22 +10,25 @@ import { focusRing } from './ui/styles';
 
 /**
  * Edits one field. Values come in display form (users and work items as objects)
- * and go out in input form (ids), which is what the server takes.
+ * and go out in input form (ids), which is what the server takes. A work item
+ * field searches the server; `pick` names it there, by default as a field.
  */
 export function FieldInput({
     field,
     value,
     onChange,
     members,
-    candidates = [],
+    pick = `field:${field.name}`,
+    known = [],
 }: {
     field: Field;
     value: unknown;
     onChange: (v: unknown) => void;
     members: UserRef[];
-    candidates?: WorkItemRef[];
+    pick?: string;
+    known?: WorkItemRef[];
 }) {
-    const { choices, user } = usePage<{ choices?: Record<string, number[]>; user?: { handle: string } }>().props;
+    const { user } = usePage<{ user?: { handle: string } }>().props;
     const me = members.find((m) => m.handle === user?.handle);
     switch (field.kind) {
         case 'text':
@@ -64,21 +69,14 @@ export function FieldInput({
                     }}
                 />
             );
-        case 'user':
-        case 'work_item': {
+        case 'work_item':
+            return <WorkItemInput field={field} value={value} onChange={onChange} pick={pick} known={known} />;
+        case 'user': {
             const current = value as { id: number } | { id: number }[] | null | undefined;
             const held = Array.isArray(current) ? current.map((x) => x.id) : current ? [current.id] : [];
-            const allowed = field.kind === 'work_item' ? choices?.[field.name] : undefined;
-            const options =
-                field.kind === 'user'
-                    ? members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }))
-                    : candidates
-                          .filter((t) => !field.to || (t.type && field.to.includes(t.type)))
-                          .filter((t) => !allowed || allowed.includes(t.id) || held.includes(t.id))
-                          .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
-                          .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
+            const options = members.map((m) => ({ value: String(m.id), label: `${m.name} @${m.handle}` }));
             const toMe =
-                field.kind === 'user' && me && !held.includes(me.id) ? (
+                me && !held.includes(me.id) ? (
                     <button
                         type="button"
                         onClick={() => onChange(field.multiple ? [...held, me.id] : me.id)}
@@ -87,23 +85,21 @@ export function FieldInput({
                         Assign to me
                     </button>
                 ) : null;
-            if (field.multiple) {
-                const ids = Array.isArray(current) ? current.map((x) => String(x.id)) : [];
-                return (
-                    <div className="flex flex-col gap-1">
-                        <MultiPicker
-                            options={options}
-                            value={ids}
-                            onChange={(next) => onChange(next.length ? next.map(Number) : null)}
-                        />
-                        {toMe}
-                    </div>
-                );
-            }
-            const id = current && !Array.isArray(current) ? String(current.id) : null;
             return (
                 <div className="flex flex-col gap-1">
-                    <Picker options={options} value={id} onChange={(v) => onChange(v === null ? null : Number(v))} />
+                    {field.multiple ? (
+                        <MultiPicker
+                            options={options}
+                            value={held.map(String)}
+                            onChange={(next) => onChange(next.length ? next.map(Number) : null)}
+                        />
+                    ) : (
+                        <Picker
+                            options={options}
+                            value={held.length ? String(held[0]) : null}
+                            onChange={(v) => onChange(v === null ? null : Number(v))}
+                        />
+                    )}
                     {toMe}
                 </div>
             );
@@ -111,6 +107,66 @@ export function FieldInput({
         default:
             return <p className="text-mute">Not editable yet</p>;
     }
+}
+
+// Takes its value as refs or as ids; ids show by the refs it has seen, from
+// `known`, the value and search results.
+function WorkItemInput({
+    field,
+    value,
+    onChange,
+    pick,
+    known,
+}: {
+    field: Field;
+    value: unknown;
+    onChange: (v: unknown) => void;
+    pick: string;
+    known: WorkItemRef[];
+}) {
+    const search = useWorkItemSearch(pick);
+    const seen = useRef(new Map<number, WorkItemRef>());
+    for (const t of [...known, ...search.items]) seen.current.set(t.id, t);
+    const raw = (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]) as (
+        | number
+        | WorkItemRef
+    )[];
+    const held = raw.map((x) => {
+        if (typeof x !== 'number') {
+            seen.current.set(x.id, x);
+            return x;
+        }
+        return seen.current.get(x) ?? { id: x, key: `#${x}`, title: '' };
+    });
+    const options = refOptions(search.items);
+    const selected = refOptions(held);
+    if (field.multiple) {
+        return (
+            <MultiPicker
+                search={search}
+                options={options}
+                selected={selected}
+                value={held.map((x) => String(x.id))}
+                onChange={(next) => onChange(next.length ? next.map(Number) : null)}
+            />
+        );
+    }
+    return (
+        <Picker
+            search={search}
+            options={options}
+            selected={selected}
+            value={held.length ? String(held[0].id) : null}
+            onChange={(v) => onChange(v === null ? null : Number(v))}
+        />
+    );
+}
+
+/** Work items as picker options, once each, grouped by status where known. */
+export function refOptions(items: WorkItemRef[]) {
+    return items
+        .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
+        .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
 }
 
 /** A field's value as text, for cards, rows and read-only places. */
@@ -143,6 +199,7 @@ export function showOne(v: unknown): string {
 /** The input form of a display value: ids for users and work items. */
 export function toInput(field: Field, value: unknown): unknown {
     if (field.kind !== 'user' && field.kind !== 'work_item') return value ?? null;
-    if (Array.isArray(value)) return value.map((x: { id: number }) => x.id);
-    return value && typeof value === 'object' ? (value as { id: number }).id : null;
+    const id = (x: unknown) => (typeof x === 'number' ? x : (x as { id: number }).id);
+    if (Array.isArray(value)) return value.map(id);
+    return typeof value === 'number' || (value && typeof value === 'object') ? id(value) : null;
 }
