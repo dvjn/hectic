@@ -150,6 +150,8 @@ function OptionsStep({ email, sso, onChange }: { email: string; sso: SSO; onChan
 function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () => void }) {
     const { email, sso } = methods;
     const form = useForm({ email, password: '' });
+    // Set when the password was right but the workspace wants its SSO instead.
+    const required = (form.errors as Record<string, string | undefined>).sso;
     return (
         <form
             className="flex flex-col gap-3"
@@ -160,7 +162,7 @@ function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () =>
         >
             <ChosenEmail email={email} onChange={onChange} />
             <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
-            <Field label="Password" error={form.errors.password ?? form.errors.email}>
+            <Field label="Password" error={form.errors.password ?? form.errors.email ?? required}>
                 <TextInput
                     type="password"
                     autoComplete="current-password"
@@ -169,10 +171,15 @@ function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () =>
                     onChange={(e) => form.setData('password', e.target.value)}
                 />
             </Field>
-            <Button type="submit" variant="primary" disabled={form.processing}>
+            {required && sso && (
+                <a href={sso.url} className={buttonClass('primary')}>
+                    Continue with SSO
+                </a>
+            )}
+            <Button type="submit" variant={required ? 'secondary' : 'primary'} disabled={form.processing}>
                 Sign In
             </Button>
-            {sso && (
+            {!required && sso && (
                 <a href={sso.url} className={buttonClass('secondary')}>
                     Use SSO
                 </a>

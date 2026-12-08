@@ -16,8 +16,6 @@ type User struct {
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 	Password        *string    `json:"-"`
 	RememberToken   *string    `json:"-"`
-	OIDCIssuer      *string    `json:"-" db:"oidc_issuer"`
-	OIDCSubject     *string    `json:"-" db:"oidc_subject"`
 	IsAdmin         bool       `json:"is_admin"`
 	SuspendedAt     *time.Time `json:"suspended_at"`
 	CreatedAt       time.Time  `json:"created_at"`

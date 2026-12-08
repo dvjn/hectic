@@ -42,7 +42,7 @@ func Index(r *web.Request) *web.Response {
 	users, err := scope.Matching(db.Table("users as u"), search, "u.name", "u.handle", "u.email").
 		Select("u.id", "u.name", "u.handle", "u.email", "u.is_admin as admin").
 		SelectRaw(`u.suspended_at is not null as suspended, u.password is not null as password,
-			u.oidc_subject is not null as sso`).
+			exists (select 1 from user_identities i where i.user_id = u.id) as sso`).
 		OrderBy("u.name").
 		OrderBy("u.id").
 		Paginate[account](r, r.Page(scope.PageSize))

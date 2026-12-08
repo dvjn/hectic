@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -121,7 +122,23 @@ func VerifyDomain(ctx context.Context, claim *models.DomainClaim) error {
 	if !found {
 		return errors.Join(ErrRecordNotFound, model.Update(ctx, claim, db.Values{"checked_at": now}))
 	}
+	return markVerified(ctx, claim)
+}
 
+// VerifyDomainByHand verifies a claim without its record, for an instance
+// admin who knows the workspace owns the domain, such as one on private DNS
+// the install can't see.
+func VerifyDomainByHand(ctx context.Context, claim *models.DomainClaim) error {
+	return markVerified(ctx, claim)
+}
+
+// RevokeDomain takes a domain back from the workspace that verified it.
+func RevokeDomain(ctx context.Context, claim *models.DomainClaim) error {
+	return model.Update(ctx, claim, db.Values{"verified_at": nil, "failing_since": nil})
+}
+
+func markVerified(ctx context.Context, claim *models.DomainClaim) error {
+	now := date.Now(ctx)
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		taken, err := model.Query[models.DomainClaim]().
 			WhereEq("domain", claim.Domain).
@@ -194,4 +211,33 @@ func challengePublished(ctx context.Context, claim *models.DomainClaim) (bool, e
 		return false, err
 	}
 	return slices.Contains(values, ChallengeValue(claim)), nil
+}
+
+// ProviderForEmail is the workspace whose verified domain the email is on, and
+// the provider it signs people in with, or nils when no workspace has one
+// turned on.
+func ProviderForEmail(ctx context.Context, email string) (*models.Workspace, *models.IdentityProvider, error) {
+	_, domain, ok := strings.Cut(email, "@")
+	if !ok {
+		return nil, nil, nil
+	}
+	domain, err := NormalizeDomain(domain)
+	if err != nil {
+		return nil, nil, nil
+	}
+	provider, err := model.Query[models.IdentityProvider]().
+		WhereEq("enabled", true).
+		WhereRaw("exists (select 1 from domain_claims c where c.workspace_id = identity_providers.workspace_id and c.domain = ? and c.verified_at is not null)", domain).
+		First(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	workspace, err := model.Query[models.Workspace]().Find(ctx, provider.WorkspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &workspace, &provider, nil
 }

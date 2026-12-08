@@ -31,6 +31,7 @@ type OIDC struct {
 	// AutoProvision and Enabled are nil when unset.
 	AutoProvision *bool
 	Enabled       *bool
+	Domains       []string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -42,6 +43,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			RedirectURI:   env.String("OIDC_REDIRECT_URI", ""),
 			AutoProvision: optionalBool(env, "OIDC_AUTO_PROVISION"),
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
+			Domains:       env.List("OIDC_DOMAINS"),
 		},
 		ConfigEngine: engine.New(configEngineSettings(env)),
 		LookupTXT:    net.DefaultResolver.LookupTXT,

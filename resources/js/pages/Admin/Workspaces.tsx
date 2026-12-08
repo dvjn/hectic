@@ -21,6 +21,8 @@ interface Workspace {
     admin: string;
     admins: number;
     members: number;
+    sso: 'on' | 'off' | 'none';
+    domains: string;
     /** The admin's own role in it, if they're a member. */
     role: WorkspaceRole | null;
 }
@@ -31,7 +33,7 @@ interface Props {
 }
 
 const only = ['workspaces'];
-const head = ['Name', 'Admins', 'Members', ''];
+const head = ['Name', 'Admins', 'Members', 'SSO', 'Verified domains', ''];
 
 export default function Workspaces({ workspaces, q }: Props) {
     const [promoting, setPromoting] = useState<number | null>(null);
@@ -64,6 +66,8 @@ export default function Workspaces({ workspaces, q }: Props) {
                                               : `${w.admin} +${w.admins - 1}`}
                                     </td>
                                     <td className="pr-4 text-mute">{w.members}</td>
+                                    <td className="pr-4 text-mute">{{ on: 'On', off: 'Off', none: 'None' }[w.sso]}</td>
+                                    <td className="pr-4 text-mute">{w.domains || 'None'}</td>
                                     <td className="w-px text-right">
                                         <Menu
                                             trigger={

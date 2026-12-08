@@ -8,11 +8,15 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
@@ -23,6 +27,10 @@ import (
 
 const pendingLoginKey = "oidc_pending"
 
+// SignedInKey holds the ids of the workspaces whose provider this session
+// signed in through, for workspaces that require it.
+const SignedInKey = "sso_workspaces"
+
 const loginLifetime = 10 * time.Minute
 
 type pendingLogin struct {
@@ -30,6 +38,9 @@ type pendingLogin struct {
 	Nonce     string    `json:"nonce"`
 	Verifier  string    `json:"verifier"`
 	StartedAt time.Time `json:"started_at"`
+	// Workspace is the id of the workspace whose provider is signing in, or
+	// 0 for the install's own.
+	Workspace int64 `json:"workspace"`
 }
 
 type claims struct {
@@ -39,17 +50,75 @@ type claims struct {
 	EmailVerified *bool  `json:"email_verified"`
 }
 
+// provider is the install's own provider, or a workspace's.
+type provider struct {
+	issuer, clientID, secret, redirectURI string
+	autoProvision                         bool
+	// covers is whether the install's provider signs in an email.
+	covers    func(email string) bool
+	workspace *models.Workspace
+	joinRole  models.WorkspaceRole
+}
+
+// installProvider is the install's provider, or nil while it's off.
+func installProvider(r *web.Request) (*provider, error) {
+	s, err := actions.LoadInstallSSO(r)
+	if err != nil || !s.Enabled() {
+		return nil, err
+	}
+	return &provider{
+		issuer: s.Issuer, clientID: s.ClientID, secret: s.ClientSecret, redirectURI: s.RedirectURI,
+		autoProvision: s.AutoProvision, covers: s.Covers,
+	}, nil
+}
+
+func workspaceProvider(r *web.Request, workspaceID int64) (*provider, error) {
+	p, err := model.Query[models.IdentityProvider]().WhereEq("workspace_id", workspaceID).WhereEq("enabled", true).First(r)
+	if err != nil {
+		return nil, err
+	}
+	workspace, err := model.Query[models.Workspace]().Find(r, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return &provider{
+		issuer: p.Issuer, clientID: p.ClientID, secret: p.ClientSecret.Value,
+		redirectURI: config.From(r).App.URL + "/auth/oidc/callback",
+		workspace:   &workspace, joinRole: p.JoinRole,
+	}, nil
+}
+
+// Create starts signing in through the install's provider.
 func Create(r *web.Request) *web.Response {
-	settings, err := actions.LoadInstallSSO(r)
+	p, err := installProvider(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if !settings.Enabled() {
+	if p == nil {
 		return web.Abort(http.StatusNotFound)
 	}
+	return start(r, p, 0)
+}
 
+// CreateForWorkspace starts signing in through a workspace's provider.
+func CreateForWorkspace(r *web.Request) *web.Response {
+	workspace, err := model.FromRouteBy[models.Workspace](r, "workspace", "slug")
+	if err != nil {
+		return web.Fail(err)
+	}
+	p, err := workspaceProvider(r, workspace.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return web.Abort(http.StatusNotFound)
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	return start(r, p, workspace.ID)
+}
+
+func start(r *web.Request, p *provider, workspaceID int64) *web.Response {
 	ctx := withHTTPClient(r)
-	_, client, err := discover(ctx, settings)
+	_, client, err := discover(ctx, p)
 	if err != nil {
 		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
 	}
@@ -59,22 +128,26 @@ func Create(r *web.Request) *web.Response {
 		Nonce:     rand.Text(),
 		Verifier:  oauth2.GenerateVerifier(),
 		StartedAt: date.Now(r),
+		Workspace: workspaceID,
 	}
 	r.Session().Put(pendingLoginKey, login)
 
-	return web.Redirect(client.AuthCodeURL(login.State, oidc.Nonce(login.Nonce), oauth2.S256ChallengeOption(login.Verifier)))
+	options := []oauth2.AuthCodeOption{oidc.Nonce(login.Nonce), oauth2.S256ChallengeOption(login.Verifier)}
+	if hint := r.URL.Query().Get("login_hint"); hint != "" {
+		options = append(options, oauth2.SetAuthURLParam("login_hint", hint))
+	}
+	return web.Redirect(client.AuthCodeURL(login.State, options...))
 }
 
 func Store(r *web.Request) *web.Response {
-	settings, err := actions.LoadInstallSSO(r)
+	install, err := installProvider(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if !settings.Enabled() {
+	pending, ok := r.Session().Value[pendingLogin](pendingLoginKey)
+	if !ok && install == nil {
 		return web.Abort(http.StatusNotFound)
 	}
-
-	pending, ok := r.Session().Value[pendingLogin](pendingLoginKey)
 	query := r.URL.Query()
 	if !ok || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(pending.State)) != 1 {
 		return web.Abort(http.StatusBadRequest)
@@ -86,8 +159,17 @@ func Store(r *web.Request) *web.Response {
 		return web.Abort(http.StatusBadRequest)
 	}
 
+	p := install
+	if pending.Workspace != 0 {
+		if p, err = workspaceProvider(r, pending.Workspace); err != nil {
+			return web.Abort(http.StatusBadRequest)
+		}
+	} else if p == nil {
+		return web.Abort(http.StatusNotFound)
+	}
+
 	ctx := withHTTPClient(r)
-	provider, client, err := discover(ctx, settings)
+	oidcProvider, client, err := discover(ctx, p)
 	if err != nil {
 		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
 	}
@@ -97,7 +179,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	rawIDToken, _ := token.Extra("id_token").(string)
-	idToken, err := provider.Verifier(&oidc.Config{ClientID: settings.ClientID, Now: func() time.Time { return date.Now(r) }}).Verify(ctx, rawIDToken)
+	idToken, err := oidcProvider.Verifier(&oidc.Config{ClientID: p.clientID, Now: func() time.Time { return date.Now(r) }}).Verify(ctx, rawIDToken)
 	if err != nil || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(pending.Nonce)) != 1 {
 		return web.Abort(http.StatusUnauthorized)
 	}
@@ -106,7 +188,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Abort(http.StatusUnauthorized)
 	}
 
-	user, err := findOrProvision(r, idToken.Issuer, idToken.Subject, profile, settings.AutoProvision)
+	user, err := findOrProvision(r, p, idToken.Issuer, idToken.Subject, profile)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -116,21 +198,27 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
-
+	if p.workspace != nil {
+		signedIn, _ := r.Session().Value[[]int64](SignedInKey)
+		if !slices.Contains(signedIn, p.workspace.ID) {
+			r.Session().Put(SignedInKey, append(signedIn, p.workspace.ID))
+		}
+		return auth.RedirectIntended("/w/" + p.workspace.Slug)
+	}
 	return auth.RedirectIntended("/")
 }
 
-func discover(ctx context.Context, settings *actions.InstallSSO) (*oidc.Provider, *oauth2.Config, error) {
-	provider, err := oidc.NewProvider(ctx, settings.Issuer)
+func discover(ctx context.Context, p *provider) (*oidc.Provider, *oauth2.Config, error) {
+	oidcProvider, err := oidc.NewProvider(ctx, p.issuer)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return provider, &oauth2.Config{
-		ClientID:     settings.ClientID,
-		ClientSecret: settings.ClientSecret,
-		RedirectURL:  settings.RedirectURI,
-		Endpoint:     provider.Endpoint(),
+	return oidcProvider, &oauth2.Config{
+		ClientID:     p.clientID,
+		ClientSecret: p.secret,
+		RedirectURL:  p.redirectURI,
+		Endpoint:     oidcProvider.Endpoint(),
 		Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
 	}, nil
 }
@@ -146,47 +234,87 @@ func withHTTPClient(ctx context.Context) context.Context {
 	})
 }
 
-// findOrProvision returns nil when the identity has no account and may not get one.
-func findOrProvision(ctx context.Context, issuer, subject string, profile claims, autoProvision bool) (*models.User, error) {
-	user, err := model.Query[models.User]().
-		Where("oidc_issuer", "=", issuer).
-		Where("oidc_subject", "=", subject).
-		First(ctx)
-	if err == nil {
-		return &user, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
+// findOrProvision returns the account the identity signs in to, or nil when
+// it has none and may not get one.
+//
+// The install's provider makes an account for a verified email no account
+// uses, when auto-provisioning is on and the email is on one of its domains. A workspace's provider speaks for its
+// verified domains: it links an account that already uses the email, or makes
+// one, and adds the person to the workspace.
+func findOrProvision(ctx context.Context, p *provider, issuer, subject string, profile claims) (*models.User, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) (*models.User, error) {
+		user, err := model.Query[models.User]().
+			WhereRaw("exists (select 1 from user_identities i where i.user_id = users.id and i.issuer = ? and i.subject = ?)", issuer, subject).
+			First(ctx)
+		if err == nil {
+			return &user, join(ctx, p, &user)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 
-	verified := profile.EmailVerified != nil && *profile.EmailVerified
-	if !autoProvision || !verified || profile.Email == "" {
-		return nil, nil
-	}
-	taken, err := model.Query[models.User]().Where("email", "=", profile.Email).Exists(ctx)
-	if err != nil || taken {
-		return nil, err
-	}
+		email := strings.ToLower(profile.Email)
+		if profile.EmailVerified == nil || !*profile.EmailVerified || email == "" {
+			return nil, nil
+		}
+		existing, err := model.Query[models.User]().Where("email", "=", email).First(ctx)
+		found := err == nil
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 
-	handle, err := actions.FreeHandle(ctx, profile.Username, profile.Email)
+		switch {
+		case p.workspace == nil && (!p.autoProvision || found || !p.covers(email)):
+			return nil, nil
+		case p.workspace != nil:
+			owner, _, err := actions.ProviderForEmail(ctx, email)
+			if err != nil || owner == nil || owner.ID != p.workspace.ID {
+				return nil, err
+			}
+		}
+
+		if found {
+			user = existing
+		} else {
+			if user, err = create(ctx, email, profile); err != nil {
+				return nil, err
+			}
+		}
+		if err := model.Create(ctx, &models.UserIdentity{UserID: user.ID, Issuer: issuer, Subject: subject}); err != nil {
+			return nil, err
+		}
+		return &user, join(ctx, p, &user)
+	})
+}
+
+func create(ctx context.Context, email string, profile claims) (models.User, error) {
+	handle, err := actions.FreeHandle(ctx, profile.Username, email)
 	if err != nil {
-		return nil, err
+		return models.User{}, err
 	}
 	first, err := actions.FirstAccount(ctx)
 	if err != nil {
-		return nil, err
+		return models.User{}, err
 	}
-
 	now := date.Now(ctx)
-	user = models.User{
-		Name:            cmp.Or(profile.Name, profile.Email),
+	user := models.User{
+		Name:            cmp.Or(profile.Name, email),
 		Handle:          handle,
-		Email:           profile.Email,
+		Email:           email,
 		EmailVerifiedAt: &now,
-		OIDCIssuer:      &issuer,
-		OIDCSubject:     &subject,
 		IsAdmin:         first,
 	}
+	return user, model.Create(ctx, &user)
+}
 
-	return &user, model.Create(ctx, &user)
+// join adds someone a workspace's provider signed in to the workspace.
+func join(ctx context.Context, p *provider, user *models.User) error {
+	if p.workspace == nil {
+		return nil
+	}
+	role, err := models.RoleIn(ctx, p.workspace.ID, user.ID)
+	if err != nil || role != "" {
+		return err
+	}
+	return actions.AddMember(ctx, p.workspace, user.ID, p.joinRole)
 }

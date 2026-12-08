@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -19,6 +20,7 @@ import (
 
 	"app/actions"
 	"app/engine"
+	"app/handlers/oidcsessions"
 	"app/models"
 )
 
@@ -48,6 +50,9 @@ func Workspace(r *web.Request) (*models.Workspace, error) {
 	}
 	if role == "" {
 		return nil, auth.DenyAsNotFound()
+	}
+	if err := requireSSO(r, &workspace, role); err != nil {
+		return nil, err
 	}
 	if last, _ := r.Session().Value[int64](lastWorkspaceKey); last != workspace.ID {
 		r.Session().Put(lastWorkspaceKey, workspace.ID)
@@ -83,7 +88,8 @@ func Home(r *web.Request) (*models.Workspace, error) {
 
 // Outside shares the sidebar of a page outside any workspace, such as
 // Account: the user's home workspace and its projects, so the way back stays
-// at hand. It shares none when they belong to none.
+// at hand. It shares none when they belong to none, or when home wants a
+// sign-in through its provider first.
 func Outside(r *web.Request) error {
 	workspace, err := Home(r)
 	if err != nil || workspace == nil {
@@ -93,8 +99,45 @@ func Outside(r *web.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := requireSSO(r, workspace, role); err != nil {
+		if errors.As(err, new(signInThrough)) {
+			return nil
+		}
+		return err
+	}
 	shareWorkspace(r, workspace, role)
 	return nil
+}
+
+// requireSSO sends someone who hasn't signed in through the workspace's
+// provider this session to it, when the workspace requires that and the
+// provider is on. Its admins and instance admins may come in either way, so a
+// broken provider can't lock everyone out.
+func requireSSO(r *web.Request, workspace *models.Workspace, role models.WorkspaceRole) error {
+	if role.Manages() || models.CurrentUser(r).IsAdmin {
+		return nil
+	}
+	required, err := model.Query[models.IdentityProvider]().
+		WhereEq("workspace_id", workspace.ID).
+		WhereEq("require_sso", true).
+		WhereEq("enabled", true).
+		Exists(r)
+	if err != nil || !required {
+		return err
+	}
+	signedIn, _ := r.Session().Value[[]int64](oidcsessions.SignedInKey)
+	if slices.Contains(signedIn, workspace.ID) {
+		return nil
+	}
+	return signInThrough{workspace.Slug}
+}
+
+type signInThrough struct{ slug string }
+
+func (signInThrough) Error() string { return "the workspace requires its single sign-on" }
+
+func (e signInThrough) Respond(r *web.Request) *web.Response {
+	return inertia.Location("/auth/oidc/w/" + e.slug + "?login_hint=" + url.QueryEscape(models.CurrentUser(r).Email))
 }
 
 // Find is the {workspace} and {project} in the path, with the project's

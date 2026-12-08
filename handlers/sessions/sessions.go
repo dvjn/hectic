@@ -16,10 +16,10 @@ import (
 	"app/models"
 )
 
-// Create shows the sign-in page. With the install's single sign-on on it goes
-// by steps: the email, the ways that email can sign in, the password.
-// Without, it's one form; and on a fresh install, the form that makes the
-// first account.
+// Create shows the sign-in page. With single sign-on anywhere on the install
+// it goes by steps: the email, the ways that email's domain can sign in, the
+// password. Without, it's one form; and on a fresh install without its own
+// provider, the form that makes the first account.
 func Create(r *web.Request) *web.Response {
 	install, err := actions.LoadInstallSSO(r)
 	if err != nil {
@@ -29,7 +29,13 @@ func Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Anything on the install that signs in with single sign-on.
 	steps := install.Enabled()
+	if !steps {
+		if steps, err = model.Query[models.IdentityProvider]().WhereEq("enabled", true).Exists(r); err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	var chosen *methods
 	if m, ok := r.Session().Value[methods](methodsKey); ok && steps {
@@ -51,8 +57,9 @@ func (f *Email) Rules() validation.Rules {
 }
 
 // Methods takes the email step: on to the email's sign-in options, or
-// straight to the password when it has no single sign-on. The answer doesn't
-// tell whether an account exists or how it signs in.
+// straight to the password when its domain has no single sign-on. That goes
+// by the domain alone, so the answer doesn't tell whether an account exists
+// or how it signs in.
 func Methods(r *web.Request) *web.Response {
 	form, err := r.Validate[Email]()
 	if err != nil {
@@ -79,15 +86,24 @@ func UsePassword(r *web.Request) *web.Response {
 	return web.RedirectRoute("login")
 }
 
-// ssoFor is the single sign-on an email goes through: the install's
-// provider while it's on, else nil.
+// ssoFor is the single sign-on an email goes through: the provider of the
+// workspace that verified its domain, else the install's when it signs in
+// that domain, else nil.
 func ssoFor(r *web.Request, email string) (*sso, error) {
+	workspace, _, err := actions.ProviderForEmail(r, email)
+	if err != nil {
+		return nil, err
+	}
+	hint := "?login_hint=" + url.QueryEscape(email)
+	if workspace != nil {
+		return &sso{URL: "/auth/oidc/w/" + workspace.Slug + hint}, nil
+	}
 	install, err := actions.LoadInstallSSO(r)
 	if err != nil {
 		return nil, err
 	}
-	if install.Enabled() {
-		return &sso{URL: "/auth/oidc?login_hint=" + url.QueryEscape(email)}, nil
+	if install.Enabled() && install.Covers(email) {
+		return &sso{URL: "/auth/oidc" + hint}, nil
 	}
 	return nil, nil
 }
@@ -111,7 +127,8 @@ type methods struct {
 	Step  string `json:"step"`
 }
 
-// sso is where an email signs in with single sign-on.
+// sso is where an email signs in with single sign-on: its workspace's
+// provider or the install's, which read the same to the person signing in.
 type sso struct {
 	URL string `json:"url"`
 }
@@ -129,7 +146,8 @@ func (f *SignIn) Rules() validation.Rules {
 }
 
 // Store signs in with an email and password, allowing five wrong passwords a
-// minute for each address and client.
+// minute for each address and client. A right password still doesn't sign in
+// a member whose workspace requires single sign-on.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[SignIn]()
 	if err != nil {
@@ -158,12 +176,40 @@ func Store(r *web.Request) *web.Response {
 	if err := rate.Clear(r, key); err != nil {
 		return web.Fail(err)
 	}
+	required, err := requiredSSO(r, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if required != nil {
+		r.Session().Put(methodsKey, methods{Email: user.Email, SSO: required, Step: passwordStep})
+		return web.Invalid("sso", "Your workspace requires SSO.")
+	}
 	if err := auth.Login(r, user, true); err != nil {
 		return web.Fail(err)
 	}
 	r.Session().Forget(methodsKey)
 
 	return auth.RedirectIntended("/")
+}
+
+// requiredSSO is the single sign-on someone with the right password must use
+// instead: that of the workspace that verified their email's domain, when it
+// requires it of them. Its admins and instance admins sign in either way, so
+// a broken provider can't lock everyone out; so does a member whose email
+// the provider doesn't speak for, who is sent to it on opening the workspace.
+func requiredSSO(r *web.Request, user *models.User) (*sso, error) {
+	if user.IsAdmin {
+		return nil, nil
+	}
+	workspace, provider, err := actions.ProviderForEmail(r, user.Email)
+	if err != nil || provider == nil || !provider.RequireSSO {
+		return nil, err
+	}
+	role, err := models.RoleIn(r, workspace.ID, user.ID)
+	if err != nil || role == "" || role.Manages() {
+		return nil, err
+	}
+	return ssoFor(r, user.Email)
 }
 
 func Destroy(r *web.Request) *web.Response {

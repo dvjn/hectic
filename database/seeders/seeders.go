@@ -59,10 +59,11 @@ func database(ctx context.Context) error {
 			Handle:          strings.Split(p.Email, "@")[0],
 			Email:           p.Email,
 			EmailVerifiedAt: new(date.Now(ctx)),
-			OIDCIssuer:      &issuer,
-			OIDCSubject:     &p.Subject,
 		}
 		if err := model.Create(ctx, &person); err != nil {
+			return err
+		}
+		if err := model.Create(ctx, &models.UserIdentity{UserID: person.ID, Issuer: issuer, Subject: p.Subject}); err != nil {
 			return err
 		}
 		if err := model.AttachWith(ctx, workspace, "users", map[int64]db.Values{person.ID: {"role": models.Member}}); err != nil {
