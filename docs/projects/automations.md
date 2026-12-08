@@ -41,7 +41,7 @@ Events are named `object.action`.
 - Hooks receive the work item and the change.
 - Status changes only through transitions, so a transition fires `work_item.transition` and never `work_item.update`.
 - A work item with children, or one other work items point to through a work item field (a sprint with stories planned into it), can't be deleted until they're moved. `work_item.delete` hooks don't run for it.
-- A sprint starting or a release shipping is a transition of a work item too: hook it with `on = "work_item.transition", types = { "sprint" }, to = "active"`. See [Time-Boxes](time-boxes.md).
+- A sprint starting or a release shipping is a transition of a work item too: hook it with `on = "work_item.transition", types = { "sprint" }, to = "active"`. See [Planning](planning.md).
 
 ### Filters
 

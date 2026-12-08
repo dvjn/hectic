@@ -51,7 +51,7 @@ type demo struct {
 }
 
 // runJobs runs the project's scheduled jobs now, as the scheduler would:
-// time-boxes move to where their dates put them.
+// sprints, cycles and releases move to where their dates put them.
 func (d *demo) runJobs() error {
 	cfg, err := actions.LoadedConfig(d.ctx, d.project)
 	if err != nil {
@@ -65,7 +65,7 @@ func (d *demo) runJobs() error {
 	return nil
 }
 
-// box is a time-box (sprint, cycle, release) from and to days from today,
+// box is a sprint, cycle or release from and to days from today,
 // named by its config's hook.
 func box(typ, from, to string, fromDay, toDay int, fields map[string]any) demoWorkItem {
 	f := map[string]any{from: fromDay, to: toDay}

@@ -83,6 +83,6 @@ work_items.create { type = "task", parent = item, title = line }
 
 Takes `type` and `title`, which are required, plus any writable attribute and `fields`. The work item starts in its workflow's `initial` status.
 
-## Time-Boxes
+## Planning
 
-Sprints, releases and other time-boxes are work items of their own types, linked through `f.work_item` fields. See [Time-Boxes](time-boxes.md).
+Sprints, releases and milestones are work items of their own types, linked through `f.work_item` fields. See [Planning](planning.md).

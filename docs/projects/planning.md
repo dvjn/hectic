@@ -1,8 +1,8 @@
-# Time-Boxes
+# Planning
 
-Sprints, Shape Up cycles and cool-downs, releases and milestones are work items of a type of their own. Hectic has no separate kind of thing for them: a time-box is built from the parts every work item has.
+Sprints, Shape Up cycles and cool-downs, releases and milestones are work items of a type of their own. Hectic has no separate kind of thing for them: each is built from the parts every work item has, and needs only the parts it uses. A release may have no dates at all.
 
-| A time-box needs | Built from |
+| A sprint needs | Built from |
 | --- | --- |
 | Its own kind, like "Sprint" | A type: `sprint = { label = "Sprint", workflow = "sprint", key = "SPRINT" }` |
 | Its own keys and numbers | The type's `key`: `SPRINT-1`, `SPRINT-2`. See [Project](project.md#types). |
@@ -91,7 +91,7 @@ A move takes each work item in `from` whose `field` is today or earlier (with `a
 
 ## One at a Time
 
-Nothing keeps time-boxes apart unless a config says so. Two teams' sprints may overlap, and a release can run across several sprints. To keep a type's dates apart:
+Nothing keeps sprints, cycles or releases apart unless a config says so. Two teams' sprints may overlap, and a release can run across several sprints. To keep a type's dates apart:
 
 ```lua
 local function apart(sprint)
@@ -130,4 +130,4 @@ h.before {
 local next_sprint = work_items.find({ type = "sprint", status = "planned" }, { sort = { "starts_on" }, limit = 1 })[1]
 ```
 
-The examples carry unfinished work over when a sprint ends, open the next release when one ships, and stop unshipped Shape Up bets at a cycle's end, each in an `after` hook on the time-box's transition. See [examples/scrum.lua](../../../examples/scrum.lua), [examples/releases.lua](../../../examples/releases.lua) and [examples/shape-up.lua](../../../examples/shape-up.lua). Milestones, which have a due date and no start, are in [examples/milestones.lua](../../../examples/milestones.lua).
+The examples carry unfinished work over when a sprint ends, open the next release when one ships, and stop unshipped Shape Up bets at a cycle's end, each in an `after` hook on that work item's transition. See [examples/scrum.lua](../../examples/scrum.lua), [examples/releases.lua](../../examples/releases.lua) and [examples/shape-up.lua](../../examples/shape-up.lua). Milestones, which have a due date and no start, are in [examples/milestones.lua](../../examples/milestones.lua).

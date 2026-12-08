@@ -1,0 +1,5 @@
+# The image is built from dist/ alone (mise run dist).
+*
+!dist/amd64/hectic
+!dist/arm64/hectic
+!dist/public

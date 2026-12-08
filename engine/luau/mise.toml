@@ -2,16 +2,16 @@
 # move to its own repository with it.
 
 [tools]
-"github:rust-cross/cargo-zigbuild" = "latest"
-go = "latest"
-rust = { version = "latest", components = "llvm-tools", targets = "x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu" }
-zig = "latest"
+"github:rust-cross/cargo-zigbuild" = "0.24.1"
+go = "1.27.4"
+rust = { version = "1.100.1", components = "llvm-tools", targets = "x86_64-unknown-linux-musl,aarch64-unknown-linux-musl" }
+zig = "0.17.1"
 
 [env]
 _.path = ["{{config_root}}/bin"]
 # Go links the library with zig, so both sides use zig's libc++.
-CC = "zig cc -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
-CXX = "zig c++ -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
+CC = "zig cc -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-musl"
+CXX = "zig c++ -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-musl"
 
 [tasks.build]
 description = "Build the static library for this machine or the given GOOS/GOARCH pairs (linux/amd64, linux/arm64)"
@@ -24,8 +24,8 @@ platforms=(${usage_platform:-$(go env GOOS)/$(go env GOARCH)})
 objcopy="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
 for p in "${platforms[@]}"; do
   case "$p" in
-    linux/amd64) target=x86_64-unknown-linux-gnu ;;
-    linux/arm64) target=aarch64-unknown-linux-gnu ;;
+    linux/amd64) target=x86_64-unknown-linux-musl ;;
+    linux/arm64) target=aarch64-unknown-linux-musl ;;
     *) echo "unsupported platform: $p" >&2; exit 1 ;;
   esac
   cargo zigbuild --release --target "$target"

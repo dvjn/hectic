@@ -22,3 +22,6 @@ mise.local.toml
 # Luau runtime build output
 /engine/luau/crate/target
 /engine/luau/lib
+
+# Release builds
+/dist

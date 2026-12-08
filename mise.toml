@@ -1,8 +1,13 @@
+# Task tools (postgres, jaeger) have no build for every platform the lockfile
+# lists, so installs merge into the lockfile rather than regenerate it.
+[settings]
+lockfile_mode = "merge"
+
 [tools]
-"github:laravel/cli-releases" = "latest"
-go = "latest"
-node = "lts"
-zig = "latest"
+"github:laravel/cli-releases" = "0.3.0"
+go = "1.27.4"
+node = "24.23.0"
+zig = "0.17.1"
 
 [env]
 APP_NAME = "Hectic"
@@ -32,9 +37,12 @@ MOCK_SSO_PORT = "8180"
 OTEL_SERVICE_NAME = "hectic"
 
 # The Luau runtime is a Rust library built with zig's libc++, so cgo links with
-# zig too, targeting GOARCH: `GOARCH=arm64 go build` cross-builds.
-CC = "zig cc -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
-CXX = "zig c++ -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-gnu"
+# zig too, against musl so binaries are static, targeting GOARCH:
+# `GOARCH=arm64 go build` cross-builds.
+CC = "zig cc -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-musl"
+CXX = "zig c++ -target {% if env.GOARCH == 'arm64' %}aarch64{% else %}x86_64{% endif %}-linux-musl"
+# Name and user lookups in Go, as in release builds: musl has no cgo resolver to link.
+GOFLAGS = "-tags=netgo,osusergo"
 
 [tasks.up]
 description = "Run the database, mock SSO provider and app together"
@@ -42,7 +50,7 @@ run = "mise run dev:db ::: dev:sso ::: dev"
 
 [tasks."dev:db"]
 description = "Run Postgres for development, creating it on first run"
-tools = { postgres = "18" }
+tools = { postgres = "18.7" }
 env = { PGDATA = "{{config_root}}/storage/postgres" }
 run = '''
 set -eu
@@ -57,7 +65,7 @@ exec postgres -c listen_addresses=127.0.0.1 -p "$POSTGRES_PORT" -k "$PGDATA"
 
 [tasks."dev:tracing"]
 description = "Run Jaeger; set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 to send traces"
-tools = { "github:jaegertracing/jaeger" = "2" }
+tools = { "github:jaegertracing/jaeger" = "2.23.0" }
 run = "exec jaeger"
 
 [tasks."dev:sso"]
@@ -85,3 +93,82 @@ description = "Build the Luau runtime library, for this machine or the given GOO
 usage = 'arg "[platform]..." var=#true help="GOOS/GOARCH pairs; defaults to this machine"'
 dir = "{{config_root}}/engine/luau"
 run = 'mise run build ${usage_platform:-}'
+
+[tasks.check]
+description = "Run every check, as CI does"
+depends = ["check:*"]
+
+[tasks."check:format"]
+description = "Check Go formatting"
+run = 'files="$(git ls-files -z "*.go" | xargs -0 gofmt -l)"; test -z "$files" || { echo "$files"; exit 1; }'
+
+[tasks."check:vet"]
+description = "Vet Go"
+depends = ["build:luau"]
+run = "go vet ./..."
+
+[tasks."check:test"]
+description = "Run the Go tests (needs a database)"
+depends = ["build:luau"]
+run = "go test ./..."
+
+[tasks."check:types"]
+description = "Typecheck the frontend"
+run = "npm run types:check"
+
+[tasks."check:lint"]
+description = "Lint and format-check the frontend"
+run = "npm run check"
+
+[tasks.dist]
+description = "Build the release binaries and assets: dist/<arch>/hectic and dist/public, for ARCHES (default amd64 arm64)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+arches="${ARCHES:-amd64 arm64}"
+rm -rf dist
+npm run build
+mkdir -p dist
+cp -r public dist/public
+rm -f dist/public/hot
+platforms=()
+for arch in $arches; do platforms+=("linux/$arch"); done
+mise run build:luau "${platforms[@]}"
+for arch in $arches; do
+  case "$arch" in
+    amd64) target=x86_64-linux-musl ;;
+    arm64) target=aarch64-linux-musl ;;
+    *) echo "unsupported arch: $arch" >&2; exit 1 ;;
+  esac
+  # A static musl binary, so the image needs no libc; netgo and osusergo keep
+  # name lookups in Go, timetzdata carries the time zone database.
+  GOOS=linux GOARCH="$arch" CGO_ENABLED=1 CC="zig cc -target $target" CXX="zig c++ -target $target" \
+    go build -trimpath -tags netgo,osusergo,timetzdata -ldflags "-s -w -extldflags=-s" -o "dist/$arch/hectic" .
+done
+'''
+
+[tasks.package]
+description = "Make the release tarballs and checksums from dist/"
+depends = ["dist"]
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+version="${VERSION:-dev}"
+for dir in dist/*/; do
+  arch="$(basename "$dir")"
+  [ -f "dist/$arch/hectic" ] || continue
+  name="hectic-${version#v}-linux-${arch}"
+  mkdir -p "dist/$name"
+  cp "dist/$arch/hectic" README.md LICENSE.md .env.example "dist/$name/"
+  cp -r dist/public "dist/$name/public"
+  tar -czf "dist/$name.tar.gz" -C dist "$name"
+  rm -rf "dist/$name"
+  (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+done
+'''
+
+[tasks.image]
+description = "Build the container image for this machine from dist/"
+depends = ["dist"]
+env = { ARCHES = "{{ arch() | replace(from='x64', to='amd64') }}" }
+run = 'docker build -f Containerfile -t hectic:local .'

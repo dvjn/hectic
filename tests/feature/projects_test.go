@@ -53,7 +53,7 @@ func TestTheSeederLoadsTheExampleProjects(t *testing.T) {
 	client.AssertDatabaseHas("users", db.Values{"handle": "test"})
 	client.AssertDatabaseCount("projects", 5)
 	client.AssertDatabaseHas("projects", db.Values{"key": "SHOP", "config_version": 1})
-	// Time-boxes are work items of their own types, keyed and named on their own.
+	// Sprints, cycles and releases are work items of their own types, keyed and named on their own.
 	client.AssertDatabaseHas("work_items", db.Values{"title": "Sprint 1", "prefix": "SPRINT", "number": 1, "status": "done"})
 	client.AssertDatabaseHas("work_items", db.Values{"title": "Sprint 2", "prefix": "SPRINT", "number": 2, "status": "active"})
 	client.AssertDatabaseHas("work_items", db.Values{"title": "2.1", "prefix": "REL", "status": "shipped"})

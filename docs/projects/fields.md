@@ -105,7 +105,7 @@ In Lua it is a work item, or a list of them. The reference goes one way: the wor
 
 `choices` is a query for the work items its picker offers, such as `choices = { status = { "planned", "active" } }` for sprints still to come. Without it, the picker offers every work item of the `to` types. It only shapes the picker: a rule that refuses other work items belongs in a `before` hook.
 
-In queries it also takes a query on the work item it points to: `{ sprint = { status = "active" } }` finds work items in the active sprint. Sprints, releases and milestones are built this way; see [Time-Boxes](time-boxes.md).
+In queries it also takes a query on the work item it points to: `{ sprint = { status = "active" } }` finds work items in the active sprint. Sprints, releases and milestones are built this way; see [Planning](planning.md).
 
 ## Computed Fields
 

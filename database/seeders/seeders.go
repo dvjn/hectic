@@ -89,8 +89,9 @@ func database(ctx context.Context) error {
 		projects[project.Key] = project
 	}
 
-	// Each demo seeds its time-boxes, moves them to where their dates put
-	// them (start), then seeds the work, and may go on from there (then).
+	// Each demo seeds its sprints, cycles and releases, moves them to where
+	// their dates put them (start), then seeds the work, and may go on from
+	// there (then).
 	demos := []struct {
 		key   string
 		boxes []demoWorkItem
