@@ -358,8 +358,7 @@ func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64,
 	case g.Targets != nil:
 		found, err = actions.FindWorkItems(r, s.Project, g.Targets, user)
 	case len(to) > 0:
-		found, err = model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("type", to).OrderBy("id").Get(r)
-		found = slices.DeleteFunc(found, func(t models.WorkItem) bool { return !open(p.WorkflowFor(t.Type), t.Status) })
+		found, err = openOfTypes(r, s, to)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -389,6 +388,33 @@ func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64,
 		}
 	}
 	return found, rows, nil
+}
+
+// openOfTypes are the project's open work items of the given types.
+func openOfTypes(r *web.Request, s *scope.Project, types []string) ([]models.WorkItem, error) {
+	var conds []string
+	var args []any
+	for _, name := range types {
+		w := s.Config.Project.WorkflowFor(name)
+		if w == nil {
+			continue
+		}
+		var statuses []any
+		for _, st := range w.Statuses {
+			if open(w, st.Name) {
+				statuses = append(statuses, st.Name)
+			}
+		}
+		if len(statuses) > 0 {
+			conds = append(conds, "(type = ? and status in ("+strings.Repeat("?, ", len(statuses)-1)+"?))")
+			args = append(append(args, name), statuses...)
+		}
+	}
+	if len(conds) == 0 {
+		return nil, nil
+	}
+	return model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).
+		WhereRaw("("+strings.Join(conds, " or ")+")", args...).OrderBy("id").Get(r)
 }
 
 func open(w *engine.Workflow, status string) bool {
@@ -421,17 +447,20 @@ func trimStatuses(columns []group, view *engine.View, items []models.WorkItem) [
 // declared columns or lanes each run their `where` with the view's query;
 // a work item shows in the first one it matches.
 func declared(r *web.Request, s *scope.Project, view *engine.View, cols []engine.Column, user *models.User) ([]group, error) {
-	var out []group
-	for _, c := range cols {
-		found, err := actions.FindWorkItems(r, s.Project, append(slices.Clone(view.Query), c.Where...), user)
-		if err != nil {
-			return nil, err
-		}
-		ids := map[int64]bool{}
-		for _, t := range found {
-			ids[t.ID] = true
-		}
-		out = append(out, group{Label: c.Label, Statuses: c.Statuses, Drop: dropProps(c.Drop), match: func(t *models.WorkItem) bool { return ids[t.ID] }})
+	wheres := make([]engine.Query, len(cols))
+	for i, c := range cols {
+		wheres[i] = c.Where
+	}
+	first, err := actions.FirstMatches(r, s.Project, view.Query, wheres, user)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]group, len(cols))
+	for i, c := range cols {
+		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: dropProps(c.Drop), match: func(t *models.WorkItem) bool {
+			at, ok := first[t.ID]
+			return ok && at == i
+		}}
 	}
 	return out, nil
 }
