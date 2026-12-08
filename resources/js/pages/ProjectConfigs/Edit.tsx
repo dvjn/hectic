@@ -1,5 +1,5 @@
-import { router } from '@inertiajs/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useForm } from '@inertiajs/react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AppShell } from '@/layouts/AppShell';
 import { CodeEditor, type CodeEditorHandle } from '@/components/CodeEditor';
 import { mod } from '@/components/keys';
@@ -23,19 +23,17 @@ interface Props extends Shell {
 
 export default function Edit({ schema, source, version, broken, problems, ...shell }: Props) {
     const url = `/w/${shell.workspace.slug}/${schema.key}/config`;
-    const [text, setText] = useState(source);
-    const [saving, setSaving] = useState(false);
+    const form = useForm({ source });
+    const text = form.data.source;
     const editor = useRef<CodeEditorHandle>(null);
     const problemLines = useMemo(() => problems.map((p) => p.line), [problems]);
     const edited = text !== source;
     const changed = edited || problems.length > 0;
 
-    useEffect(() => setText(source), [source]);
+    useEffect(() => form.setData('source', source), [source]);
 
     const save = () => {
-        if (saving) return;
-        setSaving(true);
-        router.put(url, { source: text }, { preserveScroll: true, onFinish: () => setSaving(false) });
+        if (!form.processing) form.put(url, { preserveScroll: true });
     };
 
     return (
@@ -43,7 +41,7 @@ export default function Edit({ schema, source, version, broken, problems, ...she
             shell={shell}
             title="Configuration"
             actions={
-                <Button variant="primary" hint={`${mod} S`} onClick={save} disabled={saving || !changed}>
+                <Button variant="primary" hint={`${mod} S`} onClick={save} disabled={form.processing || !changed}>
                     Save
                 </Button>
             }
@@ -82,7 +80,7 @@ export default function Edit({ schema, source, version, broken, problems, ...she
                         ref={editor}
                         label="Configuration source"
                         value={text}
-                        onChange={setText}
+                        onChange={(v) => form.setData('source', v)}
                         onSave={save}
                         problemLines={problemLines}
                     />

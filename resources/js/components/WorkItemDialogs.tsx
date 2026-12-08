@@ -1,7 +1,7 @@
-import { router } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
-import { FieldInput, refOptions, toInput } from './FieldInput';
+import { FieldInput, refOptions, refsIn, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
 import { Picker } from './ui/combobox';
@@ -38,21 +38,27 @@ export function NewWorkItemDialog({
     action: string;
     draft?: NewWorkItemDraft;
 }) {
-    const [type, setType] = useState(schema.types[0]?.name ?? '');
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
-    const [parent, setParent] = useState<string | null>(null);
+    const form = useForm({
+        type: schema.types[0]?.name ?? '',
+        title: '',
+        description: '',
+        parent_id: null as number | null,
+    });
+    // Field values stay out of the form's data: its types can't take Json.
     const [fields, setFields] = useState<Record<string, Json>>({});
-    const [errors, setErrors] = useState<Record<string, string>>({});
+    const errors = form.errors as Record<string, string>;
+    const { type } = form.data;
 
     useEffect(() => {
         if (open) {
-            setType(draft?.type ?? schema.types[0]?.name ?? '');
-            setTitle(draft?.title ?? '');
-            setDescription('');
-            setParent(draft?.parent_id ? String(draft.parent_id) : null);
+            form.setData({
+                type: draft?.type ?? schema.types[0]?.name ?? '',
+                title: draft?.title ?? '',
+                description: '',
+                parent_id: draft?.parent_id ?? null,
+            });
             setFields(draft?.fields ?? {});
-            setErrors({});
+            form.clearErrors();
         }
     }, [open, draft, schema]);
 
@@ -63,17 +69,12 @@ export function NewWorkItemDialog({
     const hasParent = schema.types.some((t) => t.children.includes(type));
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        router.post(
-            action,
-            {
-                type,
-                title,
-                description,
-                parent_id: parent ? Number(parent) : null,
-                fields: Object.fromEntries(Object.entries(fields).filter(([k]) => shown.some((f) => f.name === k))),
-            },
-            { preserveScroll: true, onError: setErrors, onSuccess: onClose },
-        );
+        if (form.processing) return;
+        form.transform((d) => ({
+            ...d,
+            fields: Object.fromEntries(Object.entries(fields).filter(([k]) => shown.some((f) => f.name === k))),
+        }));
+        form.post(action, { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
@@ -84,23 +85,35 @@ export function NewWorkItemDialog({
         >
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <Field label="Title" error={errors.title}>
-                    <TextInput data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <TextInput
+                        data-autofocus
+                        value={form.data.title}
+                        onChange={(e) => form.setData('title', e.target.value)}
+                    />
                 </Field>
                 {types.length > 1 && (
                     <Field label="Type" error={errors.type}>
                         <Select
                             options={types.map((t) => ({ value: t.name, label: t.label }))}
                             value={type}
-                            onChange={(v) => v && setType(v)}
+                            onChange={(v) => v && form.setData('type', v)}
                         />
                     </Field>
                 )}
                 <Field label="Description" error={errors.description}>
-                    <TextArea value={description} onChange={(e) => setDescription(e.target.value)} />
+                    <TextArea
+                        value={form.data.description}
+                        onChange={(e) => form.setData('description', e.target.value)}
+                    />
                 </Field>
                 {hasParent && (
                     <Field label="Parent" error={errors.parent}>
-                        <ParentInput type={type} value={parent} onChange={setParent} known={items} />
+                        <ParentInput
+                            type={type}
+                            value={form.data.parent_id === null ? null : String(form.data.parent_id)}
+                            onChange={(v) => form.setData('parent_id', v === null ? null : Number(v))}
+                            known={items}
+                        />
                     </Field>
                 )}
                 {shown.map((f) => (
@@ -116,7 +129,7 @@ export function NewWorkItemDialog({
                 ))}
                 {errors.change && <p className="text-danger">{errors.change}</p>}
                 <div className="flex justify-end">
-                    <Button type="submit" variant="primary" hint="↵">
+                    <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
                         Create
                     </Button>
                 </div>
@@ -181,37 +194,33 @@ export function MoveDialog({
     action: (item: WorkItem) => string;
     view?: string;
 }) {
-    const [via, setVia] = useState('');
-    const [comment, setComment] = useState('');
+    const form = useForm({ to: '', via: '', comment: '', view: view ?? '' });
     const [fields, setFields] = useState<Record<string, Json>>({});
-    const [errors, setErrors] = useState<Record<string, string>>({});
+    const errors = form.errors as Record<string, string>;
+    const { via, comment } = form.data;
 
     useEffect(() => {
-        setVia(move?.options[0]?.name ?? '');
-        setComment('');
-        setErrors({});
-        if (move) {
-            const initial: Record<string, Json> = {};
-            for (const f of schema.fields) {
-                if (move.options.some((t) => moveForm(t, move.item).includes(f.name))) {
-                    initial[f.name] = toInput(f, move.item.fields[f.name]) as Json;
-                }
+        form.clearErrors();
+        if (!move) return;
+        const initial: Record<string, Json> = {};
+        for (const f of schema.fields) {
+            if (move.options.some((t) => moveForm(t, move.item).includes(f.name))) {
+                initial[f.name] = toInput(f, move.item.fields[f.name]) as Json;
             }
-            setFields(initial);
         }
+        form.setData({ to: move.to, via: move.options[0]?.name ?? '', comment: '', view: view ?? '' });
+        setFields(initial);
     }, [move, schema]);
 
     const transition = move ? (move.options.find((t) => t.name === via) ?? move.options[0]) : undefined;
     const title = move ? transition?.label || `Move to ${statusLabel(schema, move.item.type, move.to)}` : '';
+    const known = move ? [...items, ...refsIn(move.item)] : items;
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!move) return;
-        router.post(
-            action(move.item),
-            { to: move.to, via: transition?.name ?? '', comment, fields, ...(view ? { view } : {}) },
-            { preserveScroll: true, onError: setErrors, onSuccess: onClose },
-        );
+        if (!move || form.processing) return;
+        form.transform((d) => ({ ...d, via: transition?.name ?? '', fields }));
+        form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
@@ -231,7 +240,7 @@ export function MoveDialog({
                                         t.label || t.name || `Move to ${statusLabel(schema, move.item.type, move.to)}`,
                                 }))}
                                 value={via}
-                                onChange={(v) => setVia(v ?? '')}
+                                onChange={(v) => form.setData('via', v ?? '')}
                             />
                         </Field>
                     )}
@@ -242,7 +251,7 @@ export function MoveDialog({
                                     <TextArea
                                         data-autofocus
                                         value={comment}
-                                        onChange={(e) => setComment(e.target.value)}
+                                        onChange={(e) => form.setData('comment', e.target.value)}
                                     />
                                 </Field>
                             );
@@ -256,7 +265,7 @@ export function MoveDialog({
                                     value={display(fields[name], f.kind, members)}
                                     onChange={(v) => setFields({ ...fields, [name]: v as Json })}
                                     members={members}
-                                    known={items}
+                                    known={known}
                                 />
                             </Field>
                         );
@@ -265,7 +274,7 @@ export function MoveDialog({
                         <p className="text-danger">{errors.status ?? errors.change}</p>
                     )}
                     <div className="flex justify-end">
-                        <Button type="submit" variant="primary" hint="↵">
+                        <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
                             {title}
                         </Button>
                     </div>

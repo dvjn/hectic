@@ -169,6 +169,15 @@ export function refOptions(items: WorkItemRef[]) {
         .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
 }
 
+// The work items a work item's fields point to, as refs.
+export function refsIn(item: { fields: Record<string, unknown> }): WorkItemRef[] {
+    return Object.values(item.fields).flatMap((v) =>
+        (Array.isArray(v) ? v : [v]).filter(
+            (x): x is WorkItemRef => typeof x === 'object' && x !== null && 'key' in x && 'title' in x,
+        ),
+    );
+}
+
 /** A field's value as text, for cards, rows and read-only places. */
 export function showValue(field: Field | undefined, value: unknown): string {
     if (value === null || value === undefined) return '';
