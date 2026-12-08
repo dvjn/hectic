@@ -104,8 +104,9 @@ export function FieldInput({
                 </div>
             );
         }
-        default:
-            return <p className="text-mute">Not editable yet</p>;
+        case 'computed':
+            // Computed fields are read-only; their places show the value instead.
+            return null;
     }
 }
 
