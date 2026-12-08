@@ -296,3 +296,53 @@ return h.project {
 		AssertProp("board.columns.3.label", "Active").
 		AssertPropMissing("board.columns.4")
 }
+
+func TestDeclaredColumnsHoldEachWorkItemOnceInTheFirstItMatches(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { story = { label = "Story" } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "doing", label = "Doing" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+  },
+  views = {
+    board = h.view {
+      label = "Board",
+      layout = "board",
+      query = { status = { "todo", "doing" } },
+      columns = {
+        { label = "Urgent", where = { tags = "urgent" } },
+        { label = "Open", where = { status = { "todo", "doing" } } },
+      },
+    },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := kanban{client: client, project: project, user: &user}
+	urgent := k.create(t, actions.NewWorkItem{Type: "story", Title: "Urgent", Tags: []string{"urgent"}})
+	plain := k.create(t, actions.NewWorkItem{Type: "story", Title: "Plain"})
+	done := k.create(t, actions.NewWorkItem{Type: "story", Title: "Done", Tags: []string{"urgent"}})
+	if err := actions.TransitionWorkItem(ctx, project, &user, done, actions.Move{To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/w/"+workspace.Slug+"/APP/views/board").
+		AssertOK().
+		AssertProp("board.cells.0.0", []any{float64(urgent.ID)}).
+		AssertProp("board.cells.0.1", []any{float64(plain.ID)})
+}

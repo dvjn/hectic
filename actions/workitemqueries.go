@@ -72,6 +72,41 @@ func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Quer
 	return b.OrderByDesc("id").Limit(limit).Get(ctx)
 }
 
+// FirstMatches runs q once and says, for each work item it finds, the index of
+// the first of wheres it also matches, or -1 for none: which column of a board
+// a work item goes in, in one query for all of them.
+func FirstMatches(ctx context.Context, project *models.Project, q engine.Query, wheres []engine.Query, viewer *models.User) (map[int64]int, error) {
+	base, args, err := workItemConditions(ctx, project, q, viewer)
+	if err != nil {
+		return nil, err
+	}
+	var cases strings.Builder
+	var caseArgs []any
+	cases.WriteString("case")
+	for i, w := range wheres {
+		cond, a, err := workItemConditions(ctx, project, w, viewer)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&cases, " when %s then %d", cond, i)
+		caseArgs = append(caseArgs, a...)
+	}
+	cases.WriteString(" else -1 end")
+	type row struct {
+		ID    int64 `db:"id"`
+		First int   `db:"first"`
+	}
+	rows, err := db.Select[row](ctx, "select id, "+cases.String()+" as first from work_items where "+base, append(caseArgs, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]int, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.First
+	}
+	return out, nil
+}
+
 // ProjectTags are the tags the project's work items use, in order.
 func ProjectTags(ctx context.Context, project *models.Project) ([]string, error) {
 	return db.Select[string](ctx, "select distinct jsonb_array_elements_text(tags) as tag from work_items where project_id = ? order by tag", project.ID)
