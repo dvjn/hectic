@@ -204,7 +204,33 @@ func TestWorkItemPickersOfferTheirChoices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.ActingAs(&user).Get(fmt.Sprintf("/w/%s/APP/items/%s", workspaceRow.Slug, story.Key(project))).
+	page := fmt.Sprintf("/w/%s/APP/items/%s", workspaceRow.Slug, story.Key(project))
+	tags := []string{"web", "urgent"}
+	if err := actions.UpdateWorkItem(ctx, project, &user, story, actions.WorkItemEdit{Tags: &tags}); err != nil {
+		t.Fatal(err)
+	}
+	k.create(t, actions.NewWorkItem{Type: "story", Title: "Pay", Tags: []string{"web"}})
+	client.ActingAs(&user).Get(page).
 		AssertOK().
-		AssertProp("choices.sprint", []any{float64(next.ID)})
+		AssertProp("tags", []any{"urgent", "web"}).
+		AssertPropMissing("matches")
+	client.ActingAs(&user).Get(page+"?pick=field:sprint&q=").
+		ReloadOnly("matches").
+		AssertProp("matches.pick", "field:sprint").
+		AssertProp("matches.items.0.id", float64(next.ID)).
+		AssertProp("matches.items.0.status", "To Do").
+		AssertPropMissing("matches.items.1").
+		AssertPropMissing("item")
+	later := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Launch"})
+	client.ActingAs(&user).Get(page+"?pick=field:sprint&q=laun").
+		ReloadOnly("matches").
+		AssertProp("matches.items.0.id", float64(later.ID)).
+		AssertPropMissing("matches.items.1")
+	client.ActingAs(&user).Get(page+"?pick=field:sprint&q=sprint-2").
+		ReloadOnly("matches").
+		AssertProp("matches.items.0.id", float64(next.ID)).
+		AssertPropMissing("matches.items.1")
+	client.ActingAs(&user).Get(page + "?pick=field:nope&q=").
+		ReloadOnly("matches").
+		AssertPropMissing("matches.items.0")
 }

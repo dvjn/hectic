@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/engine"
@@ -55,6 +56,25 @@ func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Quer
 		b = b.Limit(opts.Limit)
 	}
 	return b.Get(ctx)
+}
+
+// SearchWorkItems is FindWorkItems narrowed to the work items whose key or title
+// contains text, newest first, cut at limit.
+func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Query, text string, viewer *models.User, limit int) ([]models.WorkItem, error) {
+	b, err := workItemQuery(ctx, project, q, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if text = strings.TrimSpace(text); text != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
+		b = b.WhereRaw("(title ilike ? or coalesce(nullif(prefix, ''), ?) || '-' || number ilike ?)", like, project.Key, like)
+	}
+	return b.OrderByDesc("id").Limit(limit).Get(ctx)
+}
+
+// ProjectTags are the tags the project's work items use, in order.
+func ProjectTags(ctx context.Context, project *models.Project) ([]string, error) {
+	return db.Select[string](ctx, "select distinct jsonb_array_elements_text(tags) as tag from work_items where project_id = ? order by tag", project.ID)
 }
 
 // sortExpr is what a sort key orders by: select options in their declared

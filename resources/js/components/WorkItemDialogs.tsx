@@ -1,13 +1,14 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
-import { FieldInput, toInput } from './FieldInput';
+import { FieldInput, refOptions, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
 import { Picker } from './ui/combobox';
 import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
+import { useWorkItemSearch } from './useWorkItemSearch';
 
 // A work item to create: of one of `types` (every type when left out), starting
 // with the fields and parent of where it was started.
@@ -32,6 +33,7 @@ export function NewWorkItemDialog({
     onClose: () => void;
     schema: Schema;
     members: UserRef[];
+    // Work items the page already has, to show prefilled ids by.
     items: WorkItemRef[];
     action: string;
     draft?: NewWorkItemDraft;
@@ -58,7 +60,7 @@ export function NewWorkItemDialog({
     const shown = fieldsFor(schema, type, workflowFor(schema, type)?.initial ?? '').filter(
         (f) => f.kind !== 'computed',
     );
-    const parents = items.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(type));
+    const hasParent = schema.types.some((t) => t.children.includes(type));
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         router.post(
@@ -96,23 +98,19 @@ export function NewWorkItemDialog({
                 <Field label="Description" error={errors.description}>
                     <TextArea value={description} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
-                {parents.length > 0 && (
+                {hasParent && (
                     <Field label="Parent" error={errors.parent}>
-                        <Picker
-                            options={parents.map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }))}
-                            value={parent}
-                            onChange={setParent}
-                        />
+                        <ParentInput type={type} value={parent} onChange={setParent} known={items} />
                     </Field>
                 )}
                 {shown.map((f) => (
                     <Field key={f.name} label={f.label + (f.required ? ' *' : '')} error={errors[`fields.${f.name}`]}>
                         <FieldInput
                             field={f}
-                            value={display(fields[f.name], f.kind, members, items)}
+                            value={display(fields[f.name], f.kind, members)}
                             onChange={(v) => setFields({ ...fields, [f.name]: v as Json })}
                             members={members}
-                            candidates={items}
+                            known={items}
                         />
                     </Field>
                 ))}
@@ -127,12 +125,36 @@ export function NewWorkItemDialog({
     );
 }
 
-/** Input values (ids) back in display form, so the editors show them. */
-function display(v: unknown, kind: string, members: UserRef[], items: WorkItemRef[]): unknown {
-    if (kind !== 'user' && kind !== 'work_item') return v;
-    const pool: { id: number }[] = kind === 'user' ? members : items;
-    if (Array.isArray(v)) return v.map((id) => pool.find((x) => x.id === id)).filter(Boolean);
-    return typeof v === 'number' ? pool.find((x) => x.id === v) : null;
+/** User ids back in display form, so the editor shows them. Work item inputs take ids. */
+function display(v: unknown, kind: string, members: UserRef[]): unknown {
+    if (kind !== 'user') return v;
+    if (Array.isArray(v)) return v.map((id) => members.find((x) => x.id === id)).filter(Boolean);
+    return typeof v === 'number' ? members.find((x) => x.id === v) : null;
+}
+
+/** Picks a parent for a work item of `type`, searching the server. */
+export function ParentInput({
+    type,
+    value,
+    onChange,
+    known = [],
+}: {
+    type: string;
+    value: string | null;
+    onChange: (v: string | null) => void;
+    known?: WorkItemRef[];
+}) {
+    const search = useWorkItemSearch(`parent:${type}`);
+    const held = [...known, ...search.items].filter((t) => String(t.id) === value);
+    return (
+        <Picker
+            search={search}
+            options={refOptions(search.items)}
+            selected={refOptions(held.slice(0, 1))}
+            value={value}
+            onChange={onChange}
+        />
+    );
 }
 
 export interface PendingMove {
@@ -231,10 +253,10 @@ export function MoveDialog({
                             <Field key={name} label={f.label} error={errors[`fields.${name}`]}>
                                 <FieldInput
                                     field={f}
-                                    value={display(fields[name], f.kind, members, items)}
+                                    value={display(fields[name], f.kind, members)}
                                     onChange={(v) => setFields({ ...fields, [name]: v as Json })}
                                     members={members}
-                                    candidates={items}
+                                    known={items}
                                 />
                             </Field>
                         );

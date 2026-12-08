@@ -15,9 +15,9 @@ import {
 } from '@/components/schema';
 import { useKeys } from '@/components/keys';
 import { lastView } from '@/components/lastView';
-import { MoveDialog, type PendingMove } from '@/components/WorkItemDialogs';
+import { MoveDialog, ParentInput, type PendingMove } from '@/components/WorkItemDialogs';
 import { Button } from '@/components/ui/button';
-import { MultiPicker, Picker } from '@/components/ui/combobox';
+import { MultiPicker } from '@/components/ui/combobox';
 import { ConfirmDialog, Modal } from '@/components/ui/dialog';
 import { Field as Row } from '@/components/ui/field';
 import { focusRing } from '@/components/ui/styles';
@@ -43,16 +43,13 @@ interface Props extends Shell {
     schema: Schema;
     item: WorkItem;
     computed: Record<string, { value: unknown; error?: string }>;
-    history: Change[];
-    candidates: WorkItemRef[];
+    // Changes, newest first, and the work items their diffs name.
+    history: { changes: Change[]; items: WorkItemRef[] };
     members: UserRef[];
     tags: string[];
 }
 
-export default function Show({ schema, item, computed, history, candidates: others, members, tags, ...shell }: Props) {
-    const candidates = [...shell.targets, ...others].filter(
-        (t, i, all) => t.id !== item.id && all.findIndex((x) => x.id === t.id) === i,
-    );
+export default function Show({ schema, item, computed, history, members, tags, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const url = `${base}/items/${item.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -127,7 +124,8 @@ export default function Show({ schema, item, computed, history, candidates: othe
         );
 
     const parentUrl = item.parent ? `${base}/items/${item.parent.key}` : '';
-    const parents = candidates.filter((t) => schema.types.find((x) => x.name === t.type)?.children.includes(item.type));
+    const hasParent = schema.types.some((t) => t.children.includes(item.type));
+    const known = refsIn(item);
     const fields = fieldsFor(schema, item.type, item.status);
 
     return (
@@ -183,13 +181,7 @@ export default function Show({ schema, item, computed, history, candidates: othe
             }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
-            <CommandDialog
-                command={running}
-                onClose={() => setRunning(null)}
-                members={members}
-                candidates={candidates}
-                run={run}
-            />
+            <CommandDialog command={running} onClose={() => setRunning(null)} members={members} run={run} />
             <div className="flex min-h-full">
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
@@ -263,17 +255,18 @@ export default function Show({ schema, item, computed, history, candidates: othe
 
                     <h2 className="mt-2 border-b border-line pb-1 font-semibold">Activity</h2>
                     <ol className="flex flex-col gap-3">
-                        {history.map((c) => (
-                            <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, candidates)} />
+                        {history.changes.map((c) => (
+                            <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history.items)} />
                         ))}
                     </ol>
                 </section>
 
                 <aside className="flex w-80 flex-none flex-col gap-4 p-4">
-                    {parents.length > 0 && (
+                    {hasParent && (
                         <Row label="Parent" error={errors.parent}>
-                            <Picker
-                                options={parents.map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}` }))}
+                            <ParentInput
+                                type={item.type}
+                                known={item.parent ? [item.parent] : []}
                                 value={item.parent ? String(item.parent.id) : null}
                                 onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
                             />
@@ -312,13 +305,7 @@ export default function Show({ schema, item, computed, history, candidates: othe
                                         }
                                     />
                                 ) : (
-                                    <FieldEditor
-                                        field={f}
-                                        item={item}
-                                        members={members}
-                                        candidates={candidates}
-                                        save={save}
-                                    />
+                                    <FieldEditor field={f} item={item} members={members} save={save} />
                                 )}
                             </Row>
                         ),
@@ -331,7 +318,7 @@ export default function Show({ schema, item, computed, history, candidates: othe
                 onClose={() => setPending(null)}
                 schema={schema}
                 members={members}
-                items={candidates}
+                items={known}
                 action={() => `${url}/moves`}
             />
         </AppShell>
@@ -345,13 +332,11 @@ function FieldEditor({
     field,
     item,
     members,
-    candidates,
     save,
 }: {
     field: Field;
     item: WorkItem;
     members: UserRef[];
-    candidates: WorkItemRef[];
     save: (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) => void;
 }) {
     const stored = item.fields[field.name];
@@ -401,7 +386,6 @@ function FieldEditor({
                 field={field}
                 value={deferred ? value : stored}
                 members={members}
-                candidates={candidates}
                 onChange={(v) => (deferred ? setValue(v) : send(v))}
             />
         </div>
@@ -604,13 +588,11 @@ function CommandDialog({
     command,
     onClose,
     members,
-    candidates,
     run,
 }: {
     command: Command | null;
     onClose: () => void;
     members: UserRef[];
-    candidates: WorkItemRef[];
     run: (name: string, input: Json, onError: (e: Record<string, string>) => void) => void;
 }) {
     const [value, setValue] = useState<unknown>(null);
@@ -638,7 +620,7 @@ function CommandDialog({
                             value={value}
                             onChange={(v) => setValue(asDisplay(input, v))}
                             members={members}
-                            candidates={candidates}
+                            pick={`input:${command.name}`}
                         />
                     </Row>
                     {errors.change && <p className="text-danger">{errors.change}</p>}
@@ -653,9 +635,18 @@ function CommandDialog({
     );
 }
 
+// The work items a work item's fields point to, as refs.
+function refsIn(item: WorkItem): WorkItemRef[] {
+    return Object.values(item.fields).flatMap((v) =>
+        (Array.isArray(v) ? v : [v]).filter(
+            (x): x is WorkItemRef => typeof x === 'object' && x !== null && 'key' in x && 'title' in x,
+        ),
+    );
+}
+
 // An editor's output (ids) in the form it reads back: { id } objects.
 function asDisplay(field: Field, v: unknown): unknown {
-    if (field.kind !== 'user' && field.kind !== 'work_item') return v;
+    if (field.kind !== 'user') return v;
     if (Array.isArray(v)) return v.map((id) => ({ id }));
     return typeof v === 'number' ? { id: v } : null;
 }

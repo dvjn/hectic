@@ -10,7 +10,7 @@ export interface WorkItemRef {
     key: string;
     title: string;
     type?: string;
-    // A status label, on the targets work item fields pick from.
+    // A status label, on the work items pickers offer.
     status?: string;
 }
 
@@ -101,9 +101,6 @@ export interface Shell {
     projects: { key: string; name: string }[];
     current: string;
     views: ViewLink[];
-    targets: WorkItemRef[];
-    // Per work item field with a choices query: the work item ids its picker offers.
-    choices: Record<string, number[]>;
 }
 
 export interface SharedProps {

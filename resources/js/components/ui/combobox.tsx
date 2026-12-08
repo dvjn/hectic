@@ -15,6 +15,7 @@ import {
     ComboboxList,
     ComboboxValue,
 } from '@ui-sdk/react/combobox';
+import type { Search } from '../useWorkItemSearch';
 import type { Option } from './select';
 import { control, fade, focusRing, item, popup } from './styles';
 
@@ -29,7 +30,15 @@ function Item({ o }: { o: Option }) {
     );
 }
 
-function List({ options, onCreate }: { options: Option[]; onCreate?: (query: string) => void }) {
+function List({
+    options,
+    onCreate,
+    search,
+}: {
+    options: Option[];
+    onCreate?: (query: string) => void;
+    search?: Search;
+}) {
     const groups: { label: string; options: Option[] }[] = [];
     for (const o of options) {
         const last = groups.at(-1);
@@ -38,7 +47,11 @@ function List({ options, onCreate }: { options: Option[]; onCreate?: (query: str
     }
     return (
         <ComboboxContent className={`${popup} ${fade} max-h-(--available-height) min-w-(--anchor-width) overflow-auto`}>
-            {!onCreate && <ComboboxEmpty className="px-2 py-1.5 text-mute">Nothing matches.</ComboboxEmpty>}
+            {!onCreate && (
+                <ComboboxEmpty className="px-2 py-1.5 text-mute">
+                    {search?.status === 'loading' ? 'Searching…' : 'Nothing matches.'}
+                </ComboboxEmpty>
+            )}
             <ComboboxList>
                 {groups.map((g) => (
                     <ComboboxGroup key={g.label}>
@@ -70,6 +83,24 @@ function List({ options, onCreate }: { options: Option[]; onCreate?: (query: str
     );
 }
 
+// With a search, the server matches what's typed and the list shows its results
+// as they are; opening the list loads the first ones.
+function searching(search?: Search) {
+    if (!search) return {};
+    return {
+        filter: false as const,
+        status: search.status,
+        onQueryChange: (q: string, details: { reason: string; composing?: boolean }) => {
+            if (details.reason === 'input-change') search.setQuery(q, { composing: details.composing });
+        },
+        onOpenChange: (open: boolean) => {
+            if (!open) return;
+            if (search.query === '') search.reload();
+            else search.setQuery('');
+        },
+    };
+}
+
 /** Search a long list and pick one, such as a person or a work item. */
 export function Picker({
     options,
@@ -77,18 +108,28 @@ export function Picker({
     onChange,
     placeholder = 'Search…',
     label,
+    search,
+    selected = [],
 }: {
     options: Option[];
     value: string | null;
     onChange: (value: string | null) => void;
     placeholder?: string;
     label?: string;
+    search?: Search;
+    /** Labels for values the options may not hold, such as a search's current value. */
+    selected?: Option[];
 }) {
-    const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+    const labelOf = (v: string) => [...options, ...selected].find((o) => o.value === v)?.label ?? v;
     return (
-        <Combobox value={value} onValueChange={(v) => onChange((v as string | null) ?? null)} itemToLabel={labelOf}>
+        <Combobox
+            value={value}
+            onValueChange={(v) => onChange((v as string | null) ?? null)}
+            itemToLabel={labelOf}
+            {...searching(search)}
+        >
             <ComboboxInput aria-label={label} placeholder={placeholder} className={control} />
-            <List options={options} />
+            <List options={options} search={search} />
         </Combobox>
     );
 }
@@ -101,6 +142,8 @@ export function MultiPicker({
     placeholder = 'Add…',
     label,
     create = false,
+    search,
+    selected = [],
 }: {
     options: Option[];
     value: string[];
@@ -109,10 +152,19 @@ export function MultiPicker({
     label?: string;
     /** Also offer the typed text as a new value. */
     create?: boolean;
+    search?: Search;
+    /** Labels for values the options may not hold, such as a search's current value. */
+    selected?: Option[];
 }) {
-    const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+    const labelOf = (v: string) => [...options, ...selected].find((o) => o.value === v)?.label ?? v;
     return (
-        <Combobox multiple value={value} onValueChange={(v) => onChange((v as string[]) ?? [])} itemToLabel={labelOf}>
+        <Combobox
+            multiple
+            value={value}
+            onValueChange={(v) => onChange((v as string[]) ?? [])}
+            itemToLabel={labelOf}
+            {...searching(search)}
+        >
             <ComboboxChips className="flex min-h-control flex-wrap items-center gap-1 border border-line bg-bg px-1 py-0.5 focus-within:outline-2 focus-within:outline-solid focus-within:-outline-offset-2 focus-within:outline-accent">
                 <ComboboxValue>
                     {(state) =>
@@ -141,6 +193,7 @@ export function MultiPicker({
             </ComboboxChips>
             <List
                 options={options}
+                search={search}
                 onCreate={create ? (q) => q && !value.includes(q) && onChange([...value, q]) : undefined}
             />
         </Combobox>

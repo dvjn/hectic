@@ -99,96 +99,14 @@ func Shell(r *web.Request, workspace *models.Workspace, open *Project) (inertia.
 		"projects":  list,
 		"current":   "",
 		"views":     []map[string]any{},
-		"targets":   []map[string]any{},
-		"choices":   map[string][]int64{},
 	}
 	if open != nil {
 		props["current"] = open.Project.Key
 		if open.Config != nil {
 			props["views"] = viewLinks(Views(open.Config.Project))
-			targets, err := Targets(r, open.Project, open.Config.Project)
-			if err != nil {
-				return nil, err
-			}
-			props["targets"] = targets
-			choices, err := Choices(r, open.Project, open.Config.Project)
-			if err != nil {
-				return nil, err
-			}
-			props["choices"] = choices
 		}
 	}
 	return props, nil
-}
-
-// Choices are the work items each work item field with a choices query offers, by
-// field name. Fields without one offer every target of their types.
-func Choices(r *web.Request, project *models.Project, p *engine.Project) (map[string][]int64, error) {
-	out := map[string][]int64{}
-	for _, f := range p.Fields {
-		if f.Kind != engine.WorkItemKind || f.Choices == nil {
-			continue
-		}
-		q := f.Choices
-		if len(f.To) > 0 {
-			types := make([]any, len(f.To))
-			for i, t := range f.To {
-				types[i] = t
-			}
-			q = append(engine.Query{{Key: "type", Op: "in", Values: types}}, q...)
-		}
-		found, err := actions.FindWorkItems(r, project, q, models.CurrentUser(r))
-		if err != nil {
-			return nil, err
-		}
-		ids := make([]int64, len(found))
-		for i, t := range found {
-			ids[i] = t.ID
-		}
-		out[f.Name] = ids
-	}
-	return out, nil
-}
-
-// Targets are the work items work item fields can point to by type (sprints,
-// milestones, epics), for their pickers, in their workflow's status order:
-// each with its status label, to group by.
-func Targets(r *web.Request, project *models.Project, p *engine.Project) ([]map[string]any, error) {
-	var types []string
-	for _, f := range p.Fields {
-		if f.Kind == engine.WorkItemKind {
-			for _, t := range f.To {
-				if !slices.Contains(types, t) {
-					types = append(types, t)
-				}
-			}
-		}
-	}
-	out := []map[string]any{}
-	if len(types) == 0 {
-		return out, nil
-	}
-	found, err := model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereIn("type", types).OrderBy("id").Get(r)
-	if err != nil {
-		return nil, err
-	}
-	position := func(t models.WorkItem) int {
-		if w := p.WorkflowFor(t.Type); w != nil {
-			return slices.IndexFunc(w.Statuses, func(st engine.Status) bool { return st.Name == t.Status })
-		}
-		return 0
-	}
-	slices.SortStableFunc(found, func(a, b models.WorkItem) int { return cmp.Compare(position(a), position(b)) })
-	for _, t := range found {
-		label := t.Status
-		if w := p.WorkflowFor(t.Type); w != nil {
-			if i := position(t); i >= 0 {
-				label = w.Statuses[i].Label
-			}
-		}
-		out = append(out, map[string]any{"id": t.ID, "key": t.Key(project), "title": t.Title, "type": t.Type, "status": label})
-	}
-	return out, nil
 }
 
 // Fail sends a change the project's rules refused back to its form, with

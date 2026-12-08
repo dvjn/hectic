@@ -87,9 +87,16 @@ export default function Show({ view, schema, members, items, board, sections, ..
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
     const [choosing, setChoosing] = useState<{ item: WorkItem; plan: Plan } | null>(null);
+    // Work items the page shows, to show prefilled ids in the New dialog by.
     const refs = useMemo(
-        () => [...shell.targets, ...items.map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type }))],
-        [shell.targets, items],
+        () =>
+            [...items, ...(sections ?? []).flatMap((x) => (x.item ? [x.item] : []))].map((t) => ({
+                id: t.id,
+                key: t.key,
+                title: t.title,
+                type: t.type,
+            })),
+        [items, sections],
     );
     const firstType =
         schema.types.find((t) => items.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
