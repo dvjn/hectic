@@ -74,10 +74,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func render(r *web.Request, s *scope.Project, source string, problems []engine.Problem) *web.Response {
-	props, err := scope.Shell(r, s.Workspace, s)
-	if err != nil {
-		return web.Fail(err)
-	}
+	props := inertia.Props{}
 	list := make([]map[string]any, len(problems))
 	for i, p := range problems {
 		list[i] = map[string]any{"line": p.Line, "path": p.Path, "message": p.Message}

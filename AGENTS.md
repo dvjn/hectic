@@ -70,6 +70,7 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 
 - Pages read and write through Inertia: page visits, `router` calls and forms. Data a page loads on demand is an `inertia.Optional` prop that the client fetches with `router.reload({ only, data, preserveUrl: true })`.
 - Page props that cost a query are `inertia.Lazy`, so a partial reload runs only the props it asks for.
+- The sidebar's props are shared by `scope.Workspace` and `scope.Locate` with `inertia.Share`; `AppShell` reads them from the page, and handlers add only the page's own props.
 - Send a page only what it shows. Work item pickers search the `matches` prop (`scope.Matches`, `useWorkItemSearch`) and hold just their current values.
 - Filter, de-duplicate and group in SQL, in one query per page section; Go code works on the rows that query returns.
 - Forms use `useForm`, with the submit button disabled while `processing`. Inline field edits save with `router.patch`.

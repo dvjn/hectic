@@ -49,10 +49,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	props, err := scope.Shell(r, s.Workspace, s)
-	if err != nil {
-		return web.Fail(err)
-	}
+	props := inertia.Props{}
 	props["schema"] = scope.Schema(s.Config.Project)
 	props["item"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
 		rows, err := scope.WorkItems(ctx, s.Project, s.Config.Project, []models.WorkItem{*item})

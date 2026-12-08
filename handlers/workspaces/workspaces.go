@@ -43,9 +43,5 @@ func Show(r *web.Request) *web.Response {
 		return web.Redirect("/w/" + workspace.Slug + "/" + first.Key)
 	}
 
-	shell, err := scope.Shell(r, workspace, nil)
-	if err != nil {
-		return web.Fail(err)
-	}
-	return inertia.Render("Workspaces/Show", shell)
+	return inertia.Render("Workspaces/Show")
 }

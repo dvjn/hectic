@@ -213,6 +213,9 @@ func TestWorkItemPickersOfferTheirChoices(t *testing.T) {
 	client.ActingAs(&user).Get(page).
 		AssertOK().
 		AssertProp("tags", []any{"urgent", "web"}).
+		AssertProp("current", "APP").
+		AssertProp("projects.0.key", "APP").
+		AssertProp("views.0.name", "board").
 		AssertPropMissing("matches")
 	client.ActingAs(&user).Get(page+"?pick=field:sprint&q=").
 		ReloadOnly("matches").
@@ -220,7 +223,8 @@ func TestWorkItemPickersOfferTheirChoices(t *testing.T) {
 		AssertProp("matches.items.0.id", float64(next.ID)).
 		AssertProp("matches.items.0.status", "To Do").
 		AssertPropMissing("matches.items.1").
-		AssertPropMissing("item")
+		AssertPropMissing("item").
+		AssertPropMissing("projects")
 	later := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Launch"})
 	client.ActingAs(&user).Get(page+"?pick=field:sprint&q=laun").
 		ReloadOnly("matches").

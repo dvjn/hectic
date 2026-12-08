@@ -14,7 +14,6 @@ import type { SharedProps, Shell } from '@/types';
  * a menu opens it: projects and Configure Project, the views, `titleMenu`.
  */
 export function AppShell({
-    shell,
     view,
     trail = [],
     title,
@@ -24,7 +23,6 @@ export function AppShell({
     keys = [],
     children,
 }: {
-    shell: Shell;
     view?: string;
     /** Crumbs between the project and the title, such as a work item's parent. */
     trail?: { label: string; href: string; menu?: MenuAction[] }[];
@@ -36,8 +34,8 @@ export function AppShell({
     keys?: [string, string][];
     children: ReactNode;
 }) {
-    const page = usePage<SharedProps>();
-    const { user, workspaces = [] } = page.props;
+    const page = usePage<SharedProps & Shell>();
+    const { user, workspaces = [], ...shell } = page.props;
     const path = page.url.split('?')[0];
     const [dialog, setDialog] = useState<'workspace' | 'project' | null>(null);
     const base = `/w/${shell.workspace.slug}`;

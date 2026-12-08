@@ -115,7 +115,6 @@ export default function Show({ schema, item, computed, history, members, tags, .
 
     return (
         <AppShell
-            shell={shell}
             trail={
                 item.parent
                     ? [
