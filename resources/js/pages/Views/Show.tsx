@@ -141,7 +141,6 @@ export default function Show({ view, schema, members, items, board, sections, ..
 
     return (
         <AppShell
-            shell={shell}
             view={view.name}
             actions={
                 <Button variant="primary" hint="C" onClick={() => keys.c()}>

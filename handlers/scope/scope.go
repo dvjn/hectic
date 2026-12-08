@@ -1,9 +1,10 @@
 // Package scope finds the workspace and project a request is about, checks
-// the user may see them, and builds the props every project page shares.
+// the user may see them, and shares what the sidebar shows with the page.
 package scope
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -36,6 +37,7 @@ func Workspace(r *web.Request) (*models.Workspace, error) {
 	if err := auth.Authorize(r, models.ViewWorkspace(r, &workspace)); err != nil {
 		return nil, err
 	}
+	shareWorkspace(r, &workspace)
 	return &workspace, nil
 }
 
@@ -80,33 +82,40 @@ func Locate(r *web.Request) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Project{Workspace: workspace, Project: &project}, nil
+	s := &Project{Workspace: workspace, Project: &project}
+	s.share(r)
+	return s, nil
 }
 
-// Shell is what the sidebar shows: the workspace's projects, and the views
-// of the one open, if any.
-func Shell(r *web.Request, workspace *models.Workspace, open *Project) (inertia.Props, error) {
-	projects, err := model.Query[models.Project]().WhereEq("workspace_id", workspace.ID).OrderBy("name").Get(r)
-	if err != nil {
-		return nil, err
-	}
-	list := make([]map[string]any, len(projects))
-	for i, p := range projects {
-		list[i] = map[string]any{"key": p.Key, "name": p.Name}
-	}
-	props := inertia.Props{
-		"workspace": map[string]any{"name": workspace.Name, "slug": workspace.Slug},
-		"projects":  list,
-		"current":   "",
-		"views":     []map[string]any{},
-	}
-	if open != nil {
-		props["current"] = open.Project.Key
-		if open.Config != nil {
-			props["views"] = viewLinks(Views(open.Config.Project))
+// shareWorkspace shares the sidebar of a workspace page: the workspace and its
+// projects, with none open.
+func shareWorkspace(r *web.Request, workspace *models.Workspace) {
+	inertia.Share(r, "workspace", map[string]any{"name": workspace.Name, "slug": workspace.Slug})
+	inertia.Share(r, "projects", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
+		projects, err := model.Query[models.Project]().WhereEq("workspace_id", workspace.ID).OrderBy("name").Get(ctx)
+		if err != nil {
+			return nil, err
 		}
-	}
-	return props, nil
+		list := make([]map[string]any, len(projects))
+		for i, p := range projects {
+			list[i] = map[string]any{"key": p.Key, "name": p.Name}
+		}
+		return list, nil
+	}))
+	inertia.Share(r, "current", "")
+	inertia.Share(r, "views", []map[string]any{})
+}
+
+// share opens the project in the sidebar. Its views come from the config the
+// handler loads, so they're read when the page renders.
+func (s *Project) share(r *web.Request) {
+	inertia.Share(r, "current", s.Project.Key)
+	inertia.Share(r, "views", inertia.Lazy(func(context.Context) ([]map[string]any, error) {
+		if s.Config == nil {
+			return []map[string]any{}, nil
+		}
+		return viewLinks(Views(s.Config.Project)), nil
+	}))
 }
 
 // Fail sends a change the project's rules refused back to its form, with

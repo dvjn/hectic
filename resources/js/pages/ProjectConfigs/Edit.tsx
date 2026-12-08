@@ -38,7 +38,6 @@ export default function Edit({ schema, source, version, broken, problems, ...she
 
     return (
         <AppShell
-            shell={shell}
             title="Configuration"
             actions={
                 <Button variant="primary" hint={`${mod} S`} onClick={save} disabled={form.processing || !changed}>

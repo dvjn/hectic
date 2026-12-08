@@ -41,10 +41,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	view := views[i]
 
-	props, err := scope.Shell(r, s.Workspace, s)
-	if err != nil {
-		return web.Fail(err)
-	}
+	props := inertia.Props{}
 	props["schema"] = scope.Schema(p)
 	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": view.New}
 	if view.Sections != nil {
