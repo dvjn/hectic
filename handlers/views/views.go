@@ -340,7 +340,8 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Group
 				match: func(t *models.WorkItem) bool { return holds(t.Fields.V[f.Name], id) }})
 		}
 	default:
-		return []group{{Label: f.Label + " (not available yet)", match: func(*models.WorkItem) bool { return true }}}, nil
+		// Config loading refuses grouping by any other kind of field.
+		return nil, fmt.Errorf("view %s: can't group by %s, a %s field", view.Name, f.Name, f.Kind)
 	}
 	return append(out, none), nil
 }
