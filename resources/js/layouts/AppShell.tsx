@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronsUpDown, Plus, Settings } from 'lucide-react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { Button, IconButton, Kbd } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
@@ -286,15 +286,13 @@ function NameDialog({
     fields: [string, string][];
     note?: string;
 }) {
-    const [values, setValues] = useState<Record<string, string>>({});
-    const [errors, setErrors] = useState<Record<string, string>>({});
+    const form = useForm<Record<string, string>>({});
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        router.post(action, values, {
-            onError: setErrors,
+        if (form.processing) return;
+        form.post(action, {
             onSuccess: () => {
-                setValues({});
-                setErrors({});
+                form.reset();
                 onClose();
             },
         });
@@ -303,17 +301,17 @@ function NameDialog({
         <Modal open={open} onOpenChange={(o) => !o && onClose()} title={title}>
             <form onSubmit={submit} className="flex flex-col gap-3">
                 {fields.map(([name, label], i) => (
-                    <Field key={name} label={label} error={errors[name]}>
+                    <Field key={name} label={label} error={form.errors[name]}>
                         <TextInput
                             data-autofocus={i === 0 || undefined}
-                            value={values[name] ?? ''}
-                            onChange={(e) => setValues({ ...values, [name]: e.target.value })}
+                            value={form.data[name] ?? ''}
+                            onChange={(e) => form.setData(name, e.target.value)}
                         />
                     </Field>
                 ))}
                 {note && <p className="text-mute">{note}</p>}
                 <div className="flex justify-end">
-                    <Button type="submit" variant="primary" hint="↵">
+                    <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
                         Create
                     </Button>
                 </div>

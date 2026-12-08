@@ -1,9 +1,9 @@
 import { ArrowUpRight, Check, ChevronRight, Clock, Copy, Link2, Play, Trash2, Zap } from 'lucide-react';
 import { diffWordsWithSpace } from 'diff';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '@/layouts/AppShell';
-import { FieldInput, showOne, showValue, toInput } from '@/components/FieldInput';
+import { FieldInput, refsIn, showOne, showValue, toInput } from '@/components/FieldInput';
 import {
     actionsFrom,
     fieldsFor,
@@ -55,19 +55,15 @@ export default function Show({ schema, item, computed, history, members, tags, .
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [running, setRunning] = useState<Command | null>(null);
     const commands = schema.commands.filter((c) => !c.types || c.types.includes(item.type));
-    const run = (name: string, input: Json, onError?: (e: Record<string, string>) => void) =>
+    // A command without input runs at once; one with input asks for it first.
+    const run = (name: string) =>
         router.post(
             `${url}/commands`,
-            { name, input },
+            { name, input: null },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setRunning(null);
-                    toast.success(`Ran ${name}`);
-                },
-                onError:
-                    onError ??
-                    ((e) => toast.error(`Couldn't run ${name}`, { description: Object.values(e).join(' ') })),
+                onSuccess: () => toast.success(`Ran ${name}`),
+                onError: (e) => toast.error(`Couldn't run ${name}`, { description: Object.values(e).join(' ') }),
             },
         );
     const [pending, setPending] = useState<PendingMove | null>(null);
@@ -159,7 +155,7 @@ export default function Show({ schema, item, computed, history, members, tags, .
                     label: c.input ? `${c.name}…` : c.name,
                     icon: Play,
                     separated: i === 0,
-                    onSelect: () => (c.input ? setRunning(c) : run(c.name, null)),
+                    onSelect: () => (c.input ? setRunning(c) : run(c.name)),
                 })),
                 { label: 'Delete', icon: Trash2, danger: true, separated: true, onSelect: () => setDeleting(true) },
             ]}
@@ -181,7 +177,12 @@ export default function Show({ schema, item, computed, history, members, tags, .
             }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
-            <CommandDialog command={running} onClose={() => setRunning(null)} members={members} run={run} />
+            <CommandDialog
+                command={running}
+                onClose={() => setRunning(null)}
+                members={members}
+                action={`${url}/commands`}
+            />
             <div className="flex min-h-full">
                 <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
                     <div className="flex flex-col gap-1">
@@ -226,7 +227,7 @@ export default function Show({ schema, item, computed, history, members, tags, .
                                 ))}
                         {commands.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />}
                         {commands.map((c) => (
-                            <Button key={c.name} onClick={() => (c.input ? setRunning(c) : run(c.name, null))}>
+                            <Button key={c.name} onClick={() => (c.input ? setRunning(c) : run(c.name))}>
                                 <Play size={14} aria-hidden="true" className="text-mute" />
                                 {c.input ? `${c.name}…` : c.name}
                             </Button>
@@ -588,20 +589,22 @@ function CommandDialog({
     command,
     onClose,
     members,
-    run,
+    action,
 }: {
     command: Command | null;
     onClose: () => void;
     members: UserRef[];
-    run: (name: string, input: Json, onError: (e: Record<string, string>) => void) => void;
+    action: string;
 }) {
+    const form = useForm({ name: '' });
+    const errors = form.errors as Record<string, string>;
+    // The input stays out of the form's data: its types can't take Json.
     const [value, setValue] = useState<unknown>(null);
-    const [errors, setErrors] = useState<Record<string, string>>({});
     const [seen, setSeen] = useState<Command | null>(null);
     if (command !== seen) {
         setSeen(command);
         setValue(null);
-        setErrors({});
+        form.clearErrors();
     }
     const input = command?.input;
     return (
@@ -611,7 +614,15 @@ function CommandDialog({
                     className="flex flex-col gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        run(command.name, toInput(input, value) as Json, setErrors);
+                        if (form.processing) return;
+                        form.transform(() => ({ name: command.name, input: toInput(input, value) as Json }));
+                        form.post(action, {
+                            preserveScroll: true,
+                            onSuccess: () => {
+                                onClose();
+                                toast.success(`Ran ${command.name}`);
+                            },
+                        });
                     }}
                 >
                     <Row label={input.label} error={errors.input}>
@@ -625,22 +636,13 @@ function CommandDialog({
                     </Row>
                     {errors.change && <p className="text-danger">{errors.change}</p>}
                     <div className="flex justify-end">
-                        <Button type="submit" variant="primary" hint="↵">
+                        <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
                             Run
                         </Button>
                     </div>
                 </form>
             )}
         </Modal>
-    );
-}
-
-// The work items a work item's fields point to, as refs.
-function refsIn(item: WorkItem): WorkItemRef[] {
-    return Object.values(item.fields).flatMap((v) =>
-        (Array.isArray(v) ? v : [v]).filter(
-            (x): x is WorkItemRef => typeof x === 'object' && x !== null && 'key' in x && 'title' in x,
-        ),
     );
 }
 
