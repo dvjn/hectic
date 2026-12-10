@@ -19,7 +19,7 @@ func installEnv(set map[string]string) laraveltest.Option {
 	env := map[string]string{
 		"APP_URL":     "http://localhost:8000",
 		"OIDC_ISSUER": "", "OIDC_CLIENT_ID": "", "OIDC_CLIENT_SECRET": "", "OIDC_REDIRECT_URI": "",
-		"OIDC_AUTO_PROVISION": "", "OIDC_ENABLED": "",
+		"OIDC_AUTO_PROVISION": "", "OIDC_DOMAINS": "", "OIDC_ENABLED": "",
 	}
 	maps.Copy(env, set)
 	return laraveltest.Env(env)
@@ -61,13 +61,15 @@ func TestAProviderSetByTheEnvironmentIsReadOnly(t *testing.T) {
 	issuer := startMockSSO(t)
 	client := tests.New(t, installEnv(map[string]string{
 		"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic", "OIDC_CLIENT_SECRET": "local-test",
-		"OIDC_REDIRECT_URI": redirectURI, "OIDC_AUTO_PROVISION": "false", "OIDC_ENABLED": "true",
+		"OIDC_REDIRECT_URI": redirectURI, "OIDC_AUTO_PROVISION": "false", "OIDC_DOMAINS": "Example.test",
+		"OIDC_ENABLED": "true",
 	}))
 	boss := client.Create(factories.User, admin)
 
 	client.ActingAs(&boss).Get("/admin/sso").AssertOK().AssertInertia("Admin/SSO").
 		AssertProp("sso.issuer", issuer).
 		AssertProp("sso.secret_set", true).
+		AssertProp("sso.domains", "example.test").
 		AssertProp("sso.auto_provision", false).
 		AssertProp("sso.read_only", true).
 		AssertProp("sso.enabled", true).
@@ -77,6 +79,7 @@ func TestAProviderSetByTheEnvironmentIsReadOnly(t *testing.T) {
 		AssertProp("sso.locked.client_secret", "OIDC_CLIENT_SECRET").
 		AssertProp("sso.locked.redirect_uri", "OIDC_REDIRECT_URI").
 		AssertProp("sso.locked.auto_provision", "OIDC_AUTO_PROVISION").
+		AssertProp("sso.locked.domains", "OIDC_DOMAINS").
 		AssertProp("sso.locked.enabled", "OIDC_ENABLED").
 		AssertDontSee("local-test")
 
@@ -132,21 +135,68 @@ func TestTheEnvironmentWinsOverSavedSettings(t *testing.T) {
 	client.ActingAs(&boss).Get("/admin/sso").
 		AssertProp("sso.issuer", issuer).AssertProp("sso.configured", false).AssertProp("sso.read_only", false).
 		AssertProp("sso.locked.issuer", "OIDC_ISSUER").AssertProp("sso.locked.client_id", "OIDC_CLIENT_ID").
-		AssertPropMissing("sso.locked.client_secret")
+		AssertPropMissing("sso.locked.client_secret").AssertPropMissing("sso.locked.domains")
 
 	client.ActingAs(&boss).Put("/admin/sso", url.Values{
 		"issuer": {"https://other.example.test"}, "client_id": {"other"}, "client_secret": {"local-test"},
-		"auto_provision": {"true"}, "enabled": {"true"},
+		"auto_provision": {"true"}, "domains": {"@Example.test, corp.test example.test"}, "enabled": {"true"},
 	}).AssertValid()
 	client.AssertDatabaseMissing("instance_settings", db.Values{"value": "https://other.example.test"})
 	client.AssertDatabaseMissing("instance_settings", db.Values{"key": "oidc.client_id"})
 	client.ActingAs(&boss).Get("/admin/sso").
 		AssertProp("sso.issuer", issuer).AssertProp("sso.client_id", "hectic").
-		AssertProp("sso.configured", true)
+		AssertProp("sso.configured", true).AssertProp("sso.domains", "example.test, corp.test")
 
 	client.Post("/logout", nil)
 	callback := signInAtProvider(t, client, issuer, "priya")
 	client.Get(callback).AssertRedirect("/").AssertAuthenticated()
+}
+
+func TestTheInstallsProviderSignsInOnlyItsDomains(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(nil))
+	boss := client.Create(factories.User, admin)
+
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"domains": {"not a domain"}})).
+		AssertInvalid("domains")
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, nil)).AssertValid()
+	client.Post("/logout", nil)
+	stepFor(client, "test@example.com", "options", "/auth/oidc?login_hint=test%40example.com")
+
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"domains": {"corp.test"}})).AssertValid()
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", true)
+	stepFor(client, "priya@corp.test", "options", "/auth/oidc?login_hint=priya%40corp.test")
+	stepFor(client, "test@example.com", "password", nil)
+
+	callback := signInAtProvider(t, client, issuer, "priya")
+	client.Get(callback).AssertForbidden().AssertGuest()
+	client.AssertDatabaseMissing("users", db.Values{"email": "priya@example.test"})
+}
+
+func TestDomainsFromTheEnvironmentRouteSignIn(t *testing.T) {
+	issuer := startMockSSO(t)
+	env := oidcEnv(issuer, "true")
+	client := tests.New(t, env, laraveltest.Env(map[string]string{"OIDC_DOMAINS": "example.test, corp.test"}))
+
+	stepFor(client, "priya@example.test", "options", "/auth/oidc?login_hint=priya%40example.test")
+	stepFor(client, "priya@corp.test", "options", "/auth/oidc?login_hint=priya%40corp.test")
+	stepFor(client, "test@example.com", "password", nil)
+}
+
+func TestAWorkspacesVerifiedDomainWinsOverTheInstallsDomains(t *testing.T) {
+	s := newSSOWorkspace(t, false)
+	s.verify(t)
+	err := actions.SaveInstallSSO(s.client.Context(), map[string]string{
+		"issuer": s.issuer, "client_id": "hectic", "client_secret": "local-test", "domains": "example.test,corp.test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stepFor(s.client, "priya@example.test", "options", "/auth/oidc/w/"+s.workspace.Slug+"?login_hint=priya%40example.test")
+	stepFor(s.client, "priya@corp.test", "options", "/auth/oidc?login_hint=priya%40corp.test")
+	stepFor(s.client, "priya@elsewhere.test", "password", nil)
 }
 
 func TestOnlyInstanceAdminsSwitchTheInstallsSSO(t *testing.T) {
@@ -204,7 +254,7 @@ func TestTheSwitchAloneSavesWhenTheEnvironmentSetsTheProvider(t *testing.T) {
 	issuer := startMockSSO(t)
 	client := tests.New(t, installEnv(map[string]string{
 		"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic", "OIDC_CLIENT_SECRET": "local-test",
-		"OIDC_AUTO_PROVISION": "true",
+		"OIDC_AUTO_PROVISION": "true", "OIDC_DOMAINS": "example.test",
 	}))
 	boss := client.Create(factories.User, admin)
 

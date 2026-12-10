@@ -12,11 +12,14 @@ import (
 	"app/handlers/account"
 	"app/handlers/accountpasswords"
 	"app/handlers/accounts"
+	"app/handlers/admindomains"
 	"app/handlers/adminsso"
 	"app/handlers/adminuserpasswords"
 	"app/handlers/adminusers"
 	"app/handlers/adminworkspaceadmins"
 	"app/handlers/adminworkspaces"
+	"app/handlers/domainclaims"
+	"app/handlers/identityproviders"
 	"app/handlers/oidcsessions"
 	"app/handlers/projectaccess"
 	"app/handlers/projectconfigs"
@@ -50,6 +53,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Get("/auth/oidc", oidcsessions.Create).
 		Middleware(middleware.ThrottlePerMinute(15).WithBucket("oidc-start"))
+	route.Get("/auth/oidc/w/{workspace}", oidcsessions.CreateForWorkspace).
+		Middleware(middleware.ThrottlePerMinute(15).WithBucket("oidc-start"))
 	route.Get("/auth/oidc/callback", oidcsessions.Store).
 		Middleware(middleware.ThrottlePerMinute(15).WithBucket("oidc-callback"))
 
@@ -63,6 +68,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/users", adminusers.Store)
 		route.Patch("/admin/users/{user}", adminusers.Update)
 		route.Post("/admin/users/{user}/password", adminuserpasswords.Store)
+		route.Get("/admin/domains", admindomains.Index)
+		route.Post("/admin/domains/{claim}/verify", admindomains.Verify)
+		route.Post("/admin/domains/{claim}/revoke", admindomains.Revoke)
 		route.Get("/admin/workspaces", adminworkspaces.Index)
 		route.Put("/admin/workspaces/{workspace}/admins", adminworkspaceadmins.Store)
 		route.Get("/admin/sso", adminsso.Edit)
@@ -79,6 +87,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/w/{workspace}/settings/members", workspacemembers.Store)
 		route.Patch("/w/{workspace}/settings/members/{user}", workspacemembers.Update)
 		route.Delete("/w/{workspace}/settings/members/{user}", workspacemembers.Destroy)
+		route.Get("/w/{workspace}/settings/sso", identityproviders.Edit)
+		route.Put("/w/{workspace}/settings/sso", identityproviders.Update)
+		route.Delete("/w/{workspace}/settings/sso", identityproviders.Destroy)
+		route.Post("/w/{workspace}/settings/domains", domainclaims.Store)
+		route.Post("/w/{workspace}/settings/domains/{claim}/verify", domainclaims.Verify).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("domain-verify"))
+		route.Delete("/w/{workspace}/settings/domains/{claim}", domainclaims.Destroy)
 		route.Post("/w/{workspace}/projects", projects.Store)
 		route.Get("/w/{workspace}/{project}", views.Show)
 		route.Get("/w/{workspace}/{project}/views/{view}", views.Show)

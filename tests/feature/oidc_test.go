@@ -43,12 +43,8 @@ func TestSigningInProvisionsAnAccount(t *testing.T) {
 		AssertOK().
 		AssertInertia("Welcome").
 		AssertProp("signedInAs", "Priya Shah")
-	client.AssertDatabaseHas("users", db.Values{
-		"email":        "priya@example.test",
-		"handle":       "priya_shah",
-		"oidc_issuer":  issuer,
-		"oidc_subject": "priya",
-	})
+	client.AssertDatabaseHas("users", db.Values{"email": "priya@example.test", "handle": "priya_shah"})
+	client.AssertDatabaseHas("user_identities", db.Values{"issuer": issuer, "subject": "priya"})
 }
 
 func TestUnknownIdentitiesAreRefusedWithoutAutoProvisioning(t *testing.T) {
@@ -108,8 +104,14 @@ var requestIDField = regexp.MustCompile(`name="request_id" value="([^"]+)"`)
 // returns the app callback path the provider sends the browser back to.
 func signInAtProvider(t *testing.T, client *laraveltest.Client, issuer, person string) string {
 	t.Helper()
+	return signInThrough(t, client, "/auth/oidc", issuer, person)
+}
 
-	authorize := client.Get("/auth/oidc").AssertRedirectContains(issuer + "/authorize").Header.Get("Location")
+// signInThrough is signInAtProvider for the sign-in that start begins.
+func signInThrough(t *testing.T, client *laraveltest.Client, start, issuer, person string) string {
+	t.Helper()
+
+	authorize := client.Get(start).AssertRedirectContains(issuer + "/authorize").Header.Get("Location")
 	browser := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 	page, err := browser.Get(authorize)

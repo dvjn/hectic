@@ -16,9 +16,10 @@ import (
 )
 
 // Index lists every workspace on the install, a page at a time, narrowed by
-// ?q=: its admins and how many members it has. An instance admin sees their
-// own role in each, which is all that lets them open one. A row's Make Admin
-// picker searches the members of the workspace ?workspace= names.
+// ?q=: its admins, how many members it has and how they sign in. An instance
+// admin sees their own role in each, which is all that lets them open one. A
+// row's Make Admin picker searches the members of the workspace ?workspace=
+// names.
 func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageAccounts()); err != nil {
 		return web.Fail(err)
@@ -27,12 +28,15 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	type workspace struct {
-		ID      int64                 `json:"id"`
-		Name    string                `json:"name"`
-		Slug    string                `json:"slug"`
-		Admin   string                `json:"admin"`
-		Admins  int64                 `json:"admins"`
-		Members int64                 `json:"members"`
+		ID      int64  `json:"id"`
+		Name    string `json:"name"`
+		Slug    string `json:"slug"`
+		Admin   string `json:"admin"`
+		Admins  int64  `json:"admins"`
+		Members int64  `json:"members"`
+		// SSO is "on", "off" for a provider switched off, or "none".
+		SSO     string                `json:"sso"`
+		Domains string                `json:"domains"`
 		Role    *models.WorkspaceRole `json:"role"`
 	}
 	search := scope.Search(r)
@@ -56,7 +60,10 @@ func Index(r *web.Request) *web.Response {
 			Select("ws.id", "ws.name", "ws.slug", "me.role as role").
 			SelectRaw(`coalesce(a.name, '') as admin,
 			(select count(*) from user_workspace m where m.workspace_id = ws.id and m.role = 'admin') as admins,
-			(select count(*) from user_workspace m where m.workspace_id = ws.id) as members`).
+			(select count(*) from user_workspace m where m.workspace_id = ws.id) as members,
+			coalesce((select case when p.enabled then 'on' else 'off' end from identity_providers p where p.workspace_id = ws.id), 'none') as sso,
+			coalesce((select string_agg(c.domain, ', ' order by c.domain) from domain_claims c
+				where c.workspace_id = ws.id and c.verified_at is not null), '') as domains`).
 			OrderBy("ws.name").
 			OrderBy("ws.id").
 			Paginate[workspace](ctx, r.Page(scope.PageSize))

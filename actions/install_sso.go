@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,9 @@ type InstallSSO struct {
 	// AutoProvision creates an account on first sign-in for a verified email
 	// that no account uses yet.
 	AutoProvision bool
+	// Domains are the email domains the provider signs in. With none, it
+	// signs in every email not on a workspace's verified domain.
+	Domains []string
 	// On is the switch that turns the provider on or off, on unless turned
 	// off.
 	On bool
@@ -42,6 +46,7 @@ var InstallSSOSettings = map[string]string{
 	"client_id":      "OIDC_CLIENT_ID",
 	"client_secret":  "OIDC_CLIENT_SECRET",
 	"auto_provision": "OIDC_AUTO_PROVISION",
+	"domains":        "OIDC_DOMAINS",
 	"enabled":        "OIDC_ENABLED",
 }
 
@@ -56,6 +61,16 @@ func (s *InstallSSO) Configured() bool {
 // Enabled is whether people can sign in through the provider.
 func (s *InstallSSO) Enabled() bool {
 	return s.Configured() && s.On
+}
+
+// Covers is whether the provider signs in an email, going by its domain.
+func (s *InstallSSO) Covers(email string) bool {
+	if len(s.Domains) == 0 {
+		return true
+	}
+	_, domain, _ := strings.Cut(email, "@")
+	domain, err := NormalizeDomain(domain)
+	return err == nil && slices.Contains(s.Domains, domain)
 }
 
 // ReadOnly is whether the environment sets everything an admin could edit.
@@ -75,6 +90,7 @@ func LoadInstallSSO(ctx context.Context) (*InstallSSO, error) {
 	sso := &InstallSSO{
 		Issuer: env.Issuer, ClientID: env.ClientID, ClientSecret: env.ClientSecret,
 		RedirectURI: env.RedirectURI,
+		Domains:     normalizeDomains(env.Domains),
 		Locked:      map[string]string{},
 		On:          true,
 	}
@@ -86,7 +102,7 @@ func LoadInstallSSO(ctx context.Context) (*InstallSSO, error) {
 	}
 	set := map[string]bool{
 		"issuer": env.Issuer != "", "client_id": env.ClientID != "", "client_secret": env.ClientSecret != "",
-		"auto_provision": env.AutoProvision != nil, "enabled": env.Enabled != nil,
+		"auto_provision": env.AutoProvision != nil, "domains": len(env.Domains) > 0, "enabled": env.Enabled != nil,
 	}
 	for setting, variable := range InstallSSOSettings {
 		if set[setting] {
@@ -126,11 +142,41 @@ func LoadInstallSSO(ctx context.Context) (*InstallSSO, error) {
 			}
 		case "auto_provision":
 			sso.AutoProvision, _ = strconv.ParseBool(row.Value)
+		case "domains":
+			sso.Domains, _ = ParseDomains(row.Value)
 		case "enabled":
 			sso.On, _ = strconv.ParseBool(row.Value)
 		}
 	}
 	return sso, nil
+}
+
+// normalizeDomains keeps a name that isn't a domain as it is: it matches no
+// email, where dropping it could leave no domains, which is every domain.
+func normalizeDomains(domains []string) []string {
+	normal := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		if d, err := NormalizeDomain(domain); err == nil {
+			domain = d
+		}
+		normal = append(normal, domain)
+	}
+	return normal
+}
+
+// ParseDomains reads a list of email domains separated by commas or spaces.
+// It returns the first name that isn't a domain as wrong.
+func ParseDomains(list string) (domains []string, wrong string) {
+	for name := range strings.FieldsFuncSeq(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == '\r' }) {
+		domain, err := NormalizeDomain(strings.TrimPrefix(name, "@"))
+		if err != nil {
+			return nil, name
+		}
+		if !slices.Contains(domains, domain) {
+			domains = append(domains, domain)
+		}
+	}
+	return domains, ""
 }
 
 // SaveInstallSSO stores the provider's settings, by name; the client secret

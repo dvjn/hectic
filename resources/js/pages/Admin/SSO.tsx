@@ -9,9 +9,9 @@ import { Switch } from '@/components/ui/switch';
 import { Field, TextInput } from '@/components/ui/field';
 import { AppShell } from '@/layouts/AppShell';
 
-type Setting = 'issuer' | 'client_id' | 'client_secret' | 'redirect_uri' | 'auto_provision' | 'enabled';
+type Setting = 'issuer' | 'client_id' | 'client_secret' | 'redirect_uri' | 'auto_provision' | 'domains' | 'enabled';
 
-const providerSettings: Setting[] = ['issuer', 'client_id', 'client_secret', 'auto_provision'];
+const providerSettings: Setting[] = ['issuer', 'client_id', 'client_secret', 'auto_provision', 'domains'];
 
 interface InstallSSO {
     issuer: string;
@@ -19,6 +19,7 @@ interface InstallSSO {
     secret_set: boolean;
     redirect_uri: string;
     auto_provision: boolean;
+    domains: string;
     /** The environment variable of each setting the environment sets. */
     locked: Partial<Record<Setting, string>>;
     read_only: boolean;
@@ -60,13 +61,14 @@ function Provider({ sso }: { sso: InstallSSO }) {
         client_id: sso.client_id,
         client_secret: '',
         auto_provision: sso.auto_provision,
+        domains: sso.domains,
         enabled: saved(sso) || locked.enabled ? sso.enabled : false,
     });
     const open = saved(sso) || form.data.enabled;
     const hint = (setting: Setting, otherwise?: string) =>
         locked[setting] ? <SetBy variable={locked[setting]} /> : otherwise;
     return (
-        <PageSection lead="This install's own OpenID Connect provider.">
+        <PageSection lead="This install's own OpenID Connect provider. Workspaces add theirs in their settings.">
             <form
                 className="flex max-w-sm flex-col gap-3"
                 onSubmit={(e) => {
@@ -124,6 +126,21 @@ function Provider({ sso }: { sso: InstallSSO }) {
                                 disabled={!!locked.client_secret}
                                 value={form.data.client_secret}
                                 onChange={(e) => form.setData('client_secret', e.target.value)}
+                            />
+                        </Field>
+                        <Field
+                            label="Domains"
+                            hint={hint(
+                                'domains',
+                                'Email domains that sign in here, separated by commas. Blank is every email not on a workspace’s verified domain.',
+                            )}
+                            error={form.errors.domains}
+                        >
+                            <TextInput
+                                placeholder="example.com"
+                                disabled={!!locked.domains}
+                                value={form.data.domains}
+                                onChange={(e) => form.setData('domains', e.target.value)}
                             />
                         </Field>
                         <Checkbox

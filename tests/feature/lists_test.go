@@ -58,6 +58,17 @@ func TestAdminOpensOnUsers(t *testing.T) {
 	client.ActingAs(&member).Get("/admin/users").AssertForbidden()
 }
 
+func TestAdminDomainsAreSearched(t *testing.T) {
+	s := newSSOWorkspace(t, false)
+	boss := s.client.Create(factories.User, admin)
+	as := s.client.ActingAs(&boss)
+
+	as.Get("/admin/domains").AssertProp("claims.total", 1).AssertProp("claims.data.0.domain", "example.test")
+	as.Get("/admin/domains?q=EXAMPLE").AssertProp("claims.total", 1)
+	as.Get("/admin/domains?q=acme").AssertProp("claims.total", 1)
+	as.Get("/admin/domains?q=elsewhere").AssertProp("q", "elsewhere").AssertProp("claims.total", 0)
+}
+
 func TestWorkspaceMembersAreSearchedAndPaged(t *testing.T) {
 	tm := newTeam(t)
 	c := tm.client
@@ -84,6 +95,23 @@ func TestWorkspaceMembersAreSearchedAndPaged(t *testing.T) {
 	c.ActingAs(&tm.admin).Get(members+"?page=2").
 		AssertProp("members.data.2.handle", "zzcrowd49").
 		AssertPropMissing("members.data.3")
+}
+
+func TestWorkspaceSSOShowsTheProviderWithoutItsSecret(t *testing.T) {
+	s := newSSOWorkspace(t, true)
+	member := s.client.Create(factories.User)
+	if err := actions.AddMember(s.client.Context(), s.workspace, member.ID, models.Member); err != nil {
+		t.Fatal(err)
+	}
+	sso := "/w/" + s.workspace.Slug + "/settings/sso"
+
+	s.client.ActingAs(&s.creator).Get(sso).AssertOK().AssertInertia("Workspaces/SSO").
+		AssertProp("provider.client_id", "hectic").
+		AssertProp("provider.require_sso", true).
+		AssertPropMissing("provider.client_secret").
+		AssertProp("domains.0.domain", "example.test").
+		AssertProp("domains.0.verified", false).
+		AssertProp("callback", "http://localhost:8000/auth/oidc/callback")
 }
 
 func TestProjectAccessIsSearchedWithRoleHoldersFirst(t *testing.T) {

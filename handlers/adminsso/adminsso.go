@@ -3,6 +3,7 @@ package adminsso
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -35,6 +36,7 @@ func Edit(r *web.Request) *web.Response {
 			"secret_set":     sso.ClientSecret != "",
 			"redirect_uri":   sso.RedirectURI,
 			"auto_provision": sso.AutoProvision,
+			"domains":        strings.Join(sso.Domains, ", "),
 			"locked":         sso.Locked,
 			"read_only":      sso.ReadOnly(),
 			"enabled":        sso.On,
@@ -49,6 +51,7 @@ type SSO struct {
 	ClientID      string `json:"client_id"`
 	ClientSecret  string `json:"client_secret"`
 	AutoProvision bool   `json:"auto_provision"`
+	Domains       string `json:"domains"`
 	Enabled       bool   `json:"enabled"`
 }
 
@@ -56,6 +59,7 @@ func (f *SSO) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Issuer, rule.URL, rule.Max(255)),
 		rule.Field(&f.ClientID, rule.Max(255)),
+		rule.Field(&f.Domains, rule.Max(2000)),
 	)
 }
 
@@ -76,6 +80,8 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	domains, wrong := actions.ParseDomains(form.Domains)
+
 	editable := func(setting string) bool { return sso.Locked[setting] == "" }
 	var invalid validation.Errors
 	if editable("issuer") && form.Issuer == "" {
@@ -87,6 +93,9 @@ func Update(r *web.Request) *web.Response {
 	if editable("client_secret") && form.ClientSecret == "" && sso.ClientSecret == "" {
 		invalid.Add("client_secret", "The client secret field is required.")
 	}
+	if editable("domains") && wrong != "" {
+		invalid.Add("domains", "\""+wrong+"\" isn't a domain. Use names such as example.com, separated by commas.")
+	}
 	if len(invalid) > 0 {
 		return web.InvalidErrors(invalid)
 	}
@@ -95,6 +104,7 @@ func Update(r *web.Request) *web.Response {
 		"issuer":         form.Issuer,
 		"client_id":      form.ClientID,
 		"auto_provision": strconv.FormatBool(form.AutoProvision),
+		"domains":        strings.Join(domains, ","),
 		"enabled":        strconv.FormatBool(form.Enabled),
 	}
 	if form.ClientSecret != "" {

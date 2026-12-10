@@ -29,6 +29,7 @@ export const adminSection: Section = {
     links: [
         { href: '/admin/users', label: 'Users' },
         { href: '/admin/workspaces', label: 'Workspaces' },
+        { href: '/admin/domains', label: 'Domains' },
         { href: '/admin/sso', label: 'SSO' },
     ],
 };
@@ -39,6 +40,7 @@ export const workspaceSection = (slug: string): Section => ({
     links: [
         { href: `/w/${slug}/settings`, label: 'General' },
         { href: `/w/${slug}/settings/members`, label: 'Members' },
+        { href: `/w/${slug}/settings/sso`, label: 'SSO' },
     ],
 });
 

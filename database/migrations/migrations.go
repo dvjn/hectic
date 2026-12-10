@@ -14,5 +14,7 @@ var All = []db.Migration{
 	{Name: "2026_12_07_000000_add_type_keys_to_work_items_table", Run: addTypeKeysToWorkItemsTable},
 	{Name: "2026_12_08_000000_add_admin_to_users_table", Run: addAdminToUsersTable},
 	{Name: "2026_12_08_000001_add_project_access", Run: addProjectAccess},
+	{Name: "2026_12_08_000002_create_domain_claims_table", Run: createDomainClaimsTable},
+	{Name: "2026_12_08_000003_create_identity_providers_table", Run: createIdentityProvidersTable},
 	{Name: "2026_12_09_000000_create_instance_settings_table", Run: createInstanceSettingsTable},
 }

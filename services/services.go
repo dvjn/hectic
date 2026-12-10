@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"net"
 	"time"
 
 	laravel "go.laravel.com"
@@ -14,6 +15,8 @@ import (
 type Services struct {
 	OIDC         OIDC
 	ConfigEngine *engine.Engine
+	// LookupTXT resolves a name's TXT records, for domain verification.
+	LookupTXT func(ctx context.Context, name string) ([]string, error)
 }
 
 // OIDC is what the environment sets of the install's own single sign-on
@@ -28,6 +31,7 @@ type OIDC struct {
 	// AutoProvision and Enabled are nil when unset.
 	AutoProvision *bool
 	Enabled       *bool
+	Domains       []string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -39,8 +43,10 @@ func New(env *config.Env, app *laravel.App) Services {
 			RedirectURI:   env.String("OIDC_REDIRECT_URI", ""),
 			AutoProvision: optionalBool(env, "OIDC_AUTO_PROVISION"),
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
+			Domains:       env.List("OIDC_DOMAINS"),
 		},
 		ConfigEngine: engine.New(configEngineSettings(env)),
+		LookupTXT:    net.DefaultResolver.LookupTXT,
 	}
 }
 

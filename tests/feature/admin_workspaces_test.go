@@ -41,6 +41,8 @@ func TestAdminWorkspacesAreSearchedAndPaged(t *testing.T) {
 		AssertProp("workspaces.data.0.admins", 1).
 		AssertPropMissing("people").
 		AssertProp("workspaces.data.0.members", 1).
+		AssertProp("workspaces.data.0.sso", "none").
+		AssertProp("workspaces.data.0.domains", "").
 		AssertProp("workspaces.data.0.role", nil).
 		AssertPropMissing("workspaces.data.50")
 	as.Get("/admin/workspaces?page=2").
@@ -104,12 +106,35 @@ func TestMembersAndAdminsLeaveAWorkspace(t *testing.T) {
 	c.ActingAs(&tm.creator).Delete(tm.base + "/membership").AssertInvalid("leave")
 }
 
-func TestAdminWorkspacesShowWorkspacesWithoutAnAdmin(t *testing.T) {
+func TestAdminWorkspacesShowSignInAndWorkspacesWithoutAnAdmin(t *testing.T) {
 	tm := newTeam(t)
 	c := tm.client
 	ctx := c.Context()
 	boss := c.Create(factories.User, admin)
+	if err := db.Table("identity_providers").Insert(ctx, db.Values{
+		"workspace_id": tm.workspace.ID, "issuer": "https://id.example.test", "client_id": "hectic", "client_secret": "x",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, domain := range []string{"b.example.test", "a.example.test", "pending.example.test"} {
+		claim, err := actions.ClaimDomain(ctx, tm.workspace, domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if domain != "pending.example.test" {
+			if err := actions.VerifyDomainByHand(ctx, claim); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	as := c.ActingAs(&boss)
+	as.Get("/admin/workspaces").
+		AssertProp("workspaces.data.0.sso", "on").
+		AssertProp("workspaces.data.0.domains", "a.example.test, b.example.test")
+	if _, err := db.Table("identity_providers").WhereEq("workspace_id", tm.workspace.ID).Update(ctx, db.Values{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	as.Get("/admin/workspaces").AssertProp("workspaces.data.0.sso", "off")
 
 	if _, err := db.Table("user_workspace").WhereEq("workspace_id", tm.workspace.ID).WhereEq("role", models.Admin).Delete(ctx); err != nil {
 		t.Fatal(err)

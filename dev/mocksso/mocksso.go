@@ -153,7 +153,7 @@ func (s *server) pick(w http.ResponseWriter, r *http.Request) {
 	}})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := pickPage.Execute(w, map[string]any{"Action": s.base + "/authorize", "RequestID": requestID, "People": People}); err != nil {
+	if err := pickPage.Execute(w, map[string]any{"Action": s.base + "/authorize", "RequestID": requestID, "People": People, "Issuer": s.Issuer, "ClientID": s.ClientID}); err != nil {
 		log.Print(err)
 	}
 }
@@ -308,7 +308,7 @@ button { font: inherit; font-weight: 600; margin-top: .5rem; padding: .625rem; b
 </style>
 <main>
 <h1>Mock SSO Provider</h1>
-<p>Development only. Choose who to sign in as.</p>
+<p>Development only. Issuer <code>{{.Issuer}}</code>, client <code>{{.ClientID}}</code>. Choose who to sign in as.</p>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="request_id" value="{{.RequestID}}">
 {{range .People}}<label class="person">
