@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/date"
+	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
 	"app/models"
@@ -41,4 +43,38 @@ func cleanHandle(s string) string {
 	s = handleJunk.ReplaceAllString(strings.ToLower(s), "_")
 	s = strings.Trim(s, "_-")
 	return s[:min(len(s), 32)]
+}
+
+// CreateUser makes an account that signs in with a password.
+func CreateUser(ctx context.Context, name, email, password string, admin bool) (*models.User, error) {
+	hashed, err := hash.Make(ctx, password)
+	if err != nil {
+		return nil, err
+	}
+	handle, err := FreeHandle(ctx, name, email)
+	if err != nil {
+		return nil, err
+	}
+	first, err := FirstAccount(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	now := date.Now(ctx)
+	user := models.User{
+		Name:            name,
+		Handle:          handle,
+		Email:           email,
+		EmailVerifiedAt: &now,
+		Password:        &hashed,
+		IsAdmin:         admin || first,
+	}
+	return &user, model.Create(ctx, &user)
+}
+
+// FirstAccount reports whether the install has no accounts yet: the first
+// one, however it's made, becomes an instance admin.
+func FirstAccount(ctx context.Context) (bool, error) {
+	anyone, err := model.Query[models.User]().Exists(ctx)
+	return !anyone, err
 }

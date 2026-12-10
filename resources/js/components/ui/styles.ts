@@ -1,9 +1,15 @@
-// Keyboard focus, on everything focusable: a 2px ring inside the edge, so dense
-// rows never clip or overlap it. Fills are pointer feedback only.
-export const focusRing =
-    'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-accent';
+const ring = 'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent';
 
-export const box = `w-full min-w-0 border border-line bg-bg px-2 text-fg placeholder:text-mute data-disabled:opacity-50 ${focusRing}`;
+// Keyboard focus on rows, links and inputs: a 2px ring inside the edge, so
+// dense rows and scrolling lists never clip or overlap it. Fills are pointer
+// feedback only.
+export const focusRing = `${ring} focus-visible:-outline-offset-2`;
+
+// Keyboard focus on a button: the ring sits outside, past a 2px gap, since on
+// a button's border or fill it reads as part of the button.
+export const buttonRing = `${ring} focus-visible:outline-offset-2`;
+
+export const box = `w-full min-w-0 border border-line bg-bg px-2 text-fg placeholder:text-mute data-disabled:opacity-50 disabled:bg-soft disabled:text-mute disabled:cursor-not-allowed [&[readonly]]:bg-soft [&[readonly]]:text-mute [&[readonly]]:cursor-default ${focusRing}`;
 
 export const control = `h-control ${box}`;
 

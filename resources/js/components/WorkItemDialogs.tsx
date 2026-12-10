@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import type { Command, Field as FieldDef, Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
-import { FieldInput, refOptions, refsIn, toInput } from './FieldInput';
+import type { Command, Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
+import { FieldInput, peopleIn, refOptions, refsIn, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
 import { Picker } from './ui/combobox';
@@ -25,7 +25,7 @@ export function NewWorkItemDialog({
     open,
     onClose,
     schema,
-    members,
+    people,
     items,
     action,
     draft,
@@ -33,8 +33,8 @@ export function NewWorkItemDialog({
     open: boolean;
     onClose: () => void;
     schema: Schema;
-    members: UserRef[];
-    // Work items the page already has, to show prefilled ids by.
+    // People and work items the page already has, to show prefilled ids by.
+    people: UserRef[];
     items: WorkItemRef[];
     action: string;
     draft?: NewWorkItemDraft;
@@ -121,29 +121,22 @@ export function NewWorkItemDialog({
                     <Field key={f.name} label={f.label + (f.required ? ' *' : '')} error={errors[`fields.${f.name}`]}>
                         <FieldInput
                             field={f}
-                            value={display(fields[f.name], f.kind, members)}
+                            value={fields[f.name]}
                             onChange={(v) => setFields({ ...fields, [f.name]: v as Json })}
-                            members={members}
+                            people={people}
                             known={items}
                         />
                     </Field>
                 ))}
                 {errors.change && <p className="text-danger">{errors.change}</p>}
                 <div className="flex justify-end">
-                    <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
+                    <Button type="submit" variant="primary" disabled={form.processing}>
                         Create
                     </Button>
                 </div>
             </form>
         </Modal>
     );
-}
-
-/** User ids back in display form, so the editor shows them. Work item inputs take ids. */
-function display(v: unknown, kind: string, members: UserRef[]): unknown {
-    if (kind !== 'user') return v;
-    if (Array.isArray(v)) return v.map((id) => members.find((x) => x.id === id)).filter(Boolean);
-    return typeof v === 'number' ? members.find((x) => x.id === v) : null;
 }
 
 /** Picks a parent for a work item of `type`, searching the server. */
@@ -182,7 +175,7 @@ export function MoveDialog({
     move,
     onClose,
     schema,
-    members,
+    people = [],
     items,
     action,
     view,
@@ -190,7 +183,7 @@ export function MoveDialog({
     move: PendingMove | null;
     onClose: () => void;
     schema: Schema;
-    members: UserRef[];
+    people?: UserRef[];
     items: WorkItemRef[];
     action: (item: WorkItem) => string;
     view?: string;
@@ -263,9 +256,9 @@ export function MoveDialog({
                             <Field key={name} label={f.label} error={errors[`fields.${name}`]}>
                                 <FieldInput
                                     field={f}
-                                    value={display(fields[name], f.kind, members)}
+                                    value={fields[name]}
                                     onChange={(v) => setFields({ ...fields, [name]: v as Json })}
-                                    members={members}
+                                    people={[...people, ...peopleIn(move.item)]}
                                     known={known}
                                 />
                             </Field>
@@ -275,7 +268,7 @@ export function MoveDialog({
                         <p className="text-danger">{errors.status ?? errors.change}</p>
                     )}
                     <div className="flex justify-end">
-                        <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
+                        <Button type="submit" variant="primary" disabled={form.processing}>
                             {title}
                         </Button>
                     </div>
@@ -289,12 +282,10 @@ export function MoveDialog({
 export function CommandDialog({
     command,
     onClose,
-    members,
     action,
 }: {
     command: Command | null;
     onClose: () => void;
-    members: UserRef[];
     action: string;
 }) {
     const form = useForm({ name: '' });
@@ -327,17 +318,11 @@ export function CommandDialog({
                     }}
                 >
                     <Field label={input.label} error={errors.input}>
-                        <FieldInput
-                            field={input}
-                            value={value}
-                            onChange={(v) => setValue(asDisplay(input, v))}
-                            members={members}
-                            pick={`input:${command.name}`}
-                        />
+                        <FieldInput field={input} value={value} onChange={setValue} pick={`input:${command.name}`} />
                     </Field>
                     {errors.change && <p className="text-danger">{errors.change}</p>}
                     <div className="flex justify-end">
-                        <Button type="submit" variant="primary" hint="↵" disabled={form.processing}>
+                        <Button type="submit" variant="primary" disabled={form.processing}>
                             Run
                         </Button>
                     </div>
@@ -345,11 +330,4 @@ export function CommandDialog({
             )}
         </Modal>
     );
-}
-
-// An editor's output (ids) in the form it reads back: { id } objects.
-function asDisplay(field: FieldDef, v: unknown): unknown {
-    if (field.kind !== 'user') return v;
-    if (Array.isArray(v)) return v.map((id) => ({ id }));
-    return typeof v === 'number' ? { id: v } : null;
 }

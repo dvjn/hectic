@@ -71,7 +71,8 @@ func commandProps(list []*engine.Command) []map[string]any {
 	return out
 }
 
-// Members are the workspace's people, for user fields.
+// Members are the workspace's people, one group each in a view grouped by a
+// user field.
 func Members(ctx context.Context, workspace *models.Workspace) ([]map[string]any, error) {
 	users, err := model.Query[models.User]().
 		WhereRaw("exists (select 1 from user_workspace w where w.user_id = users.id and w.workspace_id = ?)", workspace.ID).

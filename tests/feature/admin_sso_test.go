@@ -1,0 +1,217 @@
+package feature_test
+
+import (
+	"maps"
+	"net/url"
+	"testing"
+
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+
+	"app/actions"
+	"app/database/factories"
+	"app/tests"
+)
+
+// installEnv is an environment that sets only these of the install's
+// provider settings.
+func installEnv(set map[string]string) laraveltest.Option {
+	env := map[string]string{
+		"APP_URL":     "http://localhost:8000",
+		"OIDC_ISSUER": "", "OIDC_CLIENT_ID": "", "OIDC_CLIENT_SECRET": "", "OIDC_REDIRECT_URI": "",
+		"OIDC_AUTO_PROVISION": "", "OIDC_ENABLED": "",
+	}
+	maps.Copy(env, set)
+	return laraveltest.Env(env)
+}
+
+func provider(issuer string, more url.Values) url.Values {
+	form := url.Values{
+		"issuer": {issuer}, "client_id": {"hectic"}, "client_secret": {"local-test"}, "auto_provision": {"true"},
+		"enabled": {"true"},
+	}
+	maps.Copy(form, more)
+	return form
+}
+
+// stepFor is the sign-in step an email gets, and its single sign-on.
+func stepFor(client *laraveltest.Client, email, step string, sso any) {
+	client.Post("/login/methods", url.Values{"email": {email}}).AssertRedirect("/login")
+	page := client.Get("/login").AssertProp("methods.step", step)
+	if sso == nil {
+		page.AssertProp("methods.sso", nil)
+	} else {
+		page.AssertProp("methods.sso.url", sso)
+	}
+	client.Delete("/login/methods")
+}
+
+func TestOnlyInstanceAdminsOpenTheInstallsSSO(t *testing.T) {
+	client := tests.New(t, installEnv(nil))
+	user := client.Create(factories.User)
+
+	client.Get("/admin/sso").AssertRedirect("/login")
+	client.ActingAs(&user).Get("/admin/sso").AssertForbidden()
+	client.ActingAs(&user).Put("/admin/sso", provider("https://sso.example.test", nil)).AssertForbidden()
+	client.ActingAs(&user).Delete("/admin/sso").AssertForbidden()
+	client.AssertDatabaseEmpty("instance_settings")
+}
+
+func TestAProviderSetByTheEnvironmentIsReadOnly(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(map[string]string{
+		"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic", "OIDC_CLIENT_SECRET": "local-test",
+		"OIDC_REDIRECT_URI": redirectURI, "OIDC_AUTO_PROVISION": "false", "OIDC_ENABLED": "true",
+	}))
+	boss := client.Create(factories.User, admin)
+
+	client.ActingAs(&boss).Get("/admin/sso").AssertOK().AssertInertia("Admin/SSO").
+		AssertProp("sso.issuer", issuer).
+		AssertProp("sso.secret_set", true).
+		AssertProp("sso.auto_provision", false).
+		AssertProp("sso.read_only", true).
+		AssertProp("sso.enabled", true).
+		AssertProp("sso.stored", false).
+		AssertProp("sso.locked.issuer", "OIDC_ISSUER").
+		AssertProp("sso.locked.client_id", "OIDC_CLIENT_ID").
+		AssertProp("sso.locked.client_secret", "OIDC_CLIENT_SECRET").
+		AssertProp("sso.locked.redirect_uri", "OIDC_REDIRECT_URI").
+		AssertProp("sso.locked.auto_provision", "OIDC_AUTO_PROVISION").
+		AssertProp("sso.locked.enabled", "OIDC_ENABLED").
+		AssertDontSee("local-test")
+
+	client.ActingAs(&boss).Put("/admin/sso", provider("https://other.example.test", nil)).AssertForbidden()
+	client.AssertDatabaseEmpty("instance_settings")
+}
+
+func TestAnAdminSetsTheInstallsProviderWhileItRuns(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(nil))
+	boss := client.Create(factories.User, admin)
+
+	client.Get("/login").AssertProp("steps", false)
+	client.Get("/auth/oidc").AssertNotFound()
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.configured", false).AssertProp("sso.read_only", false).AssertProp("sso.secret_set", false).
+		AssertProp("sso.redirect_uri", redirectURI).AssertPropMissing("sso.locked.issuer")
+
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"client_secret": {""}})).
+		AssertInvalid("client_secret")
+	client.ActingAs(&boss).Put("/admin/sso", provider("", nil)).AssertInvalid("issuer")
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, nil)).AssertValid()
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"client_secret": {""}})).AssertValid()
+
+	client.AssertDatabaseHas("instance_settings", db.Values{"key": "oidc.issuer", "value": issuer})
+	client.AssertDatabaseMissing("instance_settings", db.Values{"value": "local-test"})
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.issuer", issuer).AssertProp("sso.configured", true).AssertProp("sso.enabled", true).AssertProp("sso.stored", true).
+		AssertProp("sso.secret_set", true).AssertProp("sso.auto_provision", true).
+		AssertDontSee("local-test")
+
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", true)
+	stepFor(client, "priya@example.test", "options", "/auth/oidc?login_hint=priya%40example.test")
+	callback := signInAtProvider(t, client, issuer, "priya")
+	client.Get(callback).AssertRedirect("/").AssertAuthenticated()
+	client.AssertDatabaseHas("users", db.Values{"email": "priya@example.test"})
+
+	client.ActingAs(&boss).Delete("/admin/sso").AssertValid()
+	client.AssertDatabaseEmpty("instance_settings")
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", false)
+}
+
+func TestTheEnvironmentWinsOverSavedSettings(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(map[string]string{"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic"}))
+	boss := client.Create(factories.User, admin)
+
+	if err := actions.SaveInstallSSO(client.Context(), map[string]string{"issuer": "https://saved.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.issuer", issuer).AssertProp("sso.configured", false).AssertProp("sso.read_only", false).
+		AssertProp("sso.locked.issuer", "OIDC_ISSUER").AssertProp("sso.locked.client_id", "OIDC_CLIENT_ID").
+		AssertPropMissing("sso.locked.client_secret")
+
+	client.ActingAs(&boss).Put("/admin/sso", url.Values{
+		"issuer": {"https://other.example.test"}, "client_id": {"other"}, "client_secret": {"local-test"},
+		"auto_provision": {"true"}, "enabled": {"true"},
+	}).AssertValid()
+	client.AssertDatabaseMissing("instance_settings", db.Values{"value": "https://other.example.test"})
+	client.AssertDatabaseMissing("instance_settings", db.Values{"key": "oidc.client_id"})
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.issuer", issuer).AssertProp("sso.client_id", "hectic").
+		AssertProp("sso.configured", true)
+
+	client.Post("/logout", nil)
+	callback := signInAtProvider(t, client, issuer, "priya")
+	client.Get(callback).AssertRedirect("/").AssertAuthenticated()
+}
+
+func TestOnlyInstanceAdminsSwitchTheInstallsSSO(t *testing.T) {
+	client := tests.New(t, installEnv(nil))
+	user := client.Create(factories.User)
+	off := provider("https://sso.example.test", url.Values{"enabled": {"false"}})
+
+	client.Put("/admin/sso", off).AssertRedirect("/login")
+	client.ActingAs(&user).Put("/admin/sso", off).AssertForbidden()
+	client.AssertDatabaseEmpty("instance_settings")
+}
+
+func TestSwitchingTheInstallsSSOOffKeepsItsSettings(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(nil))
+	boss := client.Create(factories.User, admin)
+
+	client.ActingAs(&boss).Get("/admin/sso").AssertProp("sso.configured", false).AssertProp("sso.stored", false)
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, nil)).AssertValid()
+	client.AssertDatabaseHas("instance_settings", db.Values{"key": "oidc.enabled", "value": "true"})
+
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"client_secret": {""}, "enabled": {"false"}})).
+		AssertValid()
+	client.AssertDatabaseHas("instance_settings", db.Values{"key": "oidc.enabled", "value": "false"})
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.enabled", false).AssertProp("sso.configured", true).
+		AssertProp("sso.issuer", issuer).AssertProp("sso.secret_set", true).AssertProp("sso.stored", true)
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", false)
+	client.Get("/auth/oidc").AssertNotFound()
+
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"client_secret": {""}})).AssertValid()
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", true)
+	stepFor(client, "priya@example.test", "options", "/auth/oidc?login_hint=priya%40example.test")
+}
+
+func TestOIDCEnabledLocksTheSwitch(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(map[string]string{
+		"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic", "OIDC_CLIENT_SECRET": "local-test", "OIDC_ENABLED": "false",
+	}))
+	boss := client.Create(factories.User, admin)
+
+	client.ActingAs(&boss).Get("/admin/sso").
+		AssertProp("sso.enabled", false).AssertProp("sso.configured", true).
+		AssertProp("sso.locked.enabled", "OIDC_ENABLED").AssertProp("sso.read_only", false)
+	client.ActingAs(&boss).Put("/admin/sso", provider(issuer, url.Values{"client_secret": {""}})).AssertValid()
+	client.AssertDatabaseMissing("instance_settings", db.Values{"key": "oidc.enabled"})
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", false)
+}
+
+func TestTheSwitchAloneSavesWhenTheEnvironmentSetsTheProvider(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, installEnv(map[string]string{
+		"OIDC_ISSUER": issuer, "OIDC_CLIENT_ID": "hectic", "OIDC_CLIENT_SECRET": "local-test",
+		"OIDC_AUTO_PROVISION": "true",
+	}))
+	boss := client.Create(factories.User, admin)
+
+	client.ActingAs(&boss).Get("/admin/sso").AssertProp("sso.read_only", false).AssertProp("sso.enabled", true)
+	client.ActingAs(&boss).Put("/admin/sso", url.Values{"enabled": {"false"}}).AssertValid()
+	client.AssertDatabaseHas("instance_settings", db.Values{"key": "oidc.enabled", "value": "false"})
+	client.AssertDatabaseMissing("instance_settings", db.Values{"key": "oidc.issuer"})
+	client.Post("/logout", nil)
+	client.Get("/login").AssertProp("steps", false)
+}

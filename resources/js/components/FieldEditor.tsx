@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { FieldInput, toInput } from '@/components/FieldInput';
 
-import type { Field, Json, WorkItem, UserRef } from '@/types';
+import type { Field, Json, WorkItem } from '@/types';
 
 // Text, number and list fields save when focus leaves them, or on Enter for a
 // one-line field; the rest save on change. A refused value goes back to the saved
@@ -12,12 +12,10 @@ import type { Field, Json, WorkItem, UserRef } from '@/types';
 export function FieldEditor({
     field,
     item,
-    members,
     save,
 }: {
     field: Field;
     item: WorkItem;
-    members: UserRef[];
     save: (data: Record<string, Json>, done?: () => void, failed?: (e: Record<string, string>) => void) => void;
 }) {
     const stored = item.fields[field.name];
@@ -66,7 +64,6 @@ export function FieldEditor({
             <FieldInput
                 field={field}
                 value={deferred ? value : stored}
-                members={members}
                 onChange={(v) => (deferred ? setValue(v) : send(v))}
             />
         </div>

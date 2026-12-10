@@ -16,20 +16,18 @@ type Services struct {
 	ConfigEngine *engine.Engine
 }
 
-// OIDC holds the single sign-on provider's settings. Sign-in is off until all
-// four connection settings are present.
+// OIDC is what the environment sets of the install's own single sign-on
+// provider. A setting left out here comes from the instance's settings; the
+// provider as it stands is actions.InstallSSO.
 type OIDC struct {
 	Issuer       string
 	ClientID     string
 	ClientSecret string
-	RedirectURI  string
-	// AutoProvision creates an account on first sign-in for a verified email
-	// that no account uses yet.
-	AutoProvision bool
-}
-
-func (o OIDC) Enabled() bool {
-	return o.Issuer != "" && o.ClientID != "" && o.ClientSecret != "" && o.RedirectURI != ""
+	// RedirectURI is APP_URL's callback unless set.
+	RedirectURI string
+	// AutoProvision and Enabled are nil when unset.
+	AutoProvision *bool
+	Enabled       *bool
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -39,10 +37,18 @@ func New(env *config.Env, app *laravel.App) Services {
 			ClientID:      env.String("OIDC_CLIENT_ID", ""),
 			ClientSecret:  env.String("OIDC_CLIENT_SECRET", ""),
 			RedirectURI:   env.String("OIDC_REDIRECT_URI", ""),
-			AutoProvision: env.Bool("OIDC_AUTO_PROVISION", false),
+			AutoProvision: optionalBool(env, "OIDC_AUTO_PROVISION"),
+			Enabled:       optionalBool(env, "OIDC_ENABLED"),
 		},
 		ConfigEngine: engine.New(configEngineSettings(env)),
 	}
+}
+
+func optionalBool(env *config.Env, name string) *bool {
+	if _, set := env.Lookup(name); !set {
+		return nil
+	}
+	return new(env.Bool(name, false))
 }
 
 func configEngineSettings(env *config.Env) engine.Settings {

@@ -15,9 +15,12 @@ import {
     ComboboxList,
     ComboboxValue,
 } from '@ui-sdk/react/combobox';
-import type { Search } from '../useWorkItemSearch';
+import type { useAsyncOptions } from '@ui-sdk/react/async-options';
 import type { Option } from './select';
 import { control, fade, focusRing, item, popup } from './styles';
+
+/** A server search, from `useAsyncOptions`: the list shows its results as they are. */
+export type Search = Pick<ReturnType<typeof useAsyncOptions<unknown>>, 'status' | 'query' | 'setQuery' | 'reload'>;
 
 function Item({ o }: { o: Option }) {
     return (

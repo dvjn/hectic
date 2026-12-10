@@ -52,13 +52,6 @@ func Show(r *web.Request) *web.Response {
 	// The work items, board and sections come from one load, run only when a
 	// response includes them: a picker's partial reload for matches skips it.
 	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view) })
-	props["members"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
-		pg, err := load()
-		if err != nil {
-			return nil, err
-		}
-		return pg.members, nil
-	})
 	props["items"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
 		pg, err := load()
 		if err != nil {
@@ -85,11 +78,11 @@ func Show(r *web.Request) *web.Response {
 		})
 	}
 	props["matches"] = scope.Matches(r, s)
+	props["people"] = scope.People(r, s.Workspace)
 	return inertia.Render("Views/Show", props)
 }
 
 type page struct {
-	members  []map[string]any
 	rows     []map[string]any
 	board    map[string]any
 	sections []section
@@ -112,16 +105,13 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View) (*page, error
 	if err := addComputed(r, s, view, items, pg.rows); err != nil {
 		return nil, err
 	}
-	if pg.members, err = scope.Members(r, s.Workspace); err != nil {
-		return nil, err
-	}
 	if view.Layout == engine.BoardLayout {
-		if pg.board, err = buildBoard(r, s, view, items, pg.members, user); err != nil {
+		if pg.board, err = buildBoard(r, s, view, items, user); err != nil {
 			return nil, err
 		}
 	}
 	if view.Sections != nil {
-		if pg.sections, err = buildSections(r, s, view, items, pg.members, user); err != nil {
+		if pg.sections, err = buildSections(r, s, view, items, user); err != nil {
 			return nil, err
 		}
 	}
@@ -163,7 +153,10 @@ type group struct {
 	// WorkItem is the work item the group stands for, when grouped by parent or a
 	// work item field, for its heading.
 	WorkItem map[string]any `json:"item,omitempty"`
-	match    func(t *models.WorkItem) bool
+	// User is the person the group stands for, when grouped by a user field,
+	// so a work item started in the group can show who it's for.
+	User  map[string]any `json:"user,omitempty"`
+	match func(t *models.WorkItem) bool
 }
 
 type section struct {
@@ -173,8 +166,8 @@ type section struct {
 
 // buildSections puts each work item in the first section it matches, keeping the
 // view's order within each.
-func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, members []map[string]any, user *models.User) ([]section, error) {
-	gs, err := groups(r, s, view, view.Sections, items, members, user)
+func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) ([]section, error) {
+	gs, err := groups(r, s, view, view.Sections, items, user)
 	if err != nil {
 		return nil, err
 	}
@@ -191,14 +184,14 @@ func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []
 	return out, nil
 }
 
-func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, members []map[string]any, user *models.User) (map[string]any, error) {
-	columns, err := groups(r, s, view, view.Columns, items, members, user)
+func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) (map[string]any, error) {
+	columns, err := groups(r, s, view, view.Columns, items, user)
 	if err != nil {
 		return nil, err
 	}
 	lanes := []group{{match: func(*models.WorkItem) bool { return true }}}
 	if view.Swimlanes != nil {
-		lanes, err = groups(r, s, view, view.Swimlanes, items, members, user)
+		lanes, err = groups(r, s, view, view.Swimlanes, items, user)
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +230,7 @@ func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []mod
 	return map[string]any{"columns": columns, "lanes": lanes, "swimlanes": view.Swimlanes != nil, "cells": cells}, nil
 }
 
-func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Grouping, items []models.WorkItem, members []map[string]any, user *models.User) ([]group, error) {
+func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Grouping, items []models.WorkItem, user *models.User) ([]group, error) {
 	if g == nil {
 		return nil, nil
 	}
@@ -310,13 +303,17 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Group
 				match: func(t *models.WorkItem) bool { return t.Fields.V[f.Name] == name }})
 		}
 	case engine.UserKind:
+		members, err := scope.Members(r, s.Workspace)
+		if err != nil {
+			return nil, err
+		}
 		for _, m := range members {
 			id := m["id"].(int64)
 			drop := map[string]any{"fields": map[string]any{f.Name: id}}
 			if f.Multiple {
 				drop = nil
 			}
-			out = append(out, group{Label: m["name"].(string), Drop: drop, match: func(t *models.WorkItem) bool { return holds(t.Fields.V[f.Name], id) }})
+			out = append(out, group{Label: m["name"].(string), Drop: drop, User: m, match: func(t *models.WorkItem) bool { return holds(t.Fields.V[f.Name], id) }})
 		}
 	case engine.WorkItemKind:
 		var held []int64

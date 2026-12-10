@@ -105,10 +105,23 @@ export interface Shell {
 
 export interface SharedProps {
     name: string;
-    user?: { name: string; handle: string };
-    workspaces?: { name: string; slug: string }[];
+    user?: UserRef & { admin: boolean };
+    /** The first workspaces the user belongs to, for the switcher; `more` says the list goes on. */
+    workspaces?: { items: { name: string; slug: string }[]; more: boolean };
     errors: Record<string, string>;
     [key: string]: unknown;
+}
+
+/** One page of a list, as the server's paginator sends it. */
+export interface Paged<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
 }
 
 /** What forms send: plain JSON values. */

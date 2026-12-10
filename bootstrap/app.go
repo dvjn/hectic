@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -11,7 +12,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -52,6 +52,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 		Seeders:    seeders.All,
 
+		Users:    []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 		Commands: commands.All,
 		Schedule: commands.Schedule,
 		Jobs:     jobs.All,
@@ -66,21 +67,29 @@ func share(r *web.Request) (inertia.Props, error) {
 		"status": r.Session().Get("status"),
 	}
 	if user := models.CurrentUser(r); user != nil {
-		props["user"] = map[string]any{"name": user.Name, "handle": user.Handle}
-		workspaces, err := model.Query[models.Workspace]().
-			WhereRaw("exists (select 1 from user_workspace w where w.workspace_id = workspaces.id and w.user_id = ?)", user.ID).
-			OrderBy("name").
-			Get(r)
-		if err != nil {
-			return nil, err
-		}
-		list := make([]map[string]any, len(workspaces))
-		for i, w := range workspaces {
-			list[i] = map[string]any{"name": w.Name, "slug": w.Slug}
-		}
-		props["workspaces"] = list
+		props["user"] = map[string]any{"id": user.ID, "name": user.Name, "handle": user.Handle, "admin": user.IsAdmin}
+		props["workspaces"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
+			return switcher(ctx, user)
+		})
 	}
 	return props, nil
+}
+
+// switcherSize is how many workspaces the sidebar's switcher lists; the rest
+// are on the Workspaces page.
+const switcherSize = 20
+
+func switcher(ctx context.Context, user *models.User) (map[string]any, error) {
+	workspaces, err := models.WorkspacesOf(user.ID).OrderBy("name").Limit(switcherSize + 1).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	more := len(workspaces) > switcherSize
+	list := make([]map[string]any, min(len(workspaces), switcherSize))
+	for i := range list {
+		list[i] = map[string]any{"name": workspaces[i].Name, "slug": workspaces[i].Slug}
+	}
+	return map[string]any{"items": list, "more": more}, nil
 }
 
 // rememberVisits records Inertia page visits as the session's previous URL,

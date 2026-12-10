@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useRef } from 'react';
+import { projectSection } from '@/components/shell/sections';
 import { AppShell } from '@/layouts/AppShell';
 import { CodeEditor, type CodeEditorHandle } from '@/components/CodeEditor';
 import { mod } from '@/components/keys';
@@ -38,7 +39,7 @@ export default function Edit({ schema, source, version, broken, problems, ...she
 
     return (
         <AppShell
-            title="Configuration"
+            section={projectSection(shell)}
             actions={
                 <Button variant="primary" hint={`${mod} S`} onClick={save} disabled={form.processing || !changed}>
                     Save
