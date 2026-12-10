@@ -20,6 +20,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 ## Commands
 
 - Build the Luau runtime library (needed before any Go build or test; rebuild after changing `engine/luau/crate`): `mise run build:luau`. Its tooling (Rust, zig, cargo-zigbuild) lives in `engine/luau/mise.toml`. For arm64: `mise run build:luau linux/arm64`, then `GOARCH=arm64 go build`.
+- Run every check CI runs: `mise run check` (one of them: `mise run check:<name>`, e.g. `check:test`)
 - Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
@@ -27,6 +28,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Build release binaries, tarballs and the container image: `mise run dist`, `mise run package`, `mise run image`
 
 ## Conventions
 
