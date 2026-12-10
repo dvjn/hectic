@@ -1,3 +1,4 @@
+import { useCan } from '@/components/access';
 import { ChevronRight } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
@@ -73,6 +74,7 @@ export function SectionsView({
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
+    const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
     const [collapsed, toggle] = useCollapsed(storage);
     const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
@@ -203,7 +205,7 @@ export function SectionsView({
                                         key={t.id}
                                         value={String(t.id)}
                                         render={<tr />}
-                                        draggable
+                                        draggable={canEdit}
                                         onDragStart={() => setDragging({ item: t, from: i })}
                                         onDragEnd={() => {
                                             setDragging(null);

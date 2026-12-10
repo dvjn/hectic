@@ -2,13 +2,14 @@ import type { Shell } from '@/types';
 
 /**
  * One level of settings, and its pages, which the header shows as tabs. The
- * levels nest: Admin is the instance's, Account the person's and Project
- * Settings a project's. The sidebar marks the level `at` what it configures:
- * the user row, or the Settings row of the project.
+ * levels nest: Admin is the instance's, Account the person's, Workspace
+ * Settings a workspace's and Project Settings a project's. The sidebar marks
+ * the level `at` what it configures: the user row, or the Settings row of the
+ * workspace or the project.
  */
 export interface Section {
     label: string;
-    at: 'user' | 'project';
+    at: 'user' | 'workspace' | 'project';
     links: { href: string; label: string }[];
 }
 
@@ -27,9 +28,19 @@ export const adminSection: Section = {
     at: 'user',
     links: [
         { href: '/admin/users', label: 'Users' },
+        { href: '/admin/workspaces', label: 'Workspaces' },
         { href: '/admin/sso', label: 'SSO' },
     ],
 };
+
+export const workspaceSection = (slug: string): Section => ({
+    label: 'Workspace Settings',
+    at: 'workspace',
+    links: [
+        { href: `/w/${slug}/settings`, label: 'General' },
+        { href: `/w/${slug}/settings/members`, label: 'Members' },
+    ],
+});
 
 /** The project's name is the crumb before it, so the level reads just Settings. */
 export const projectSection = ({ workspace, current }: Shell): Section => {
@@ -37,6 +48,9 @@ export const projectSection = ({ workspace, current }: Shell): Section => {
     return {
         label: 'Settings',
         at: 'project',
-        links: [{ href: `${at}/config`, label: 'Configuration' }],
+        links: [
+            { href: `${at}/config`, label: 'Configuration' },
+            { href: `${at}/access`, label: 'Access' },
+        ],
     };
 };

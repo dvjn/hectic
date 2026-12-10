@@ -20,8 +20,11 @@ type Project struct {
 	// NextTypeNumbers is the number the next work item of each type with a key of
 	// its own gets, by that key.
 	NextTypeNumbers db.JSON[map[string]int] `json:"next_type_numbers" db:",default"`
-	CreatedAt       time.Time               `json:"created_at"`
-	UpdatedAt       time.Time               `json:"updated_at"`
+	// Restricted projects are open only to their members and the workspace's
+	// admins.
+	Restricted bool      `json:"restricted"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 
 	Workspace *Workspace      `json:"workspace,omitzero" model:"belongs_to"`
 	Configs   []ProjectConfig `json:"configs,omitzero" model:"has_many"`

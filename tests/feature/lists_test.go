@@ -5,9 +5,6 @@ import (
 	"net/url"
 	"testing"
 
-	"go.laravel.com/db"
-	"go.laravel.com/model"
-
 	"app/actions"
 	"app/database/factories"
 	"app/models"
@@ -61,6 +58,59 @@ func TestAdminOpensOnUsers(t *testing.T) {
 	client.ActingAs(&member).Get("/admin/users").AssertForbidden()
 }
 
+func TestWorkspaceMembersAreSearchedAndPaged(t *testing.T) {
+	tm := newTeam(t)
+	c := tm.client
+	members := tm.base + "/settings/members"
+
+	c.ActingAs(&tm.member).Get(members).AssertForbidden()
+	c.ActingAs(&tm.outsider).Get(members).AssertNotFound()
+	c.ActingAs(&tm.admin).Get(members).AssertOK().AssertInertia("Workspaces/Members").
+		AssertProp("members.total", 3).
+		AssertProp("me", tm.admin.ID)
+	c.ActingAs(&tm.admin).Get(members+"?q="+url.QueryEscape(tm.member.Email)).
+		AssertProp("members.total", 1).
+		AssertProp("members.data.0.id", tm.member.ID).
+		AssertProp("members.data.0.role", "member")
+	c.ActingAs(&tm.admin).Get(members+"?q="+url.QueryEscape(tm.outsider.Email)).AssertProp("members.total", 0)
+
+	for i := range 50 {
+		user := c.Create(factories.User, named(fmt.Sprintf("Zz Crowd %02d", i), fmt.Sprintf("zzcrowd%02d", i)))
+		if err := actions.AddMember(c.Context(), tm.workspace, user.ID, models.Member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.ActingAs(&tm.admin).Get(members).AssertProp("members.total", 53).AssertPropMissing("members.data.50")
+	c.ActingAs(&tm.admin).Get(members+"?page=2").
+		AssertProp("members.data.2.handle", "zzcrowd49").
+		AssertPropMissing("members.data.3")
+}
+
+func TestProjectAccessIsSearchedWithRoleHoldersFirst(t *testing.T) {
+	tm := newTeam(t)
+	c := tm.client
+	late := c.Create(factories.User, named("Zz Late", "zzlate"))
+	early := c.Create(factories.User, named("Aa Early", "aaearly"))
+	for _, user := range []models.User{late, early} {
+		if err := actions.AddMember(c.Context(), tm.workspace, user.ID, models.Member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.ActingAs(&tm.creator).Put(tm.at+"/members/"+id(late), url.Values{"role": {"viewer"}}).AssertValid()
+
+	c.ActingAs(&tm.creator).Get(tm.at+"/access").AssertOK().AssertInertia("Projects/Access").
+		AssertProp("members.total", 5).
+		AssertProp("members.data.2.handle", "zzlate").
+		AssertProp("members.data.2.project", "viewer").
+		AssertProp("members.data.3.handle", "aaearly").
+		AssertProp("members.data.3.project", nil)
+	c.ActingAs(&tm.creator).Get(tm.at+"/access?q=zzla").
+		AssertProp("q", "zzla").
+		AssertProp("members.total", 1).
+		AssertProp("members.data.0.workspace", "member")
+	c.ActingAs(&tm.creator).Get(tm.at+"/access?q=zzlate@example").AssertProp("members.total", 0)
+}
+
 func TestPeopleListAndSwitchTheirWorkspaces(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
@@ -78,6 +128,7 @@ func TestPeopleListAndSwitchTheirWorkspaces(t *testing.T) {
 	as.Get("/workspaces").AssertOK().AssertInertia("Workspaces/Index").
 		AssertProp("memberships.total", 2).
 		AssertProp("memberships.data.0.name", "Alpha").
+		AssertProp("memberships.data.0.role", "admin").
 		AssertProp("workspaces.more", false).
 		AssertProp("workspaces.items.1.name", "Beta")
 	as.Get("/workspaces?q=alp").AssertProp("q", "alp").AssertProp("memberships.total", 1)
@@ -122,30 +173,21 @@ func TestPagesOutsideAWorkspaceKeepTheLastOnesSidebar(t *testing.T) {
 }
 
 func TestUserPickersSearchTheWorkspacesMembers(t *testing.T) {
-	client := tests.New(t)
-	ctx := client.Context()
-	user := client.Create(factories.User, named("Aa User", "aauser"))
-	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
-	if err != nil {
+	tm := newTeam(t)
+	c := tm.client
+	needle := c.Create(factories.User, named("Zed Needle", "znd"))
+	if err := actions.AddMember(c.Context(), tm.workspace, needle.ID, models.Member); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := actions.CreateProject(ctx, workspace, &user, actions.StarterConfig("APP", "App")); err != nil {
-		t.Fatal(err)
-	}
-	needle := client.Create(factories.User, named("Zed Needle", "znd"))
-	if err := model.AttachWith(ctx, workspace, "users", map[int64]db.Values{needle.ID: {"role": models.Member}}); err != nil {
-		t.Fatal(err)
-	}
-	client.Create(factories.User, named("Zed Outsider", "zout"))
-	at := "/w/" + workspace.Slug + "/APP"
+	c.Create(factories.User, named("Zed Outsider", "zout"))
 
-	client.ActingAs(&user).Get(at).AssertOK().AssertPropMissing("people").AssertPropMissing("members")
-	client.ActingAs(&user).Get(at+"?q=").ReloadOnly("people").
-		AssertProp("people.1.handle", "znd").
-		AssertPropMissing("people.2").
+	c.ActingAs(&tm.member).Get(tm.at).AssertOK().AssertPropMissing("people").AssertPropMissing("members")
+	c.ActingAs(&tm.member).Get(tm.at+"?q=").ReloadOnly("people").
+		AssertProp("people.3.handle", "znd").
+		AssertPropMissing("people.4").
 		AssertPropMissing("items")
-	client.ActingAs(&user).Get(at+"?q=zed").ReloadOnly("people").
+	c.ActingAs(&tm.member).Get(tm.at+"?q=zed").ReloadOnly("people").
 		AssertProp("people.0", map[string]any{"id": needle.ID, "handle": "znd", "name": "Zed Needle"}).
 		AssertPropMissing("people.1")
-	client.ActingAs(&user).Get(at + "?q=znd@example").ReloadOnly("people").AssertPropMissing("people.0")
+	c.ActingAs(&tm.member).Get(tm.at + "?q=znd@example").ReloadOnly("people").AssertPropMissing("people.0")
 }

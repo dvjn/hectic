@@ -42,7 +42,7 @@ export function AppShell({
     const page = usePage<SharedProps & Partial<Shell>>();
     const path = page.url.split('?')[0];
     const title = section?.label ?? pageTitle;
-    const { workspace, projects = [], current = '', views = [] } = page.props;
+    const { workspace, projects = [], current = '', views = [], role } = page.props;
     const base = workspace ? `/w/${workspace.slug}` : '';
     const project = projects.find((p) => p.key === current);
     const at = `${base}/${current}`;
@@ -67,12 +67,16 @@ export function AppShell({
                                         current: p.key === current,
                                         onSelect: () => router.visit(`${base}/${p.key}`),
                                     })),
-                                    {
-                                        label: 'Project Settings',
-                                        icon: Settings,
-                                        separated: true,
-                                        onSelect: () => router.visit(`${at}/config`),
-                                    },
+                                    ...(role === 'maintainer'
+                                        ? [
+                                              {
+                                                  label: 'Project Settings',
+                                                  icon: Settings,
+                                                  separated: true,
+                                                  onSelect: () => router.visit(`${at}/config`),
+                                              },
+                                          ]
+                                        : []),
                                 ]}
                             />
                         )}

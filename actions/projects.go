@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -25,7 +26,13 @@ func CreateProject(ctx context.Context, workspace *models.Workspace, by *models.
 
 	project := models.Project{WorkspaceID: workspace.ID}
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		return saveConfig(ctx, &project, by, source, cfg)
+		if err := saveConfig(ctx, &project, by, source, cfg); err != nil {
+			return err
+		}
+		if err := SetProjectRole(ctx, &project, by.ID, models.Maintainer); !errors.Is(err, ErrNotAMember) {
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

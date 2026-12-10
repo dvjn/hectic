@@ -18,12 +18,13 @@ const edge = '-mr-1.25';
  * The sidebar of every signed-in page: the workspace switcher, the workspace's
  * projects with the open one's views, and the user row. It's the same on a
  * page of a `section`, a level of settings; the level is one row, amber while
- * the page is in it: Settings under the open project, or the user row.
- * Outside a workspace it's the one the user opened last, if any.
+ * the page is in it: Settings under the switcher or, for maintainers, under the open project,
+ * or the user row. Outside a workspace it's the one the user opened last, if
+ * any.
  */
 export function Sidebar({ section }: { section?: Section }) {
     const page = usePage<SharedProps & Partial<Shell>>();
-    const { workspace, projects = [], current = '', views = [] } = page.props;
+    const { workspace, projects = [], current = '', views = [], role } = page.props;
     const { items: workspaces = [], more = false } = page.props.workspaces ?? {};
     const path = page.url.split('?')[0];
     const [dialog, setDialog] = useState<'workspace' | 'project' | null>(null);
@@ -66,6 +67,13 @@ export function Sidebar({ section }: { section?: Section }) {
                     },
                 ]}
             />
+            {workspace && workspace.role !== 'member' && (
+                <SettingsLink
+                    href={`${base}/settings`}
+                    on={level === 'workspace'}
+                    className="h-control border-b border-line px-4"
+                />
+            )}
             <nav className="flex flex-1 flex-col overflow-y-auto py-2">
                 {workspace && (
                     <div className={heading}>
@@ -108,7 +116,7 @@ export function Sidebar({ section }: { section?: Section }) {
                                     <span className="truncate">{l.label}</span>
                                 </Link>
                             ))}
-                            {open && (
+                            {open && role === 'maintainer' && (
                                 <SettingsLink
                                     href={`${here}/config`}
                                     on={level === 'project'}

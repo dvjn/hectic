@@ -28,6 +28,9 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := s.Allow(r, models.Editor); err != nil {
+		return web.Fail(err)
+	}
 	in, err := r.Bind[NewWorkItem]()
 	if err != nil {
 		return web.Fail(err)
@@ -99,6 +102,9 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := s.Allow(r, models.Editor); err != nil {
+		return web.Fail(err)
+	}
 	in, err := r.Bind[WorkItemEdit]()
 	if err != nil {
 		return web.Fail(err)
@@ -126,6 +132,9 @@ type Removal struct {
 func Destroy(r *web.Request) *web.Response {
 	s, item, err := find(r)
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := s.Allow(r, models.Editor); err != nil {
 		return web.Fail(err)
 	}
 	if err := actions.DeleteWorkItem(r, s.Project, models.CurrentUser(r), item); err != nil {

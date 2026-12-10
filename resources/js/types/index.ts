@@ -96,8 +96,13 @@ export interface ViewLink {
     layout: 'board' | 'list' | 'backlog';
 }
 
+export type WorkspaceRole = 'admin' | 'member';
+export type ProjectRole = 'viewer' | 'editor' | 'maintainer';
+
 export interface Shell {
-    workspace: { name: string; slug: string };
+    workspace: { name: string; slug: string; role: WorkspaceRole };
+    /** The signed-in user's role on the open project. */
+    role?: ProjectRole;
     projects: { key: string; name: string }[];
     current: string;
     views: ViewLink[];
