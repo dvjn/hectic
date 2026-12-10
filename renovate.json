@@ -1,0 +1,96 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "config:recommended",
+        "docker:pinDigests",
+        "helpers:pinGitHubActionDigests",
+        ":disableRateLimiting",
+        "customManagers:githubActionsVersions"
+    ],
+    "dependencyDashboard": {
+        "enabled": true
+    },
+    "osvVulnerabilityAlerts": true,
+    "packageRules": [
+        {
+            "description": "Go module updates share one PR, tidied",
+            "matchManagers": ["gomod"],
+            "matchDatasources": ["go"],
+            "matchUpdateTypes": ["minor", "patch", "digest"],
+            "groupName": "go modules",
+            "postUpdateOptions": ["gomodTidy"]
+        },
+        {
+            "description": "npm updates share one PR",
+            "matchManagers": ["npm"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "npm packages"
+        },
+        {
+            "description": "Crate patches share one PR, which also runs cargo update so indirect crates get refreshed",
+            "matchManagers": ["cargo"],
+            "matchUpdateTypes": ["patch"],
+            "groupName": "rust crates",
+            "postUpgradeTasks": {
+                "commands": ["cargo update --manifest-path engine/luau/crate/Cargo.toml"],
+                "fileFilters": ["engine/luau/crate/Cargo.lock"],
+                "executionMode": "branch",
+                "installTools": { "rust": {} }
+            }
+        },
+        {
+            "description": "So do minor bumps of 1.x+ crates; 0.x minors are breaking in Cargo semver and stay separate",
+            "matchManagers": ["cargo"],
+            "matchUpdateTypes": ["minor"],
+            "matchCurrentVersion": "!/^0\\./",
+            "groupName": "rust crates",
+            "postUpgradeTasks": {
+                "commands": ["cargo update --manifest-path engine/luau/crate/Cargo.toml"],
+                "fileFilters": ["engine/luau/crate/Cargo.lock"],
+                "executionMode": "branch",
+                "installTools": { "rust": {} }
+            }
+        },
+        {
+            "description": "Actions and container digests share one PR",
+            "matchManagers": ["github-actions", "dockerfile"],
+            "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+            "groupName": "github actions"
+        },
+        {
+            "description": "Dev tools share one PR; the Go and Rust toolchains stay separate because they ship in the binary and bring new checks",
+            "matchManagers": ["mise"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "matchPackageNames": ["!go", "!rust"],
+            "groupName": "mise tools"
+        },
+        {
+            "description": "The mise version pinned in CI updates with the other dev tools",
+            "matchPackageNames": ["jdx/mise"],
+            "groupName": "mise tools"
+        },
+        {
+            "description": "What ships in the binary or the page gets the deps type, which release-please lists under Dependencies",
+            "matchManagers": ["gomod", "cargo"],
+            "semanticCommitType": "deps",
+            "semanticCommitScope": null
+        },
+        {
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["dependencies"],
+            "semanticCommitType": "deps",
+            "semanticCommitScope": null
+        },
+        {
+            "matchManagers": ["mise"],
+            "matchPackageNames": ["go", "rust"],
+            "semanticCommitType": "deps",
+            "semanticCommitScope": null
+        }
+    ],
+    "vulnerabilityAlerts": {
+        "description": "Security updates are listed under Bug Fixes",
+        "semanticCommitType": "fix",
+        "semanticCommitScope": "deps"
+    }
+}
