@@ -24,7 +24,7 @@ All roles stop gracefully on `SIGTERM`: the server finishes requests in progress
 
 ## Configuration
 
-Settings come from the environment; [`.env.example`](../../.env.example) lists them. The image already sets the production defaults, so a deployment sets:
+Settings come from the environment; [`.env.example`](../../.env.example) lists them. Hectic defaults to production, with sessions, the cache and the queue in Postgres, and the image listens on port 8000 behind HTTPS, so a deployment sets:
 
 - `APP_KEY`: generate one with `echo "base64:$(openssl rand -base64 32)"`, and keep it.
 - `APP_URL`: the public address, such as `https://hectic.example.com`.
