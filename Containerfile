@@ -15,7 +15,8 @@ USER 65532:65532
 WORKDIR /app
 EXPOSE 8000
 
-ENV APP_ENV=production \
+ENV APP_NAME=Hectic \
+    APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
     SERVER_HOST=0.0.0.0 \
