@@ -45,8 +45,8 @@ func RoleIn(ctx context.Context, workspaceID, userID int64) (WorkspaceRole, erro
 
 // ViewWorkspace lets a workspace's members in. Others get a 404, so a
 // workspace they don't belong to looks like one that doesn't exist.
-func ViewWorkspace(ctx context.Context, workspace *Workspace) auth.Ability[User] {
-	return func(user *User) error {
+func ViewWorkspace(workspace *Workspace) auth.Ability[User] {
+	return func(ctx context.Context, user *User) error {
 		role, err := RoleIn(ctx, workspace.ID, user.ID)
 		if err != nil {
 			return err
@@ -60,8 +60,8 @@ func ViewWorkspace(ctx context.Context, workspace *Workspace) auth.Ability[User]
 
 // ManageWorkspace lets the workspace's admins rename it, manage its members
 // and delete it.
-func ManageWorkspace(ctx context.Context, workspace *Workspace) auth.Ability[User] {
-	return func(user *User) error {
+func ManageWorkspace(workspace *Workspace) auth.Ability[User] {
+	return func(ctx context.Context, user *User) error {
 		role, err := RoleIn(ctx, workspace.ID, user.ID)
 		if err != nil {
 			return err

@@ -123,5 +123,5 @@ func manage(r *web.Request) (*models.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	return workspace, auth.Authorize(r, models.ManageWorkspace(r, workspace))
+	return workspace, auth.Authorize(r, models.ManageWorkspace(workspace))
 }

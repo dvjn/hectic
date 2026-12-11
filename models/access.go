@@ -62,7 +62,7 @@ func RoleOn(ctx context.Context, project *Project, userID int64) (ProjectRole, e
 // OnProject lets a user with at least the role act on the project. Someone
 // with no access gets a 404, as if the project didn't exist.
 func OnProject(role, min ProjectRole) auth.Ability[User] {
-	return func(*User) error {
+	return func(context.Context, *User) error {
 		if role == NoAccess {
 			return auth.DenyAsNotFound()
 		}

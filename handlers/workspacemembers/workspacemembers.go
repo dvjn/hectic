@@ -22,7 +22,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return web.Fail(err)
 	}
 	type member struct {
@@ -68,7 +68,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return web.Fail(err)
 	}
 	form, err := r.Validate[NewMember]()
@@ -148,7 +148,7 @@ func find(r *web.Request) (*models.Workspace, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return nil, 0, err
 	}
 	user, err := model.FromRoute[models.User](r, "user")

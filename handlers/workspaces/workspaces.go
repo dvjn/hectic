@@ -79,7 +79,7 @@ func Edit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return web.Fail(err)
 	}
 	return inertia.Render("Workspaces/Settings")
@@ -90,7 +90,7 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return web.Fail(err)
 	}
 	form, err := r.Validate[NewWorkspace]()
@@ -117,7 +117,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ManageWorkspace(r, workspace)); err != nil {
+	if err := auth.Authorize(r, models.ManageWorkspace(workspace)); err != nil {
 		return web.Fail(err)
 	}
 	form, err := r.Validate[Deletion]()
