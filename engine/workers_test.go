@@ -394,9 +394,10 @@ func TestCapacityIsReturnedWhenPoolsClose(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	eventually(t, "the idle VM to time out", func() bool { return sets[1].Stats().Open == 0 })
-	if capacity.Used() != 1 {
-		t.Fatalf("used %d after the idle timeout", capacity.Used())
+	// reap stops counting the VM before it closes it and gives its capacity back.
+	eventually(t, "the idle VM's capacity to return", func() bool { return capacity.Used() == 1 })
+	if open := sets[1].Stats().Open; open != 0 {
+		t.Fatalf("%d open after the idle timeout", open)
 	}
 	for _, p := range sets {
 		p.Close()
