@@ -15,15 +15,11 @@ USER 65532:65532
 WORKDIR /app
 EXPOSE 8000
 
-ENV APP_ENV=production \
-    APP_DEBUG=false \
-    LOG_CHANNEL=stderr \
-    SERVER_HOST=0.0.0.0 \
+# Settings that hold only in the container; the app's own defaults are in
+# bootstrap/env.go.
+ENV SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
-    SESSION_DRIVER=database \
-    SESSION_SECURE_COOKIE=true \
-    CACHE_STORE=database \
-    QUEUE_CONNECTION=database
+    SESSION_SECURE_COOKIE=true
 
 ENTRYPOINT ["/usr/local/bin/hectic"]
 CMD ["start"]

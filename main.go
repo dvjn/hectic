@@ -10,5 +10,7 @@ import (
 )
 
 func main() {
-	laravel.Run(bootstrap.Options())
+	options := bootstrap.Options()
+	options.Env = bootstrap.Env()
+	laravel.Run(options)
 }
