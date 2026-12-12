@@ -2,11 +2,6 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently --kill-others --names server,queue,schedule,vite --prefix-colors blue,green,yellow,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:schedule\" \"npm run dev:vite\"",
-        "dev:server": "air",
-        "dev:queue": "air -tmp_dir storage/framework/air-queue -build.args_bin queue:work",
-        "dev:schedule": "air -tmp_dir storage/framework/air-schedule -build.args_bin schedule:work",
-        "dev:vite": "vp dev",
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
@@ -39,7 +34,6 @@
     },
     "devDependencies": {
         "@types/node": "22.20.8",
-        "concurrently": "10.1.0",
         "laravel-vite-plugin": "3.2.1",
         "vite-plus": "1.10.0"
     },
