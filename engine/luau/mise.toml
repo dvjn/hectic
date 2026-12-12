@@ -3,7 +3,7 @@
 
 [tools]
 "github:rust-cross/cargo-zigbuild" = "0.24.1"
-go = "1.27.4"
+go = "1.27.5"
 rust = { version = "1.100.1", components = "llvm-tools", targets = "x86_64-unknown-linux-musl,aarch64-unknown-linux-musl" }
 zig = "0.17.1"
 
