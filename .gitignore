@@ -19,6 +19,9 @@ mise.local.toml
 # Development Postgres data
 /storage/postgres
 
+# air builds in development
+/storage/framework/air*
+
 # Luau runtime build output
 /engine/luau/crate/target
 /engine/luau/lib

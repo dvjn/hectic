@@ -6,7 +6,7 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 
 const publicOrigin = process.env.VITE_PUBLIC_ORIGIN ? new URL(process.env.VITE_PUBLIC_ORIGIN) : undefined;
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
@@ -27,6 +27,7 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ]),
+    ssr: isSsrBuild ? { noExternal: true } : undefined,
     server: {
         host: publicOrigin ? '0.0.0.0' : 'localhost',
         ...(publicOrigin && {
@@ -41,4 +42,4 @@ export default defineConfig({
         }),
         watch: { ignored: ['**/storage/**'] },
     },
-});
+}));
