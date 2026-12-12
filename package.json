@@ -3,9 +3,9 @@
     "type": "module",
     "scripts": {
         "dev": "concurrently --kill-others --names server,queue,schedule,vite --prefix-colors blue,green,yellow,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:schedule\" \"npm run dev:vite\"",
-        "dev:server": "nodemon --quiet --watch . --watch .env --ext go,mod,sum,env --delay 300ms --signal SIGTERM --exec \"go run .\"",
-        "dev:queue": "nodemon --quiet --watch . --watch .env --ext go,mod,sum,env --delay 300ms --signal SIGTERM --exec \"go run . queue:work\"",
-        "dev:schedule": "nodemon --quiet --watch . --watch .env --ext go,mod,sum,env --delay 300ms --signal SIGTERM --exec \"go run . schedule:work\"",
+        "dev:server": "air",
+        "dev:queue": "air -tmp_dir storage/framework/air-queue -build.args_bin queue:work",
+        "dev:schedule": "air -tmp_dir storage/framework/air-schedule -build.args_bin schedule:work",
         "dev:vite": "vp dev",
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
@@ -41,7 +41,6 @@
         "@types/node": "22.20.5",
         "concurrently": "10.0.6",
         "laravel-vite-plugin": "3.2.0",
-        "nodemon": "3.1.11",
         "vite-plus": "1.8.0"
     },
     "overrides": {

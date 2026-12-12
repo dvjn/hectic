@@ -12,7 +12,7 @@ Consult `<docs>/testing.md` (found via `.agents/skills/writing-laravel-go-apps/s
 - Test your application, never the framework. Assume routing, built-in validation rules, middleware plumbing, queue workers, and `schedule:run` work—do not write tests that manually invoke `schedule:run` or verify framework internals.
 - Lead with straightforward HTTP feature tests. Send real requests through `client.Get`, `client.Post`, `client.Put`, `client.Patch`, `client.Delete`, and `client.PostJSON`, fake side-effect subsystems, and assert the response, database state, and dispatched work.
 - Test jobs, listeners, and scheduled logic directly in their own test files. Organize scheduled tasks so the underlying job or function can be called directly in a dedicated test file rather than through the scheduler.
-- Test observable behavior with the real test database (never mock the query builder) and framework fakes. Create test records inline with factories and named states (e.g., `client.Create(factories.User.Unverified())`), and prefer real tests over throwaway verification scripts.
+- Test observable behavior with the real test database (never mock the query builder) and framework fakes. Create test records inline with factories and named states (e.g., `client.Create(factories.User.State(factories.Unverified))`), and prefer real tests over throwaway verification scripts.
 
 ### Endpoint Coverage Checklist
 
@@ -39,11 +39,13 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
 
 	"app/database/factories"
 	"app/jobs"
 	"app/mails"
+	"app/models"
 	"app/tests"
 )
 
@@ -65,8 +67,13 @@ func TestUsersCanCreateAPost(t *testing.T) {
 		"title":   "Hello World",
 	})
 
+	post, err := model.Query[models.Post]().WhereEq("title", "Hello World").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	queued.AssertPushed(func(job queuetest.Job[jobs.ProcessPost]) bool {
-		return job.Job.Title == "Hello World"
+		return job.Job.PostID == post.ID
 	})
 
 	emails.AssertQueued(func(m mails.PostPublished, email mail.QueuedEmail) bool {
@@ -80,7 +87,7 @@ func TestUsersCanCreateAPost(t *testing.T) {
 - Web / Inertia forms: `client.Post("/posts", url.Values{...})` (validation failures redirect back with session errors).
 - JSON APIs: `client.GetJSON`, `client.PostJSON`, `client.PutJSON`, `client.PatchJSON`, `client.DeleteJSON`.
 - Auth: `client.ActingAs(&user)` for session auth; `.WithToken("...")` for bearer tokens.
-- Inertia assertions: `.AssertInertia("Posts/Index").AssertProp("posts", ...)` (see `docs/inertia.md#testing-pages`).
+- Inertia assertions: `.AssertInertia("Posts/Index").AssertProp("posts", ...)` (see `<docs>/inertia.md#testing-pages`).
 - Database assertions: `client.AssertDatabaseHas`, `AssertDatabaseMissing`, `AssertDatabaseCount`, `AssertModelExists`, `AssertModelMissing`, or query the model with `client.Context()`.
 
 ## 2. Database, Factories & Seeders
