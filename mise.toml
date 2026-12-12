@@ -75,6 +75,11 @@ run = 'exec go run ./dev/mocksso/cmd'
 
 [tasks.dev]
 description = "Run the app in development"
+depends = ["dev:prepare"]
+run = "mise run dev:server ::: dev:queue ::: dev:schedule ::: dev:vite"
+
+[tasks."dev:prepare"]
+description = "Wait for Postgres, make an app key if there's none, and migrate"
 shell = "bash -c"
 run = '''
 set -eu
@@ -86,8 +91,23 @@ done
 [ -f .env ] || echo 'APP_KEY=' > .env
 grep -q '^APP_KEY=.' .env || go run . key:generate
 go run . migrate
-exec npm run dev
 '''
+
+[tasks."dev:server"]
+description = "Run the web server, rebuilt by air on change"
+run = "exec air"
+
+[tasks."dev:queue"]
+description = "Run the queue worker, rebuilt by air on change"
+run = "exec air -tmp_dir storage/framework/air-queue -build.args_bin queue:work"
+
+[tasks."dev:schedule"]
+description = "Run the scheduler, rebuilt by air on change"
+run = "exec air -tmp_dir storage/framework/air-schedule -build.args_bin schedule:work"
+
+[tasks."dev:vite"]
+description = "Run the Vite dev server"
+run = "exec npx --no vp dev"
 
 [tasks."build:luau"]
 description = "Build the Luau runtime library, for this machine or the given GOOS/GOARCH pairs (linux/amd64, linux/arm64)"
