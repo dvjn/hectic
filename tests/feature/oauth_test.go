@@ -335,7 +335,7 @@ func TestAMetadataDocumentMustNameItsClient(t *testing.T) {
 		"redirect_uris": []string{"http://127.0.0.1/callback"},
 	}))
 
-	client.ActingAs(&user).Get("/oauth/authorize?" + authorizeQuery(client, clientID).Encode()).
+	client.ActingAs(&user).Get("/oauth/authorize?"+authorizeQuery(client, clientID).Encode()).
 		AssertBadRequest().
 		AssertInertia("OAuth/Authorize").
 		AssertProp("refused", "The app's details can't be used: the app's metadata names another client_id.")
