@@ -59,8 +59,9 @@ func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Quer
 }
 
 // SearchWorkItems is FindWorkItems narrowed to the work items whose key or title
-// contains text, newest first, cut at limit.
-func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Query, text string, viewer *models.User, limit int) ([]models.WorkItem, error) {
+// contains text, newest first, cut at limit; before, when set, is the id the
+// previous page ended at.
+func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Query, text string, viewer *models.User, before int64, limit int) ([]models.WorkItem, error) {
 	b, err := workItemQuery(ctx, project, q, viewer)
 	if err != nil {
 		return nil, err
@@ -68,6 +69,9 @@ func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Quer
 	if text = strings.TrimSpace(text); text != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
 		b = b.WhereRaw("(title ilike ? or coalesce(nullif(prefix, ''), ?) || '-' || number ilike ?)", like, project.Key, like)
+	}
+	if before > 0 {
+		b = b.WhereLt("id", before)
 	}
 	return b.OrderByDesc("id").Limit(limit).Get(ctx)
 }

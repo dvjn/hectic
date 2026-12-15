@@ -243,6 +243,21 @@ func UserForAccessToken(ctx context.Context, token string) (*models.User, error)
 	return &user, nil
 }
 
+// AppForAccessToken is the name of the app holding a live access token, or
+// "" for none.
+func AppForAccessToken(ctx context.Context, token string) (string, error) {
+	names, err := db.Select[string](ctx, `
+		select c.name from oauth_tokens t
+		join oauth_grants g on g.id = t.oauth_grant_id
+		join oauth_clients c on c.id = g.oauth_client_id
+		where t.token_hash = ? and t.kind = ? and t.expires_at > ?`,
+		hashOAuthSecret(token), models.AccessToken, date.Now(ctx))
+	if err != nil || len(names) == 0 {
+		return "", err
+	}
+	return names[0], nil
+}
+
 func oauthGrant(ctx context.Context, id int64) (models.OAuthGrant, error) {
 	return model.Query[models.OAuthGrant]().With("client").Find(ctx, id)
 }

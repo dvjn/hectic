@@ -1,0 +1,269 @@
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.laravel.com/model"
+
+	"app/actions"
+	"app/engine"
+	"app/handlers/scope"
+	"app/models"
+)
+
+const (
+	defaultPage = 50
+	maxPage     = 100
+	historySize = 20
+)
+
+func addReadTools(server *mcp.Server) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_workspaces",
+		Description: "List the workspaces you belong to, by name and slug.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, listWorkspaces)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_projects",
+		Description: "List the projects of a workspace that you can open, by key and name.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, listProjects)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_project",
+		Description: "Describe a project: its work item types, workflows with their statuses and transitions, fields, commands and views, and your role on it.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, getProject)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "search_work_items",
+		Description: "Find a project's work items, newest first: those a view shows, narrowed by text in the key or title. Pass the returned cursor to get the next page.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, searchWorkItems)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_work_item",
+		Description: "Get a work item by key, with its fields, computed fields, parent, children and recent history.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, getWorkItem)
+}
+
+type workspaceIn struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
+}
+
+type projectIn struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
+	Project   string `json:"project" jsonschema:"the project's key, such as APP"`
+}
+
+func listProjects(ctx context.Context, _ *mcp.CallToolRequest, in workspaceIn) (*mcp.CallToolResult, result, error) {
+	workspace, err := findWorkspace(ctx, in.Workspace)
+	if err != nil {
+		return nil, nil, err
+	}
+	projects, err := models.VisibleProjects(workspace.ID, models.CurrentUser(ctx).ID).OrderBy("name").Get(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	list := make([]result, len(projects))
+	for i, p := range projects {
+		list[i] = result{"key": p.Key, "name": p.Name}
+	}
+	return nil, result{"projects": list}, nil
+}
+
+func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp.CallToolResult, result, error) {
+	p, err := findProject(ctx, in.Workspace, in.Project, models.Viewer, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := scope.Schema(p.config.Project)
+	views := []result{}
+	for _, v := range scope.Views(p.config.Project) {
+		views = append(views, result{"name": v.Name, "label": v.Label, "layout": v.Layout})
+	}
+	out["views"] = views
+	out["role"] = p.role
+	return nil, out, nil
+}
+
+type searchIn struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
+	Project   string `json:"project" jsonschema:"the project's key, such as APP"`
+	Text      string `json:"text,omitempty" jsonschema:"text the key or title contains"`
+	View      string `json:"view,omitempty" jsonschema:"a view's name, to find only the work items it shows"`
+	Cursor    string `json:"cursor,omitempty" jsonschema:"the cursor a previous page returned"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"how many to return, at most 100; 50 by default"`
+}
+
+func searchWorkItems(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, result, error) {
+	p, err := findProject(ctx, in.Workspace, in.Project, models.Viewer, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	var q engine.Query
+	if in.View != "" {
+		v := p.config.Project.View(in.View)
+		if v == nil {
+			return nil, nil, fmt.Errorf("no view %q in %s; get_project names them", in.View, p.project.Key)
+		}
+		q = v.Query
+	}
+	var before int64
+	if in.Cursor != "" {
+		if before, err = strconv.ParseInt(in.Cursor, 10, 64); err != nil || before <= 0 {
+			return nil, nil, fmt.Errorf("cursor %q isn't one a search returned", in.Cursor)
+		}
+	}
+	limit := in.Limit
+	if limit <= 0 {
+		limit = defaultPage
+	}
+	limit = min(limit, maxPage)
+
+	items, err := actions.SearchWorkItems(ctx, p.project, q, in.Text, models.CurrentUser(ctx), before, limit+1)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := result{}
+	if len(items) > limit {
+		items = items[:limit]
+		out["cursor"] = strconv.FormatInt(items[limit-1].ID, 10)
+	}
+	rows, err := scope.WorkItems(ctx, p.project, p.config.Project, items)
+	if err != nil {
+		return nil, nil, err
+	}
+	list := make([]result, len(rows))
+	for i, row := range rows {
+		list[i] = brief(row)
+	}
+	out["work_items"] = list
+	return nil, out, nil
+}
+
+type workItemIn struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
+	Project   string `json:"project" jsonschema:"the project's key, such as APP"`
+	Key       string `json:"key" jsonschema:"the work item's key, such as APP-12"`
+}
+
+func getWorkItem(ctx context.Context, _ *mcp.CallToolRequest, in workItemIn) (*mcp.CallToolResult, result, error) {
+	p, err := findProject(ctx, in.Workspace, in.Project, models.Viewer, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	item, err := p.workItem(ctx, in.Key)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err := p.describe(ctx, item)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	computed, err := actions.ComputedFields(ctx, p.project, item, models.CurrentUser(ctx))
+	if err != nil {
+		return nil, nil, err
+	}
+	values := result{}
+	for name, c := range computed {
+		if c.Err != nil {
+			values[name] = result{"error": c.Err.Error()}
+		} else {
+			values[name] = c.Value
+		}
+	}
+	out["computed"] = values
+
+	children, err := model.Query[models.WorkItem]().WhereEq("parent_id", item.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	kids := make([]result, len(children))
+	for i, c := range children {
+		kids[i] = result{"key": c.Key(p.project), "title": c.Title, "type": c.Type, "status": c.Status}
+	}
+	out["children"] = kids
+
+	if out["history"], err = p.history(ctx, item); err != nil {
+		return nil, nil, err
+	}
+	return nil, out, nil
+}
+
+// describe is a work item as the pages show it, by key: people by handle
+// and work items by key and title.
+func (p *place) describe(ctx context.Context, item *models.WorkItem) (result, error) {
+	rows, err := scope.WorkItems(ctx, p.project, p.config.Project, []models.WorkItem{*item})
+	if err != nil {
+		return nil, err
+	}
+	row := rows[0]
+	delete(row, "id")
+	delete(row, "number")
+	if parent, ok := row["parent"].(map[string]any); ok {
+		row["parent"] = result{"key": parent["key"], "title": parent["title"]}
+	}
+	return row, nil
+}
+
+// brief is a work item in a list: what tells it apart, without its
+// description and fields.
+func brief(row map[string]any) result {
+	out := result{"key": row["key"], "title": row["title"], "type": row["type"], "status": row["status"], "tags": row["tags"]}
+	if parent, ok := row["parent"].(map[string]any); ok {
+		out["parent"] = parent["key"]
+	}
+	return out
+}
+
+// history is the work item's latest changes, newest first.
+func (p *place) history(ctx context.Context, item *models.WorkItem) ([]result, error) {
+	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Limit(historySize).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var actorIDs []int64
+	for _, c := range changes {
+		if c.ActorID != nil {
+			actorIDs = append(actorIDs, *c.ActorID)
+		}
+	}
+	handles := map[int64]string{}
+	if len(actorIDs) > 0 {
+		users, err := model.Query[models.User]().WhereIn("id", actorIDs).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			handles[u.ID] = u.Handle
+		}
+	}
+	out := make([]result, len(changes))
+	for i, c := range changes {
+		row := result{"kind": c.Kind, "at": c.CreatedAt, "changes": c.Diff.V}
+		if c.FromStatus != nil {
+			row["from"] = *c.FromStatus
+		}
+		if c.ToStatus != nil {
+			row["to"] = *c.ToStatus
+		}
+		if c.Comment != nil {
+			row["comment"] = *c.Comment
+		}
+		if c.ActorID != nil {
+			row["by"] = handles[*c.ActorID]
+		}
+		if src := c.Source.V; src.Kind != "user" {
+			row["source"] = strings.TrimSpace(src.Kind + " " + src.Name)
+		}
+		if app := c.Source.V.App; app != "" {
+			row["via"] = app
+		}
+		out[i] = row
+	}
+	return out, nil
+}

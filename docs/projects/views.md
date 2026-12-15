@@ -135,7 +135,7 @@ h.before {
 
 `change.source` has `kind`:
 
-- `"user"`: someone made the change, with `view` naming the view when they made it from one.
+- `"user"`: someone made the change, with `view` naming the view when they made it from one, or `app` naming the [agent](../agents.md) they made it through.
 - `"hook"`: an `after` hook made it, with `name` naming the hook.
 - `"job"` or `"command"`: a scheduled job, `h.timed` among them, or a command made it, with `name` naming it.
 

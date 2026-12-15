@@ -41,6 +41,12 @@ func FromView(ctx context.Context, view string) context.Context {
 	return context.WithValue(ctx, chainKey{}, &chain{source: models.ChangeSource{Kind: "user", View: view}})
 }
 
+// FromApp marks the changes a person makes through a connected app, such as
+// an agent over MCP, with the app's name.
+func FromApp(ctx context.Context, app string) context.Context {
+	return context.WithValue(ctx, chainKey{}, &chain{source: models.ChangeSource{Kind: "user", App: app}})
+}
+
 // link is the chain a new change joins: the one its caller runs in, or a
 // new one it starts. step names the change for the chain's trail.
 func link(ctx context.Context, actor *models.User, step string) (*chain, error) {
@@ -125,6 +131,9 @@ func (r *hooks) change(c engine.Change) engine.Change {
 	}
 	if r.chain.source.Name != "" {
 		src["name"] = r.chain.source.Name
+	}
+	if r.chain.source.App != "" {
+		src["app"] = r.chain.source.App
 	}
 	c.Source = src
 	return c

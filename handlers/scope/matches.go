@@ -27,7 +27,7 @@ func Matches(r *web.Request, s *Project, except ...int64) *inertia.Prop {
 		if !ok {
 			return out, nil
 		}
-		found, err := actions.SearchWorkItems(ctx, s.Project, query, q, models.CurrentUser(r), 50)
+		found, err := actions.SearchWorkItems(ctx, s.Project, query, q, models.CurrentUser(r), 0, 50)
 		if err != nil {
 			return nil, err
 		}

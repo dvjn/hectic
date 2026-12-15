@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -121,6 +122,11 @@ func TestTheWorkspacesSSOMakesAndJoinsAccounts(t *testing.T) {
 	user := users[0]
 	s.client.AssertDatabaseHas("user_workspace", db.Values{"workspace_id": s.workspace.ID, "user_id": user.ID, "role": "member"})
 	s.client.AssertDatabaseHas("user_identities", db.Values{"user_id": user.ID, "issuer": s.issuer, "subject": "priya"})
+	signedIn, err := db.SelectOne[*time.Time](s.client.Context(),
+		"select sso_signed_in_at from user_workspace where workspace_id = ? and user_id = ?", s.workspace.ID, user.ID)
+	if err != nil || signedIn == nil {
+		t.Fatalf("the sign-in wasn't recorded for agents: %v %v", signedIn, err)
+	}
 }
 
 func TestTheWorkspacesSSOLinksAnExistingAccountByEmail(t *testing.T) {
