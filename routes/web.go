@@ -18,8 +18,10 @@ import (
 	"app/handlers/adminusers"
 	"app/handlers/adminworkspaceadmins"
 	"app/handlers/adminworkspaces"
+	"app/handlers/connectedapps"
 	"app/handlers/domainclaims"
 	"app/handlers/identityproviders"
+	"app/handlers/oauthauthorizations"
 	"app/handlers/oidcsessions"
 	"app/handlers/projectaccess"
 	"app/handlers/projectconfigs"
@@ -63,6 +65,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Patch("/account", account.Update)
 		route.Get("/account/password", accountpasswords.Edit)
 		route.Put("/account/password", accountpasswords.Update)
+		route.Get("/account/apps", connectedapps.Index)
+		route.Delete("/account/apps/{grant}", connectedapps.Destroy)
+		route.Get("/oauth/authorize", oauthauthorizations.Create)
+		route.Post("/oauth/authorize", oauthauthorizations.Store)
 		route.Redirect("/admin", "/admin/users")
 		route.Get("/admin/users", adminusers.Index)
 		route.Post("/admin/users", adminusers.Store)

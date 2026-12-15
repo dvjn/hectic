@@ -9,6 +9,7 @@ import { statusLabel, workflowFor } from '@/components/schema';
 import { focusRing } from '@/components/ui/styles';
 
 import type { Schema, WorkItem, WorkItemRef } from '@/types';
+import { ago } from '@/components/time';
 
 export interface Change {
     id: number;
@@ -76,21 +77,6 @@ export function describe(schema: Schema, item: WorkItem, c: Change, items: WorkI
         default:
             return changes.length > 0 ? changes : [['updated it']];
     }
-}
-
-function ago(at: string): string {
-    const then = new Date(at);
-    const minutes = Math.floor((Date.now() - then.getTime()) / 60000);
-    if (minutes < 1) return 'now';
-    if (minutes < 60) return `${minutes}m`;
-    if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
-    if (minutes < 60 * 24 * 7) return `${Math.floor(minutes / 60 / 24)}d`;
-    const sameYear = then.getFullYear() === new Date().getFullYear();
-    return then.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: sameYear ? undefined : 'numeric',
-    });
 }
 
 export function HistoryEntry({ change, lines }: { change: Change; lines: Line[] }) {
