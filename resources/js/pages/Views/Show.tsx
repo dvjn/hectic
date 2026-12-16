@@ -21,9 +21,11 @@ import {
     type Board,
     type Create,
     type Section,
+    type Paging,
 } from '@/components/views/shared';
 import { BoardView, DropDialog } from '@/components/views/Board';
 import { ListView } from '@/components/views/List';
+import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
 
 interface Props extends Shell {
@@ -39,9 +41,10 @@ interface Props extends Shell {
     items: WorkItem[];
     board?: Board;
     sections?: Section[];
+    paging?: Paging;
 }
 
-export default function Show({ view, schema, items, board, sections, ...shell }: Props) {
+export default function Show({ view, schema, items, board, sections, paging, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
@@ -195,6 +198,7 @@ export default function Show({ view, schema, items, board, sections, ...shell }:
                 ) : (
                     <ListView schema={schema} items={items} show={view.show} base={base} />
                 )}
+                {paging && <MoreRows paging={paging} only={['items', 'paging', ...(sections ? ['sections'] : [])]} />}
             </div>
 
             <NewWorkItemDialog

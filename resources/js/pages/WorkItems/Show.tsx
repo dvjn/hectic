@@ -26,9 +26,9 @@ import { focusRing } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
 import { Tip } from '@/components/ui/tooltip';
-import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef } from '@/types';
+import type { Command, Json, Schema, Shell, WorkItem } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
-import { History, type Change } from '@/components/WorkItemHistory';
+import { History, type HistoryPage } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
 
 interface Props extends Shell {
@@ -36,7 +36,7 @@ interface Props extends Shell {
     item: WorkItem;
     computed: Record<string, { value: unknown; error?: string }>;
     // Changes, newest first, and the work items their diffs name.
-    history: { changes: Change[]; items: WorkItemRef[] };
+    history: HistoryPage;
     tags: string[];
 }
 

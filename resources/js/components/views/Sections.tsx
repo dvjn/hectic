@@ -112,12 +112,7 @@ export function SectionsView({
                 </tr>
             </thead>
             {sections.map((s, i) => {
-                const sum = total
-                    ? s.items.reduce((n, id) => {
-                          const v = byId.get(id)?.fields[total.name];
-                          return n + (typeof v === 'number' ? v : 0);
-                      }, 0)
-                    : null;
+                const sum = total ? (s.sum ?? 0) : null;
                 const plan = target(i);
                 const open = !collapsed.has(s.label);
                 return (
@@ -168,7 +163,7 @@ export function SectionsView({
                                                           .filter((name) => name !== 'key')
                                                           .map((name) => detail(schema, s.item!, name))
                                                     : []),
-                                                `${s.items.length} ${s.items.length === 1 ? 'item' : 'items'}`,
+                                                `${s.count} ${s.count === 1 ? 'item' : 'items'}`,
                                                 ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
                                             ]
                                                 .filter(Boolean)
@@ -192,7 +187,7 @@ export function SectionsView({
                         {open && s.items.length === 0 && (
                             <tr className="border-b border-line">
                                 <td colSpan={span} className="px-4 py-3 text-mute">
-                                    No items.
+                                    {s.count === 0 ? 'No items.' : 'Not loaded yet.'}
                                 </td>
                             </tr>
                         )}

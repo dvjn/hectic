@@ -2,6 +2,7 @@ package workitems
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/inertia"
@@ -77,8 +78,9 @@ func Show(r *web.Request) *web.Response {
 		return values, nil
 	})
 	props["history"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
-		return history(ctx, s, item)
-	})
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		return history(ctx, s, item, before)
+	}).AppendAt("changes").AppendAt("items").MatchOn("changes.id", "items.id")
 	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
 		return actions.ProjectTags(ctx, s.Project)
 	})
@@ -162,13 +164,23 @@ func find(r *web.Request) (*scope.Project, *models.WorkItem, error) {
 	return s, item, nil
 }
 
-// history is the work item's changes, newest first, with the work items their
-// diffs name, as refs to show them by.
-func history(ctx context.Context, s *scope.Project, item *models.WorkItem) (map[string]any, error) {
-	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Get(ctx)
+// historyPage is how many changes the history sends at a time.
+const historyPage = 50
+
+// history is a page of the work item's changes, newest first, older than
+// before when it's set, with the work items their diffs name, as refs to show
+// them by, and whether older changes remain.
+func history(ctx context.Context, s *scope.Project, item *models.WorkItem, before int64) (map[string]any, error) {
+	q := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID)
+	if before > 0 {
+		q = q.WhereLt("id", before)
+	}
+	changes, err := q.OrderByDesc("id").Limit(historyPage + 1).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
+	older := len(changes) > historyPage
+	changes = changes[:min(len(changes), historyPage)]
 	var actorIDs, named []int64
 	for _, c := range changes {
 		if c.ActorID != nil {
@@ -215,7 +227,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem) (map[
 		}
 		out[i] = row
 	}
-	return map[string]any{"changes": out, "items": refs}, nil
+	return map[string]any{"changes": out, "items": refs, "older": older}, nil
 }
 
 // ids are the work item ids a diff value holds: one, a list, or none.
