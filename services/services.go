@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"net/url"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/httpclient"
 
 	"app/engine"
+	"app/support/publicnet"
 )
 
 type Services struct {
@@ -17,6 +21,9 @@ type Services struct {
 	ConfigEngine *engine.Engine
 	// LookupTXT resolves a name's TXT records, for domain verification.
 	LookupTXT func(ctx context.Context, name string) ([]string, error)
+	// ClientMetadata fetches OAuth clients' metadata documents and logos,
+	// from public addresses only.
+	ClientMetadata *httpclient.Client
 }
 
 // OIDC is what the environment sets of the install's own single sign-on
@@ -45,9 +52,26 @@ func New(env *config.Env, app *laravel.App) Services {
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
 			Domains:       env.List("OIDC_DOMAINS"),
 		},
-		ConfigEngine: engine.New(configEngineSettings(env)),
-		LookupTXT:    net.DefaultResolver.LookupTXT,
+		ConfigEngine:   engine.New(configEngineSettings(env)),
+		LookupTXT:      net.DefaultResolver.LookupTXT,
+		ClientMetadata: clientMetadata(env),
 	}
+}
+
+// clientMetadata follows no redirects: a document must be at its client ID
+// itself. An install on this machine may fetch from itself, to be tried out
+// locally.
+func clientMetadata(env *config.Env) *httpclient.Client {
+	const timeout = 5 * time.Second
+	appURL, err := url.Parse(env.String("APP_URL", "http://localhost"))
+	if err != nil {
+		appURL = &url.URL{}
+	}
+	host := appURL.Hostname()
+	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	return httpclient.Transport(publicnet.Transport(local, timeout)).
+		Timeout(timeout).
+		CheckRedirect(func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse })
 }
 
 func optionalBool(env *config.Env, name string) *bool {

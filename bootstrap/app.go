@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -30,12 +31,19 @@ func Options() laravel.Options {
 		Routes: laravel.Routes{
 			Web:    routes.Web,
 			API:    routes.API,
+			Bare:   routes.OAuth,
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// TRUSTED_PROXIES lists the addresses of a TLS proxy in front of the
 			// app, comma separated, so generated URLs keep https...
 			m.Proxies = strings.FieldsFunc(os.Getenv("TRUSTED_PROXIES"), func(r rune) bool { return r == ',' || r == ' ' })
+
+			m.Replace(middleware.HandleCORS{
+				Paths: []string{"api/*", ".well-known/oauth-*", "oauth/register", "oauth/token", "oauth/revoke", "mcp"},
+				// A browser client reads these to find the resource metadata and its session...
+				ExposedHeaders: []string{"WWW-Authenticate", "Mcp-Session-Id"},
+			})
 
 			m.Web.Append(auth.Session[models.User]{})
 			m.Web.Append(web.MiddlewareFunc(rememberVisits))

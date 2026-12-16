@@ -17,4 +17,5 @@ var All = []db.Migration{
 	{Name: "2026_12_08_000002_create_domain_claims_table", Run: createDomainClaimsTable},
 	{Name: "2026_12_08_000003_create_identity_providers_table", Run: createIdentityProvidersTable},
 	{Name: "2026_12_09_000000_create_instance_settings_table", Run: createInstanceSettingsTable},
+	{Name: "2026_12_15_000000_create_oauth_tables", Run: createOAuthTables},
 }
