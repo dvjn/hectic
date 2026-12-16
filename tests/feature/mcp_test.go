@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -261,11 +262,39 @@ func TestAMaintainerEditsTheConfig(t *testing.T) {
 	if !strings.Contains(config["source"].(string), `key = "APP"`) {
 		t.Fatalf("config = %v", config)
 	}
-	tm.refused(t, "save_project_config", map[string]any{"source": "return 1"}, "doesn't load")
-	saved := tm.ok(t, "save_project_config", map[string]any{"source": actions.StarterConfig("APP", "App")})
-	if saved["version"] != float64(config["version"].(float64)+1) {
-		t.Fatalf("saved = %v, was %v", saved, config["version"])
+	v := config["version"].(float64)
+	tm.refused(t, "save_project_config", map[string]any{"version": v, "source": "return 1"}, "doesn't load")
+	tm.refused(t, "save_project_config", map[string]any{"source": actions.StarterConfig("APP", "App")}, `missing properties: ["version"]`)
+	saved := tm.ok(t, "save_project_config", map[string]any{"version": v, "source": actions.StarterConfig("APP", "App")})
+	if saved["version"] != v+1 {
+		t.Fatalf("saved = %v, was %v", saved, v)
 	}
+	tm.refused(t, "save_project_config", map[string]any{"version": v, "source": actions.StarterConfig("APP", "App")}, "the config changed since version")
+}
+
+func TestAMaintainerEditsPartOfTheConfig(t *testing.T) {
+	tm := newAgentTeam(t)
+	v := tm.ok(t, "get_project_config", nil)["version"].(float64)
+	edit := func(edits ...map[string]any) map[string]any {
+		return map[string]any{"version": v, "edits": edits}
+	}
+
+	tm.refused(t, "edit_project_config", edit(map[string]any{"old": `name = "Nope"`, "new": `name = "Shop"`}), "isn't in the config")
+	tm.refused(t, "edit_project_config", edit(map[string]any{"old": `label = "`, "new": `label = "X`}), "appears")
+	tm.refused(t, "edit_project_config", edit(map[string]any{"old": `key = "APP",`, "new": `key = 1,`}), "doesn't load")
+
+	saved := tm.ok(t, "edit_project_config", edit(
+		map[string]any{"old": `name = "App"`, "new": `name = "Shop"`},
+		map[string]any{"old": `{ "large", label = "Large" }`, "new": `{ "large", label = "Large" }, { "huge", label = "Huge" }`},
+	))
+	if saved["version"] != v+1 {
+		t.Fatalf("saved = %v", saved)
+	}
+	project := tm.ok(t, "get_project", nil)
+	if project["name"] != "Shop" || !strings.Contains(fmt.Sprint(project["fields"]), "huge") {
+		t.Fatalf("project = %v", project)
+	}
+	tm.refused(t, "edit_project_config", edit(map[string]any{"old": `name = "Shop"`, "new": `name = "Store"`}), "the config changed since version")
 }
 
 func TestAnAgentCreatesAProject(t *testing.T) {

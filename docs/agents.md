@@ -30,10 +30,13 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 | `transition_work_item` | editor | A move to another status. |
 | `run_command` | editor | One of the project's commands. |
 | `get_project_config` | maintainer | The config's source, and its problems if it doesn't load. |
-| `save_project_config` | maintainer | A new version of the config. One that doesn't load is refused with its problems. |
+| `edit_project_config` | maintainer | Replaces text in the config, as a new version. |
+| `save_project_config` | maintainer | The whole config, as a new version. |
 | `create_project` | member | A new project, from a config or the starter one. You maintain it. |
 | `check_project_config` | member | Loads a config without saving it: its problems, or the project it defines. |
 | `read_config_docs` | | The config docs and example configs. |
+
+A config that doesn't load is refused with its problems, and so is a save or edit over a version someone has replaced since the agent read it; the version in effect stays.
 
 The project's rules apply as in the browser: guards, required fields and hooks refuse a change with the reason, so the agent can correct it. Fields that point to people take handles, and fields that point to work items take keys. An agent can't delete work items.
 
