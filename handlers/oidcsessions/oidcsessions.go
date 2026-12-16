@@ -199,6 +199,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if p.workspace != nil {
+		if err := actions.RecordSSOSignIn(r, p.workspace.ID, user.ID); err != nil {
+			return web.Fail(err)
+		}
 		signedIn, _ := r.Session().Value[[]int64](SignedInKey)
 		if !slices.Contains(signedIn, p.workspace.ID) {
 			r.Session().Put(SignedInKey, append(signedIn, p.workspace.ID))

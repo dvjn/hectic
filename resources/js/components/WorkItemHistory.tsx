@@ -21,7 +21,7 @@ export interface Change {
     comment: string | null;
     actor?: string;
     createdAt: string;
-    source: { kind: string; view?: string; name?: string };
+    source: { kind: string; view?: string; name?: string; app?: string };
     failures?: { line: number; message: string }[];
 }
 
@@ -147,6 +147,7 @@ export function HistoryEntry({ change, lines }: { change: Change; lines: Line[] 
                                 · by <span title={at}>{automation}</span>
                             </>
                         )}
+                        {source.app && <> · via {source.app}</>}
                     </span>
                     <time
                         dateTime={change.createdAt}

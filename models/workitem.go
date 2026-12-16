@@ -85,4 +85,6 @@ type ChangeSource struct {
 	Name  string `json:"name,omitempty"`
 	View  string `json:"view,omitempty"`
 	Event string `json:"event,omitempty"`
+	// App is the connected app a person made the change through.
+	App string `json:"app,omitempty"`
 }

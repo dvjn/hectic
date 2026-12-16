@@ -1,54 +1,61 @@
 // Package mcpserver serves the MCP endpoint: tools an agent calls as the
-// person whose access token it holds.
+// person whose access token it holds, with that person's roles.
 package mcpserver
 
 import (
 	"context"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"app/actions"
 	"app/models"
 )
 
+const instructions = `Hectic tracks work items in projects, inside workspaces. Start with list_workspaces and list_projects, then get_project to learn a project's types, statuses, transitions, fields and commands: every project defines its own. Work items have keys such as APP-12. Fields that point to people take handles ("ada"); fields that point to work items take keys. Changes are made as you, with your roles, and the project's rules apply: a refused change says what to fix.`
+
 // Handler answers MCP over Streamable HTTP, statelessly: each request
-// stands alone, so any server of the install can answer it.
+// stands alone, so any server of the install can answer it. Changes made
+// through it are marked with the name of the app that holds the token.
 func Handler() http.Handler {
 	version := "dev"
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		version = info.Main.Version
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "hectic", Version: version}, nil)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "list_workspaces",
-		Description: "List the workspaces you belong to.",
-	}, listWorkspaces)
+	server := mcp.NewServer(&mcp.Implementation{Name: "hectic", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+	addReadTools(server)
+	addWriteTools(server)
+	addConfigTools(server)
 
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
 	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		app, err := actions.AppForAccessToken(r.Context(), token)
+		if err != nil {
+			http.Error(w, "the app couldn't be found", http.StatusInternalServerError)
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(actions.FromApp(r.Context(), app)))
+	})
 }
 
-type workspace struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
+type none struct{}
 
-type workspaces struct {
-	Workspaces []workspace `json:"workspaces"`
-}
+type result = map[string]any
 
-func listWorkspaces(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, workspaces, error) {
-	user := models.CurrentUser(ctx)
-	found, err := models.WorkspacesOf(user.ID).OrderBy("name").Get(ctx)
+func listWorkspaces(ctx context.Context, _ *mcp.CallToolRequest, _ none) (*mcp.CallToolResult, result, error) {
+	found, err := models.WorkspacesOf(models.CurrentUser(ctx).ID).OrderBy("name").Get(ctx)
 	if err != nil {
-		return nil, workspaces{}, err
+		return nil, nil, err
 	}
-	out := workspaces{Workspaces: make([]workspace, len(found))}
+	list := make([]result, len(found))
 	for i, w := range found {
-		out.Workspaces[i] = workspace{Name: w.Name, Slug: w.Slug}
+		list[i] = result{"name": w.Name, "slug": w.Slug}
 	}
-	return nil, out, nil
+	return nil, result{"workspaces": list}, nil
 }

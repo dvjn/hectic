@@ -4,6 +4,7 @@
 
 - [Quick Start](quick-start.md): run Hectic with Compose and create a first project.
 - [Accounts and Access](access.md): signing in, instance admins, workspace and project roles, and a workspace's own provider.
+- [Agents](agents.md): connecting agents over MCP, and what they can do.
 
 ## Projects
 
