@@ -34,7 +34,7 @@ func addReadTools(server *mcp.Server) {
 	}, listProjects)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_project",
-		Description: "Describe a project: its work item types, workflows with their statuses and transitions, fields, commands and views, and your role on it.",
+		Description: "Describe a project: its work item types, workflows with their statuses and transitions, fields, commands, views and automations (hooks, scheduled jobs, commands and computed fields), and your role on it. A maintainer reads the whole config with get_project_config.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, getProject)
 	mcp.AddTool(server, &mcp.Tool{
@@ -85,8 +85,42 @@ func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp
 		views = append(views, result{"name": v.Name, "label": v.Label, "layout": v.Layout})
 	}
 	out["views"] = views
+	out["automations"] = automations(p.config.Project)
 	out["role"] = p.role
 	return nil, out, nil
+}
+
+// automations is what runs on its own in a project, so an agent knows what
+// a change may set off.
+func automations(project *engine.Project) result {
+	hooks := []result{}
+	for _, h := range project.Hooks {
+		hook := result{"name": h.Name, "runs": h.Phase + " " + h.Event}
+		for key, list := range map[string][]string{
+			"types": h.Filter.Types, "from": h.Filter.From, "to": h.Filter.To,
+			"transitions": h.Filter.Transitions, "fields": h.Filter.Fields,
+		} {
+			if len(list) > 0 {
+				hook[key] = list
+			}
+		}
+		hooks = append(hooks, hook)
+	}
+	jobs := []result{}
+	for _, j := range project.Jobs {
+		jobs = append(jobs, result{"name": j.Name, "schedule": j.When.Spec})
+	}
+	commands := []string{}
+	for _, c := range project.Commands {
+		commands = append(commands, c.Name)
+	}
+	computed := []string{}
+	for _, f := range project.Fields {
+		if f.Kind == engine.Computed {
+			computed = append(computed, f.Name)
+		}
+	}
+	return result{"hooks": hooks, "jobs": jobs, "commands": commands, "computed": computed}
 }
 
 type searchIn struct {

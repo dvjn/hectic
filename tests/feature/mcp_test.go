@@ -40,6 +40,8 @@ return h.project {
     },
   },
   automations = {
+    h.after { name = "Note Done", on = "work_item.transition", types = { "task" }, to = "done", run = function() end },
+    h.schedule { name = "Nightly", when = "daily 03:00", run = function() end },
     h.command {
       name = "Split",
       types = { "story" },
@@ -157,6 +159,13 @@ func TestAnAgentReadsProjects(t *testing.T) {
 	project := tm.ok(t, "get_project", nil)
 	if project["role"] != "maintainer" || len(project["types"].([]any)) != 2 || len(project["commands"].([]any)) != 1 {
 		t.Fatalf("project = %v", project)
+	}
+	automations := project["automations"].(map[string]any)
+	hook := automations["hooks"].([]any)[0].(map[string]any)
+	job := automations["jobs"].([]any)[0].(map[string]any)
+	if hook["name"] != "Note Done" || hook["runs"] != "after work_item.transition" || hook["to"].([]any)[0] != "done" ||
+		job["schedule"] != "daily 03:00" || len(automations["commands"].([]any)) != 1 {
+		t.Fatalf("automations = %v", automations)
 	}
 	tm.refused(t, "get_project", map[string]any{"project": "NOPE"}, `no project "NOPE"`)
 	tm.refused(t, "list_projects", map[string]any{"workspace": "elsewhere"}, `no workspace "elsewhere"`)
