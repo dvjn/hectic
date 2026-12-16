@@ -145,7 +145,27 @@ type View struct {
 	Swimlanes *Grouping
 	Sections  *Grouping
 	New       []string // the types it creates, the first by default
-	Line      int
+	// Filters are the view's named narrowings, the first shown by default.
+	Filters []Filter
+	Line    int
+}
+
+// Filter is one of a view's named narrowings: its work items that also match
+// Where, or all of them when Where is nil.
+type Filter struct {
+	Name  string
+	Label string
+	Where Query
+}
+
+// Filter is the view's filter named name, or nil.
+func (v *View) Filter(name string) *Filter {
+	for i := range v.Filters {
+		if v.Filters[i].Name == name {
+			return &v.Filters[i]
+		}
+	}
+	return nil
 }
 
 // Grouping is a board's columns or swimlanes, or a list's sections: by an

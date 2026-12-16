@@ -36,6 +36,8 @@ interface Props extends Shell {
         show: string[] | null;
         sectionShow?: string[] | null;
         new: string[];
+        filters?: { name: string; label: string }[];
+        filter?: string;
     };
     schema: Schema;
     items: WorkItem[];
@@ -95,7 +97,13 @@ export default function Show({ view, schema, items, board, sections, paging, ...
         [base, firstType, first, view.new, shell.views],
     );
     useKeys(keys);
-    useEffect(() => rememberView(base, view.name), [base, view.name]);
+    const defaultFilter = view.filters?.[0]?.name;
+    const filterHref = (name: string) =>
+        `${base}/views/${view.name}${name === defaultFilter ? '' : `?filter=${encodeURIComponent(name)}`}`;
+    useEffect(
+        () => rememberView(base, view.name, view.filter === defaultFilter ? undefined : view.filter),
+        [base, view.name, view.filter, defaultFilter],
+    );
 
     // A refusal names what was refused: the config's message gives only the reason.
     const fail = (what: string) => (e: Record<string, string>) =>
@@ -154,6 +162,11 @@ export default function Show({ view, schema, items, board, sections, paging, ...
     return (
         <AppShell
             view={view.name}
+            tabs={view.filters?.map((f) => ({
+                label: f.label,
+                href: filterHref(f.name),
+                current: f.name === view.filter,
+            }))}
             actions={
                 canEdit ? (
                     <Button variant="primary" hint="C" onClick={() => keys.c()}>

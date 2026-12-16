@@ -39,6 +39,7 @@ home = "board",
 | `swimlanes` | name or list | none | `board` only. Rows across the columns, given like `columns`. |
 | `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
 | `new` | list of types | every type | The types the view creates, the first by default. See [Creating Work Items](#creating-work-items). |
+| `filters` | list | none | Named narrowings of the view, shown as tabs over it, the first by default. See [Filters](#filters). |
 
 ## Creating Work Items
 
@@ -52,6 +53,30 @@ plan = h.view {
   ...
 },
 ```
+
+## Filters
+
+```lua
+releases = h.view {
+  label = "Releases",
+  layout = "list",
+  query = { type = "release" },
+  filters = {
+    { "upcoming", label = "Upcoming", where = { status = { "planned", "open", "frozen" } } },
+    { "shipped", label = "Shipped", where = { status = "shipped" } },
+    { "all", label = "All" },
+  },
+},
+```
+
+`filters` splits a view into tabs over it. Each filter starts with its name, unique within the view, and takes:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `label` | string | required. The tab's text. |
+| `where` | query | Which of the view's work items the filter keeps, in the same language as `query`, `q.me()` included. Without it, the filter shows the whole view. |
+
+The first filter is what the view opens on. Each has its own address, `?filter=shipped`, so a tab can be linked to or opened in a new one. A filter only narrows: a board keeps its columns, swimlanes and drops, and sections and paging work on the work items the filter keeps.
 
 ## Layouts
 

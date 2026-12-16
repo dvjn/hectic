@@ -555,6 +555,26 @@ func TestViewProblems(t *testing.T) {
 			`v = h.view { layout = "list" },`,
 			[]want{{"v = h.view", "views.v.label", "is required"}},
 		},
+		"filter label": {
+			`v = h.view { label = "V", layout = "list", filters = { { "open", where = { status = "todo" } } } },`,
+			[]want{{"v = h.view", "views.v.filters[1].label", "is required"}},
+		},
+		"filter name": {
+			`v = h.view { label = "V", layout = "list", filters = { { label = "Open" } } },`,
+			[]want{{"v = h.view", "views.v.filters[1]", "must start with the filter's name"}},
+		},
+		"filter declared twice": {
+			`v = h.view { label = "V", layout = "list", filters = { { "open", label = "Open" }, { "open", label = "Also Open" } } },`,
+			[]want{{"v = h.view", "views.v.filters[2]", `filter "open" is declared twice`}},
+		},
+		"filter where": {
+			`v = h.view { label = "V", layout = "list", filters = { { "open", label = "Open", where = { status = "closed" } } } },`,
+			[]want{{"v = h.view", "views.v.filters[1].where.status", `no status named "closed"`}},
+		},
+		"filter unknown key": {
+			`v = h.view { label = "V", layout = "list", filters = { { "open", label = "Open", query = {} } } },`,
+			[]want{{"v = h.view", "views.v.filters[1].query", "unknown key"}},
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -22,8 +22,8 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 | --- | --- | --- |
 | `list_workspaces` | | The workspaces you belong to. |
 | `list_projects` | | A workspace's projects you can open. |
-| `get_project` | viewer | Its types, workflows, fields, commands, views and automations (hooks, jobs, commands and computed fields, with their descriptions), and your role. |
-| `search_work_items` | viewer | Work items by text in the key or title, or a view's, newest first, a page at a time. |
+| `get_project` | viewer | Its types, workflows, fields, commands, views with their filters, and automations (hooks, jobs, commands and computed fields, with their descriptions), and your role. |
+| `search_work_items` | viewer | Work items by text in the key or title, or a view's, or one of a view's filters, newest first, a page at a time. |
 | `get_work_item` | viewer | One work item with its computed fields, children and recent history. |
 | `create_work_item` | editor | A new work item. |
 | `update_work_item` | editor | Title, description, tags, parent and fields, with a comment. |

@@ -14,7 +14,8 @@ import type { SharedProps, Shell } from '@/types';
  * footer's keys. The breadcrumb reads project / view / title, where each
  * crumb with a menu opens it: projects and Project Settings, the views,
  * `titleMenu`. A page of a `section`, one level of settings, takes the level
- * as its title, and gets the level's pages as tabs under the header.
+ * as its title, and gets the level's pages as tabs under the header; a view
+ * passes its filters as `tabs`.
  */
 export function AppShell({
     section,
@@ -22,6 +23,7 @@ export function AppShell({
     trail = [],
     title: pageTitle,
     titleMenu,
+    tabs,
     notice,
     actions,
     keys = [],
@@ -33,6 +35,8 @@ export function AppShell({
     trail?: { label: string; href: string; menu?: MenuAction[] }[];
     title?: string;
     titleMenu?: MenuAction[];
+    /** Links under the header, the current one marked. */
+    tabs?: { label: string; href: string; current: boolean }[];
     /** A strip under the header that stays put while the page scrolls. */
     notice?: ReactNode;
     actions?: ReactNode;
@@ -42,6 +46,9 @@ export function AppShell({
     const page = usePage<SharedProps & Partial<Shell>>();
     const path = page.url.split('?')[0];
     const title = section?.label ?? pageTitle;
+    const strip = section
+        ? section.links.map((l) => ({ label: l.label, href: l.href, current: path === l.href }))
+        : tabs;
     const { workspace, projects = [], current = '', views = [], role } = page.props;
     const base = workspace ? `/w/${workspace.slug}` : '';
     const project = projects.find((p) => p.key === current);
@@ -121,17 +128,17 @@ export function AppShell({
                     <span className="flex-1" />
                     {actions}
                 </header>
-                {section && (
+                {strip && (
                     <nav
-                        aria-label={section.label}
+                        aria-label={section?.label ?? 'Filters'}
                         className="flex h-control flex-none items-stretch border-b border-line px-2"
                     >
-                        {section.links.map((l) => (
+                        {strip.map((l) => (
                             <Link
                                 key={l.href}
                                 href={l.href}
-                                aria-current={path === l.href ? 'page' : undefined}
-                                className={`flex items-center border-y-2 border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
+                                aria-current={l.current ? 'page' : undefined}
+                                className={`flex items-center border-y-2 border-t-transparent px-2 hover:bg-soft ${focusRing} ${l.current ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
                             >
                                 {l.label}
                             </Link>

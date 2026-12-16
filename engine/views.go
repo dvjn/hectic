@@ -73,8 +73,38 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.Sections = d.grouping(p, o.at("sections"), o.line, g)
 		}
 	}
+	for i, fv := range o.list("filters", false) {
+		if f := d.viewFilter(p, view, index(o.at("filters"), i), o.line, fv); f != nil {
+			view.Filters = append(view.Filters, *f)
+		}
+	}
 	o.done()
 	return view
+}
+
+func (d *decoder) viewFilter(p *Project, view *View, path string, line int, v any) *Filter {
+	o := d.entry(path, line, v, `a filter: { "open", label = "Open", where = { ... } }`)
+	if o == nil {
+		return nil
+	}
+	name, ok := o.positional()
+	switch {
+	case !ok:
+		o.errf("", `must start with the filter's name: { "open", label = "Open", where = { ... } }`)
+	case !snakeCase.MatchString(name):
+		o.errf("", "filter name %q must be lowercase snake_case", name)
+	case view.Filter(name) != nil:
+		o.errf("", "filter %q is declared twice", name)
+	}
+	f := &Filter{Name: name, Label: o.str("label", true)}
+	if w := o.get("where"); w != nil {
+		f.Where = d.query(p, o.at("where"), o.line, w, queryContext{view: true})
+	}
+	o.done()
+	if !ok {
+		return nil
+	}
+	return f
 }
 
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {

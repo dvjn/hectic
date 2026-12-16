@@ -196,6 +196,11 @@ return h.project {
       layout = "list",
       new = { "release" },
       query = { type = "release" },
+      filters = {
+        { "upcoming", label = "Upcoming", where = { status = { "planned", "open", "frozen" } } },
+        { "shipped", label = "Shipped", where = { status = "shipped" } },
+        { "all", label = "All" },
+      },
       show = { "status", "starts_on", "ships_on", "theme" },
       sort = { "-starts_on" },
     },

@@ -191,6 +191,49 @@ func TestAnAgentSearchesPageByPage(t *testing.T) {
 	}
 }
 
+func TestAnAgentSearchesAViewsFilter(t *testing.T) {
+	tm := newAgentTeam(t)
+	v := tm.ok(t, "get_project_config", nil)["version"].(float64)
+	tm.ok(t, "edit_project_config", map[string]any{"version": v, "edits": []map[string]any{{
+		"old": "  automations = {",
+		"new": `  views = {
+    stories = h.view {
+      label = "Stories",
+      layout = "list",
+      query = { type = "story" },
+      filters = { { "small", label = "Small", where = { size = "small" } }, { "all", label = "All" } },
+    },
+  },
+  automations = {`,
+	}}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Small", "fields": map[string]any{"size": "small"}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Large", "fields": map[string]any{"size": "large"}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Task"})
+
+	view := tm.ok(t, "get_project", nil)["views"].([]any)[0].(map[string]any)
+	if fmt.Sprint(view["filters"]) != "[map[label:Small name:small] map[label:All name:all]]" {
+		t.Fatalf("view = %v", view)
+	}
+	titles := func(args map[string]any) string {
+		var out []any
+		for _, it := range tm.ok(t, "search_work_items", args)["work_items"].([]any) {
+			out = append(out, it.(map[string]any)["title"])
+		}
+		return fmt.Sprint(out)
+	}
+	if got := titles(map[string]any{"view": "stories", "filter": "small"}); got != "[Small]" {
+		t.Fatalf("small = %s", got)
+	}
+	if got := titles(map[string]any{"view": "stories", "filter": "all"}); got != "[Large Small]" {
+		t.Fatalf("all = %s", got)
+	}
+	if got := titles(map[string]any{"view": "stories"}); got != "[Large Small]" {
+		t.Fatalf("whole view = %s", got)
+	}
+	tm.refused(t, "search_work_items", map[string]any{"view": "stories", "filter": "huge"}, `has no filter "huge"; get_project names them`)
+	tm.refused(t, "search_work_items", map[string]any{"filter": "small"}, "needs the view it belongs to")
+}
+
 func TestAnAgentWorksOnWorkItems(t *testing.T) {
 	tm := newAgentTeam(t)
 	handle := tm.user.Handle

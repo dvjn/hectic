@@ -243,7 +243,15 @@ func TestViewsDecode(t *testing.T) {
       query = { owner = q.me(), points = q.gte(3), status = q.ne("done") },
       sort = { "-age", "key" },
     },
-    backlog = h.view { label = "Backlog", layout = "backlog", query = { sprint = q.none } },
+    backlog = h.view {
+      label = "Backlog",
+      layout = "backlog",
+      query = { sprint = q.none },
+      filters = {
+        { "mine", label = "Mine", where = { owner = q.me(), status = { "todo", "doing" } } },
+        { "all", label = "All" },
+      },
+    },
   },
   home = "board",`)
 	p := load(t, src).Project
@@ -282,6 +290,16 @@ func TestViewsDecode(t *testing.T) {
 	}
 	if _, ok := p.View("backlog").Query[0].Values[0].(engine.None); !ok {
 		t.Fatalf("q.none decodes to None: %#v", p.View("backlog").Query)
+	}
+	backlog := p.View("backlog")
+	if len(board.Filters) != 0 || len(backlog.Filters) != 2 {
+		t.Fatalf("filters %+v", backlog.Filters)
+	}
+	if f := backlog.Filters[0]; f.Name != "mine" || f.Label != "Mine" || fmt.Sprintf("%v", f.Where) != "[{owner in [{}] []} {status in [todo doing] []}]" {
+		t.Fatalf("mine filter %+v", f)
+	}
+	if f := backlog.Filter("all"); f == nil || f.Label != "All" || f.Where != nil {
+		t.Fatalf("a filter without where narrows nothing: %+v", f)
 	}
 }
 
