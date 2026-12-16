@@ -29,6 +29,8 @@ In a container, run them with `docker compose exec hectic hectic users:create �
 
 **Admin → SSO** holds the install's own SSO provider; see [The Install's Provider](#the-installs-provider).
 
+**Admin → Agents** turns agents on or off for the install; see [Agents](agents.md#turning-agents-off).
+
 **Admin → Workspaces** lists every workspace on the install with its admins, member count, whether it has SSO and its verified domains. An instance admin can make one of a workspace's members an admin there (**Make Admin**), for when its admins have gone. Being an instance admin opens no workspace: they see a workspace's projects only as a member of it.
 
 ## The Install's Provider

@@ -104,3 +104,17 @@ func problem(status int, p *actions.OAuthProblem) *web.Response {
 		WithStatus(status).
 		WithHeader("Cache-Control", "no-store")
 }
+
+// AgentsOn answers 404 while the install has agents turned off, as if it
+// had no MCP endpoint or OAuth server, so agents and their clients stop at
+// once and pick up again when it's back on.
+func AgentsOn(r *web.Request, next web.Next) *web.Response {
+	agents, err := actions.LoadAgentsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !agents.On {
+		return web.Abort(http.StatusNotFound)
+	}
+	return next(r)
+}

@@ -46,6 +46,10 @@ A change made through an agent is the person's, and its history reads "via" the 
 
 A workspace that requires its own provider asks the same of agents: someone who hasn't signed in through the workspace's provider within a day gets an error naming the page to sign in at. Losing access at the provider so reaches agents within a day. The workspace's admins and instance admins are let in either way, as in the browser.
 
+## Turning Agents Off
+
+Agents are on by default. An instance admin turns them off under **Admin → Agents**, or the environment does with `MCP_ENABLED=false`, which then locks the switch. While they're off, the MCP endpoint and the OAuth endpoints answer 404, so connected agents stop at the next request and no new ones connect. Connections are kept: people still see and disconnect them under **Account → Connected Apps**, and they work again once agents are back on.
+
 ## Limits
 
 Each person may make 120 MCP requests a minute, and 30 a minute to the OAuth endpoints.

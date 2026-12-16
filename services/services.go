@@ -17,7 +17,10 @@ import (
 )
 
 type Services struct {
-	OIDC         OIDC
+	OIDC OIDC
+	// MCPEnabled is MCP_ENABLED, nil when unset: then the instance's
+	// settings decide whether agents can connect.
+	MCPEnabled   *bool
 	ConfigEngine *engine.Engine
 	// LookupTXT resolves a name's TXT records, for domain verification.
 	LookupTXT func(ctx context.Context, name string) ([]string, error)
@@ -52,6 +55,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
 			Domains:       env.List("OIDC_DOMAINS"),
 		},
+		MCPEnabled:     optionalBool(env, "MCP_ENABLED"),
 		ConfigEngine:   engine.New(configEngineSettings(env)),
 		LookupTXT:      net.DefaultResolver.LookupTXT,
 		ClientMetadata: clientMetadata(env),

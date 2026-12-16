@@ -30,6 +30,7 @@ Settings come from the environment; [`.env.example`](../../.env.example) lists t
 - `APP_URL`: the public address, such as `https://hectic.example.com`.
 - `DATABASE_URL`: such as `postgres://hectic:secret@db:5432/hectic`.
 - `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`: optionally, the install's own sign-in provider. Also `OIDC_REDIRECT_URI` (by default `APP_URL` followed by `/auth/oidc/callback`), `OIDC_AUTO_PROVISION` (`true` creates accounts for people the provider signs in), `OIDC_DOMAINS` (the email domains it signs in, separated by commas; by default every email not on a workspace's verified domain) and `OIDC_ENABLED` (`false` turns the provider off without removing it; by default on). Each of these wins over the same setting under **Admin → SSO**, where an instance admin sets the ones left out here, with no restart. Workspaces add their own providers in their settings; see [Accounts and Access](../access.md).
+- `MCP_ENABLED`: `false` turns agents off for the install; by default on. It wins over the switch under **Admin → Agents**. See [Agents](../agents.md).
 - `TRUSTED_PROXIES`: the TLS proxy's addresses, so generated URLs keep `https`.
 
 Hectic looks up DNS TXT records to verify workspaces' email domains, so the containers need outbound DNS.

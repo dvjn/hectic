@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"go.laravel.com/date"
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/services"
 )
 
 // agentSSOWindow is how recent a sign-in through a workspace's provider must
@@ -66,4 +68,42 @@ func CheckAgentSSO(ctx context.Context, workspace *models.Workspace, user *model
 		return nil
 	}
 	return &SSORequiredError{Workspace: workspace, SignInURL: OAuthIssuer(ctx) + "/auth/oidc/w/" + workspace.Slug}
+}
+
+const agentsSetting = "mcp.enabled"
+
+// AgentsSwitch is whether agents can connect to the install through MCP:
+// MCP_ENABLED when the environment sets it, else the instance's setting,
+// on unless turned off.
+type AgentsSwitch struct {
+	On bool
+	// Locked is the environment variable that sets it, if one does.
+	Locked string
+}
+
+// LoadAgentsSwitch reads the switch as it stands now, so turning it off
+// stops agents from the next request.
+func LoadAgentsSwitch(ctx context.Context) (AgentsSwitch, error) {
+	if env := services.From(ctx).MCPEnabled; env != nil {
+		return AgentsSwitch{On: *env, Locked: "MCP_ENABLED"}, nil
+	}
+	values, err := db.Select[string](ctx, "select value from instance_settings where key = ?", agentsSetting)
+	if err != nil {
+		return AgentsSwitch{}, err
+	}
+	on := true
+	if len(values) > 0 {
+		on, _ = strconv.ParseBool(values[0])
+	}
+	return AgentsSwitch{On: on}, nil
+}
+
+// SaveAgentsSwitch turns agents on or off for the install. Connected apps
+// keep their grants, and work again once agents are back on.
+func SaveAgentsSwitch(ctx context.Context, on bool) error {
+	now := date.Now(ctx)
+	_, err := db.Table("instance_settings").Upsert(ctx,
+		[]db.Values{{"key": agentsSetting, "value": strconv.FormatBool(on), "created_at": now, "updated_at": now}},
+		[]string{"key"}, []string{"value", "updated_at"})
+	return err
 }

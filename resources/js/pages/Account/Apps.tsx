@@ -87,11 +87,17 @@ export default function Apps({ apps, mcp }: { apps: App[]; mcp: string }) {
                 </PageSection>
                 <PageSection
                     title="Connect an agent"
-                    lead="Add this URL to an agent as an MCP server. It asks for your consent here."
+                    lead={
+                        mcp
+                            ? 'Add this URL to an agent as an MCP server. It asks for your consent here.'
+                            : 'Agents are turned off on this install. Connected apps work again once an admin turns them back on.'
+                    }
                 >
-                    <div className="max-w-xl">
-                        <CopyValue label="MCP server URL" value={mcp} />
-                    </div>
+                    {mcp && (
+                        <div className="max-w-xl">
+                            <CopyValue label="MCP server URL" value={mcp} />
+                        </div>
+                    )}
                 </PageSection>
             </PageBody>
         </AppShell>
