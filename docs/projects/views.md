@@ -61,6 +61,8 @@ plan = h.view {
 
 Each view keeps its own order. Moving a work item in one backlog or board does not move it in another.
 
+A large view loads in pages. A list or backlog shows its first 100 rows and loads the next 100 as you scroll, or on Load More; a section's heading counts all its work items, loaded or not. A board shows up to 50 cards in each cell, and Show More loads the next 50; column and swimlane counts include every card.
+
 ## Columns
 
 ### By an Attribute or Field

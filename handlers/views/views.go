@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,8 +22,20 @@ import (
 	"app/models"
 )
 
+const (
+	// rowPage is how many rows a list or backlog sends at a time.
+	rowPage = 100
+	// cellPage is how many cards a board cell sends at a time.
+	cellPage = 50
+)
+
 // Show renders one view; without a view name it opens the project's home
 // view, or a board by status when the config declares no views.
+//
+// A view finds and orders all its work items but sends only a page of them:
+// a list's first ?rows= (100 by default), then the next 100 after ?after=;
+// a board's first 50 of each cell, then the next 50 of one cell, named by
+// ?lane=, ?column= and ?after=.
 func Show(r *web.Request) *web.Response {
 	s, err := scope.Find(r)
 	if err != nil {
@@ -51,14 +64,14 @@ func Show(r *web.Request) *web.Response {
 
 	// The work items, board and sections come from one load, run only when a
 	// response includes them: a picker's partial reload for matches skips it.
-	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view) })
+	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view, extentOf(r)) })
 	props["items"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
 		pg, err := load()
 		if err != nil {
 			return nil, err
 		}
 		return pg.rows, nil
-	})
+	}).Merge().MatchOn("id")
 	if view.Layout == engine.BoardLayout {
 		props["board"] = inertia.Lazy(func(context.Context) (map[string]any, error) {
 			pg, err := load()
@@ -66,6 +79,21 @@ func Show(r *web.Request) *web.Response {
 				return nil, err
 			}
 			return pg.board, nil
+		})
+		props["cell"] = inertia.Optional(func(context.Context) (map[string]any, error) {
+			pg, err := load()
+			if err != nil {
+				return nil, err
+			}
+			return pg.cell, nil
+		})
+	} else {
+		props["paging"] = inertia.Lazy(func(context.Context) (paging, error) {
+			pg, err := load()
+			if err != nil {
+				return paging{}, err
+			}
+			return pg.paging, nil
 		})
 	}
 	if view.Sections != nil {
@@ -82,13 +110,51 @@ func Show(r *web.Request) *web.Response {
 	return inertia.Render("Views/Show", props)
 }
 
+// extent is how much of a view a request asks for: a list's first rows, or
+// the rows after after; on a board, with a cell, the cards of that cell after
+// after.
+type extent struct {
+	rows  int
+	after int
+	more  bool
+	cell  *[2]int
+}
+
+func extentOf(r *web.Request) extent {
+	q := r.URL.Query()
+	number := func(key string) (int, bool) {
+		n, err := strconv.Atoi(q.Get(key))
+		return n, err == nil && n >= 0
+	}
+	e := extent{rows: rowPage}
+	if n, ok := number("rows"); ok && n > rowPage {
+		e.rows = (n + rowPage - 1) / rowPage * rowPage
+	}
+	e.after, e.more = number("after")
+	lane, okLane := number("lane")
+	column, okColumn := number("column")
+	if okLane && okColumn {
+		e.cell = &[2]int{lane, column}
+	}
+	return e
+}
+
 type page struct {
 	rows     []map[string]any
 	board    map[string]any
+	cell     map[string]any
+	paging   paging
 	sections []section
 }
 
-func loadPage(r *web.Request, s *scope.Project, view *engine.View) (*page, error) {
+// paging is how many of a list's rows the page holds after this response,
+// of how many.
+type paging struct {
+	Rows  int `json:"rows"`
+	Total int `json:"total"`
+}
+
+func loadPage(r *web.Request, s *scope.Project, view *engine.View, e extent) (*page, error) {
 	p := s.Config.Project
 	user := models.CurrentUser(r)
 	items, err := actions.FindWorkItems(r, s.Project, view.Query, user)
@@ -98,24 +164,83 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View) (*page, error
 	if view.Layout == engine.ListLayout {
 		sortWorkItems(p, items, view.Sort)
 	}
+
 	pg := &page{}
-	if pg.rows, err = scope.WorkItems(r, s.Project, p, items); err != nil {
-		return nil, err
-	}
-	if err := addComputed(r, s, view, items, pg.rows); err != nil {
-		return nil, err
-	}
+	var sent []models.WorkItem
 	if view.Layout == engine.BoardLayout {
-		if pg.board, err = buildBoard(r, s, view, items, user); err != nil {
+		var cells [][][]int64
+		if pg.board, cells, err = buildBoard(r, s, view, items, user); err != nil {
 			return nil, err
+		}
+		sent = boardPage(pg, items, cells, e)
+	} else {
+		from, to := 0, min(e.rows, len(items))
+		if e.more {
+			from, to = min(e.after, len(items)), min(e.after+rowPage, len(items))
+		}
+		sent = items[from:to]
+		pg.paging = paging{Rows: to, Total: len(items)}
+		if view.Sections != nil {
+			if pg.sections, err = buildSections(r, s, view, items, items[:to], user); err != nil {
+				return nil, err
+			}
 		}
 	}
-	if view.Sections != nil {
-		if pg.sections, err = buildSections(r, s, view, items, user); err != nil {
-			return nil, err
-		}
+
+	if pg.rows, err = scope.WorkItems(r, s.Project, p, sent); err != nil {
+		return nil, err
+	}
+	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+		return nil, err
 	}
 	return pg, nil
+}
+
+// boardPage puts the cards the response sends in the board's cells: the
+// first page of each, or the asked-for page of one, and returns their work
+// items.
+func boardPage(pg *page, items []models.WorkItem, cells [][][]int64, e extent) []models.WorkItem {
+	keep := map[int64]bool{}
+	if e.cell != nil {
+		lane, column := e.cell[0], e.cell[1]
+		ids := []int64{}
+		if lane < len(cells) && column < len(cells[lane]) {
+			all := cells[lane][column]
+			ids = all[min(e.after, len(all)):min(e.after+cellPage, len(all))]
+		}
+		for _, id := range ids {
+			keep[id] = true
+		}
+		pg.cell = map[string]any{"lane": lane, "column": column, "items": ids}
+	}
+	out := make([][]cell, len(cells))
+	for i, lane := range cells {
+		out[i] = make([]cell, len(lane))
+		for j, all := range lane {
+			first := all[:min(cellPage, len(all))]
+			out[i][j] = cell{WorkItems: first, Count: len(all)}
+			if e.cell == nil {
+				for _, id := range first {
+					keep[id] = true
+				}
+			}
+		}
+	}
+	pg.board["cells"] = out
+	var sent []models.WorkItem
+	for _, t := range items {
+		if keep[t.ID] {
+			sent = append(sent, t)
+		}
+	}
+	return sent
+}
+
+// A cell is the cards of one column in one swimlane: the ids of those sent,
+// and how many it holds.
+type cell struct {
+	WorkItems []int64 `json:"items"`
+	Count     int     `json:"count"`
 }
 
 func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, rows []map[string]any) error {
@@ -159,41 +284,72 @@ type group struct {
 	match func(t *models.WorkItem) bool
 }
 
+// A section holds the ids of its work items among the rows the page holds,
+// in the view's order, how many it holds in all, and the sum of the view's
+// first number field over all of them.
 type section struct {
 	group
-	WorkItems []int64 `json:"items"`
+	WorkItems []int64  `json:"items"`
+	Count     int      `json:"count"`
+	Sum       *float64 `json:"sum,omitempty"`
 }
 
 // buildSections puts each work item in the first section it matches, keeping the
-// view's order within each.
-func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) ([]section, error) {
+// view's order within each; only those among loaded are listed.
+func buildSections(r *web.Request, s *scope.Project, view *engine.View, items, loaded []models.WorkItem, user *models.User) ([]section, error) {
 	gs, err := groups(r, s, view, view.Sections, items, user)
 	if err != nil {
 		return nil, err
 	}
+	var total *engine.Field
+	for _, f := range s.Config.Project.Fields {
+		if f.Kind == engine.Number && slices.Contains(view.Show, f.Name) {
+			total = f
+			break
+		}
+	}
 	out := make([]section, len(gs))
 	for i, g := range gs {
 		out[i] = section{group: g, WorkItems: []int64{}}
+		if total != nil {
+			out[i].Sum = new(float64)
+		}
+	}
+	held := map[int64]bool{}
+	for _, t := range loaded {
+		held[t.ID] = true
 	}
 	for t := range items {
 		item := &items[t]
-		if i := slices.IndexFunc(gs, func(g group) bool { return g.match(item) }); i >= 0 {
+		i := slices.IndexFunc(gs, func(g group) bool { return g.match(item) })
+		if i < 0 {
+			continue
+		}
+		out[i].Count++
+		if held[item.ID] {
 			out[i].WorkItems = append(out[i].WorkItems, item.ID)
+		}
+		if total != nil {
+			if v, ok := item.Fields.V[total.Name].(float64); ok {
+				*out[i].Sum += v
+			}
 		}
 	}
 	return out, nil
 }
 
-func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) (map[string]any, error) {
+// buildBoard returns the board's columns and lanes, and the ids of every
+// work item in each of its cells.
+func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) (map[string]any, [][][]int64, error) {
 	columns, err := groups(r, s, view, view.Columns, items, user)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lanes := []group{{match: func(*models.WorkItem) bool { return true }}}
 	if view.Swimlanes != nil {
 		lanes, err = groups(r, s, view, view.Swimlanes, items, user)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
@@ -227,7 +383,7 @@ func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []mod
 		}
 		lanes, cells = l, c
 	}
-	return map[string]any{"columns": columns, "lanes": lanes, "swimlanes": view.Swimlanes != nil, "cells": cells}, nil
+	return map[string]any{"columns": columns, "lanes": lanes, "swimlanes": view.Swimlanes != nil}, cells, nil
 }
 
 func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Grouping, items []models.WorkItem, user *models.User) ([]group, error) {

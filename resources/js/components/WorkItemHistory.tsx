@@ -1,11 +1,13 @@
 import { ChevronRight, Clock, Zap } from 'lucide-react';
 import { diffWordsWithSpace } from 'diff';
 
+import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { showOne, showValue } from '@/components/FieldInput';
 import { statusLabel, workflowFor } from '@/components/schema';
 
+import { Button } from '@/components/ui/button';
 import { focusRing } from '@/components/ui/styles';
 
 import type { Schema, WorkItem, WorkItemRef } from '@/types';
@@ -202,21 +204,37 @@ function diffWords(before: string, after: string): ['same' | 'removed' | 'added'
     return diffWordsWithSpace(before, after).map((c) => [c.added ? 'added' : c.removed ? 'removed' : 'same', c.value]);
 }
 
-/** A work item's activity: its changes, newest first. */
-export function History({
-    schema,
-    item,
-    history,
-}: {
-    schema: Schema;
-    item: WorkItem;
-    history: { changes: Change[]; items: WorkItemRef[] };
-}) {
+export interface HistoryPage {
+    changes: Change[];
+    items: WorkItemRef[];
+    older: boolean;
+}
+
+/** A work item's activity: its changes, newest first, 50 at a time. */
+export function History({ schema, item, history }: { schema: Schema; item: WorkItem; history: HistoryPage }) {
+    const [loading, setLoading] = useState(false);
+    const last = history.changes[history.changes.length - 1];
+    const showOlder = () => {
+        setLoading(true);
+        router.reload({
+            only: ['history'],
+            data: { before: last.id },
+            preserveUrl: true,
+            onFinish: () => setLoading(false),
+        });
+    };
     return (
-        <ol className="flex flex-col gap-3">
-            {history.changes.map((c) => (
-                <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history.items)} />
-            ))}
-        </ol>
+        <div className="flex flex-col gap-3">
+            <ol className="flex flex-col gap-3">
+                {history.changes.map((c) => (
+                    <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history.items)} />
+                ))}
+            </ol>
+            {history.older && last && (
+                <Button onClick={showOlder} disabled={loading} className="self-start">
+                    Show Older
+                </Button>
+            )}
+        </div>
     );
 }
