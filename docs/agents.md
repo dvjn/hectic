@@ -22,7 +22,7 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 | --- | --- | --- |
 | `list_workspaces` | | The workspaces you belong to. |
 | `list_projects` | | A workspace's projects you can open. |
-| `get_project` | viewer | Its types, workflows, fields, commands, views and automations (hooks, jobs, commands and computed fields), and your role. |
+| `get_project` | viewer | Its types, workflows, fields, commands, views and automations (hooks, jobs, commands and computed fields, with their descriptions), and your role. |
 | `search_work_items` | viewer | Work items by text in the key or title, or a view's, newest first, a page at a time. |
 | `get_work_item` | viewer | One work item with its computed fields, children and recent history. |
 | `create_work_item` | editor | A new work item. |
@@ -31,6 +31,9 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 | `run_command` | editor | One of the project's commands. |
 | `get_project_config` | maintainer | The config's source, and its problems if it doesn't load. |
 | `save_project_config` | maintainer | A new version of the config. One that doesn't load is refused with its problems. |
+| `create_project` | member | A new project, from a config or the starter one. You maintain it. |
+| `check_project_config` | member | Loads a config without saving it: its problems, or the project it defines. |
+| `read_config_docs` | | The config docs and example configs. |
 
 The project's rules apply as in the browser: guards, required fields and hooks refuse a change with the reason, so the agent can correct it. Fields that point to people take handles, and fields that point to work items take keys. An agent can't delete work items.
 

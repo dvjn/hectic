@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ return h.project {
     },
   },
   automations = {
-    h.after { name = "Note Done", on = "work_item.transition", types = { "task" }, to = "done", run = function() end },
+    h.after { name = "Note Done", description = "Notes it", on = "work_item.transition", types = { "task" }, to = "done", run = function() end },
     h.schedule { name = "Nightly", when = "daily 03:00", run = function() end },
     h.command {
       name = "Split",
@@ -123,10 +124,10 @@ func (tm agentTeam) call(t *testing.T, tool string, args map[string]any) toolRes
 	if args == nil {
 		args = map[string]any{}
 	}
-	if _, ok := args["workspace"]; !ok && tool != "list_workspaces" {
+	if _, ok := args["workspace"]; !ok && tool != "list_workspaces" && tool != "read_config_docs" {
 		args["workspace"] = tm.workspace.Slug
 	}
-	if _, ok := args["project"]; !ok && tool != "list_workspaces" && tool != "list_projects" {
+	if _, ok := args["project"]; !ok && !slices.Contains([]string{"list_workspaces", "list_projects", "read_config_docs", "check_project_config", "create_project"}, tool) {
 		args["project"] = "APP"
 	}
 	return call(t, tm.client, tm.token, tool, args)
@@ -163,7 +164,7 @@ func TestAnAgentReadsProjects(t *testing.T) {
 	automations := project["automations"].(map[string]any)
 	hook := automations["hooks"].([]any)[0].(map[string]any)
 	job := automations["jobs"].([]any)[0].(map[string]any)
-	if hook["name"] != "Note Done" || hook["runs"] != "after work_item.transition" || hook["to"].([]any)[0] != "done" ||
+	if hook["name"] != "Note Done" || hook["description"] != "Notes it" || hook["runs"] != "after work_item.transition" || hook["to"].([]any)[0] != "done" ||
 		job["schedule"] != "daily 03:00" || len(automations["commands"].([]any)) != 1 {
 		t.Fatalf("automations = %v", automations)
 	}
@@ -264,6 +265,40 @@ func TestAMaintainerEditsTheConfig(t *testing.T) {
 	saved := tm.ok(t, "save_project_config", map[string]any{"source": actions.StarterConfig("APP", "App")})
 	if saved["version"] != float64(config["version"].(float64)+1) {
 		t.Fatalf("saved = %v, was %v", saved, config["version"])
+	}
+}
+
+func TestAnAgentCreatesAProject(t *testing.T) {
+	tm := newAgentTeam(t)
+
+	index := tm.ok(t, "read_config_docs", nil)
+	if !strings.Contains(index["page"].(string), "h.project") || !slices.Contains(index["pages"].([]any), any("fields")) || !slices.Contains(index["examples"].([]any), any("examples/scrum")) {
+		t.Fatalf("index = %v", index)
+	}
+	if page := tm.ok(t, "read_config_docs", map[string]any{"page": "examples/scrum"})["page"].(string); !strings.Contains(page, "h.project") {
+		t.Fatalf("example = %s", page)
+	}
+	tm.refused(t, "read_config_docs", map[string]any{"page": "../go.mod"}, `no page "../go.mod"`)
+
+	ops := strings.Replace(agentConfig, `key = "APP"`, `key = "OPS"`, 1)
+	if r := tm.ok(t, "check_project_config", map[string]any{"source": "return 1"}); r["loads"] != false || r["problems"] == "" {
+		t.Fatalf("bad config = %v", r)
+	}
+	checked := tm.ok(t, "check_project_config", map[string]any{"source": ops})
+	if checked["loads"] != true || checked["project"].(map[string]any)["key"] != "OPS" {
+		t.Fatalf("checked = %v", checked)
+	}
+
+	if r := tm.ok(t, "create_project", map[string]any{"source": ops}); r["key"] != "OPS" {
+		t.Fatalf("created = %v", r)
+	}
+	if r := tm.ok(t, "create_project", map[string]any{"key": "web", "name": "Web"}); r["key"] != "WEB" || r["name"] != "Web" {
+		t.Fatalf("starter = %v", r)
+	}
+	tm.refused(t, "create_project", map[string]any{"source": ops}, `another project in this workspace has the key "OPS"`)
+	tm.refused(t, "create_project", map[string]any{"key": "W"}, "a key of 2 to 10 letters")
+	if got := tm.ok(t, "get_project", map[string]any{"project": "WEB"}); got["role"] != "maintainer" {
+		t.Fatalf("WEB = %v", got)
 	}
 }
 
