@@ -12,6 +12,7 @@ import (
 	"app/handlers/account"
 	"app/handlers/accountpasswords"
 	"app/handlers/accounts"
+	"app/handlers/adminagents"
 	"app/handlers/admindomains"
 	"app/handlers/adminsso"
 	"app/handlers/adminuserpasswords"
@@ -22,6 +23,7 @@ import (
 	"app/handlers/domainclaims"
 	"app/handlers/identityproviders"
 	"app/handlers/oauthauthorizations"
+	"app/handlers/oauthtokens"
 	"app/handlers/oidcsessions"
 	"app/handlers/projectaccess"
 	"app/handlers/projectconfigs"
@@ -67,8 +69,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/account/password", accountpasswords.Update)
 		route.Get("/account/apps", connectedapps.Index)
 		route.Delete("/account/apps/{grant}", connectedapps.Destroy)
-		route.Get("/oauth/authorize", oauthauthorizations.Create)
-		route.Post("/oauth/authorize", oauthauthorizations.Store)
+		route.Middleware(web.MiddlewareFunc(oauthtokens.AgentsOn)).Group(func(route *routing.Router) {
+			route.Get("/oauth/authorize", oauthauthorizations.Create)
+			route.Post("/oauth/authorize", oauthauthorizations.Store)
+		})
 		route.Redirect("/admin", "/admin/users")
 		route.Get("/admin/users", adminusers.Index)
 		route.Post("/admin/users", adminusers.Store)
@@ -79,6 +83,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/domains/{claim}/revoke", admindomains.Revoke)
 		route.Get("/admin/workspaces", adminworkspaces.Index)
 		route.Put("/admin/workspaces/{workspace}/admins", adminworkspaceadmins.Store)
+		route.Get("/admin/agents", adminagents.Edit)
+		route.Put("/admin/agents", adminagents.Update)
 		route.Get("/admin/sso", adminsso.Edit)
 		route.Put("/admin/sso", adminsso.Update)
 		route.Delete("/admin/sso", adminsso.Destroy)

@@ -36,9 +36,18 @@ func Index(r *web.Request) *web.Response {
 			"last_used_at": g.LastUsedAt,
 		}
 	}
+	agents, err := actions.LoadAgentsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	mcp := ""
+	if agents.On {
+		mcp = actions.MCPResource(r)
+	}
 	return inertia.Render("Account/Apps", inertia.Props{
 		"apps": apps,
-		"mcp":  actions.MCPResource(r),
+		// mcp is empty while the install has agents turned off.
+		"mcp": mcp,
 	})
 }
 

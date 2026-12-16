@@ -32,6 +32,7 @@ export const adminSection: Section = {
         { href: '/admin/workspaces', label: 'Workspaces' },
         { href: '/admin/domains', label: 'Domains' },
         { href: '/admin/sso', label: 'SSO' },
+        { href: '/admin/agents', label: 'Agents' },
     ],
 };
 

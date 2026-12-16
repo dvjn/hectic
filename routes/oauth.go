@@ -17,8 +17,14 @@ import (
 
 // OAuth serves the MCP endpoint and the OAuth endpoints clients call to get
 // a token for it. They take no session or cookies, and answer at the paths
-// the specs name.
+// the specs name. While agents are turned off, none of them exist.
 func OAuth(route *routing.Router, cfg *config.Config) {
+	route.Middleware(web.MiddlewareFunc(oauthtokens.AgentsOn)).Group(func(route *routing.Router) {
+		oauth(route)
+	})
+}
+
+func oauth(route *routing.Router) {
 	route.Get("/.well-known/oauth-authorization-server", oauthmetadata.Show)
 	route.Get("/.well-known/oauth-protected-resource", oauthresources.Show)
 	route.Get("/.well-known/oauth-protected-resource/mcp", oauthresources.Show)
