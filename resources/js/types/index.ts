@@ -61,6 +61,7 @@ export interface WorkItemType {
 
 export interface Command {
     name: string;
+    description: string;
     types: string[] | null;
     input: Field | null;
 }

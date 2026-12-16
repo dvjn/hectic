@@ -26,7 +26,7 @@ func (d *decoder) automation(p *Project, path string, line int, v any) {
 		}
 	case "job":
 		o := d.object(path, line, v, "")
-		job := &Job{Name: o.str("name", true), Fn: o.fn("run", true), Line: o.line}
+		job := &Job{Name: o.str("name", true), Description: o.str("description", false), Fn: o.fn("run", true), Line: o.line}
 		when := o.str("when", true)
 		s, err := ParseSchedule(when)
 		if err != nil {
@@ -46,7 +46,7 @@ func (d *decoder) automation(p *Project, path string, line int, v any) {
 
 func (d *decoder) hook(p *Project, path string, line int, v any) *Hook {
 	o := d.object(path, line, v, "")
-	h := &Hook{Phase: o.str("phase", true), Name: o.str("name", true), Event: o.str("on", true), Fn: o.fn("run", true), Line: o.line}
+	h := &Hook{Phase: o.str("phase", true), Name: o.str("name", true), Description: o.str("description", false), Event: o.str("on", true), Fn: o.fn("run", true), Line: o.line}
 	name := "h." + h.Phase
 	spec, ok := events[h.Event]
 	switch {
@@ -116,6 +116,7 @@ func (d *decoder) command(p *Project, path string, line int, v any) *Command {
 	if c.Name = o.str("name", true); c.Name != "" && slices.ContainsFunc(p.Commands, func(x *Command) bool { return x.Name == c.Name }) {
 		o.errf("name", "another command is named %q", c.Name)
 	}
+	c.Description = o.str("description", false)
 	if c.Types = o.names("types"); c.Types != nil {
 		for _, t := range c.Types {
 			if p.Type(t) == nil {

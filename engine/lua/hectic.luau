@@ -70,7 +70,7 @@ function h.timed(opts)
     end
   end
   local types, moves = opts.types, opts.moves
-  return h.schedule { name = opts.name, when = "* * * * *", run = function()
+  return h.schedule { name = opts.name, description = opts.description, when = "* * * * *", run = function()
     local q = kernel.require("query")
     local work_items = kernel.require("work_items")
     local today = q.today()

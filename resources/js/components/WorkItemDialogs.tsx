@@ -317,6 +317,7 @@ export function CommandDialog({
                         });
                     }}
                 >
+                    {command.description && <p className="text-mute">{command.description}</p>}
                     <Field label={input.label} error={errors.input}>
                         <FieldInput field={input} value={value} onChange={setValue} pick={`input:${command.name}`} />
                     </Field>

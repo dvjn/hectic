@@ -14,7 +14,7 @@ import (
 	"app/models"
 )
 
-const instructions = `Hectic tracks work items in projects, inside workspaces. Start with list_workspaces and list_projects, then get_project to learn a project's types, statuses, transitions, fields and commands: every project defines its own. Work items have keys such as APP-12. Fields that point to people take handles ("ada"); fields that point to work items take keys. Changes are made as you, with your roles, and the project's rules apply: a refused change says what to fix.`
+const instructions = `Hectic tracks work items in projects, inside workspaces. Start with list_workspaces and list_projects, then get_project to learn a project's types, statuses, transitions, fields and commands: every project defines its own. Work items have keys such as APP-12. Fields that point to people take handles ("ada"); fields that point to work items take keys. Changes are made as you, with your roles, and the project's rules apply: a refused change says what to fix. A project is configured in Lua: to write a config, read read_config_docs, try it with check_project_config, then create_project, or edit_project_config for a change to an existing one.`
 
 // Handler answers MCP over Streamable HTTP, statelessly: each request
 // stands alone, so any server of the install can answer it. Changes made
@@ -28,6 +28,7 @@ func Handler() http.Handler {
 	addReadTools(server)
 	addWriteTools(server)
 	addConfigTools(server)
+	addProjectTools(server)
 
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless:    true,

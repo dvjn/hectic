@@ -44,6 +44,23 @@ func CreateProject(ctx context.Context, workspace *models.Workspace, by *models.
 // A config that doesn't load is an *engine.Error with its problems, and the
 // version in effect stays.
 func SaveProjectConfig(ctx context.Context, project *models.Project, by *models.User, source string) error {
+	return SaveProjectConfigOver(ctx, project, by, source, 0)
+}
+
+// ConfigChanged refuses a save made over a version that is no longer the
+// one in effect.
+type ConfigChanged struct {
+	Over, Current int
+}
+
+func (e *ConfigChanged) Error() string {
+	return fmt.Sprintf("the config changed since version %d: version %d is in effect now; read it again", e.Over, e.Current)
+}
+
+// SaveProjectConfigOver saves source only while version over is still the
+// one in effect, so a save never silently replaces one made since it was
+// read; over 0 saves regardless.
+func SaveProjectConfigOver(ctx context.Context, project *models.Project, by *models.User, source string, over int) error {
 	cfg, err := services.From(ctx).ConfigEngine.Load(ctx, source, nil)
 	if err != nil {
 		return err
@@ -53,6 +70,9 @@ func SaveProjectConfig(ctx context.Context, project *models.Project, by *models.
 		locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
 		if err != nil {
 			return err
+		}
+		if over != 0 && locked.ConfigVersion != over {
+			return &ConfigChanged{Over: over, Current: locked.ConfigVersion}
 		}
 		if err := saveConfig(ctx, &locked, by, source, cfg); err != nil {
 			return err

@@ -80,14 +80,18 @@ func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp
 		return nil, nil, err
 	}
 	out := scope.Schema(p.config.Project)
-	views := []result{}
-	for _, v := range scope.Views(p.config.Project) {
-		views = append(views, result{"name": v.Name, "label": v.Label, "layout": v.Layout})
-	}
-	out["views"] = views
+	out["views"] = views(p.config.Project)
 	out["automations"] = automations(p.config.Project)
 	out["role"] = p.role
 	return nil, out, nil
+}
+
+func views(project *engine.Project) []result {
+	out := []result{}
+	for _, v := range scope.Views(project) {
+		out = append(out, result{"name": v.Name, "label": v.Label, "layout": v.Layout})
+	}
+	return out
 }
 
 // automations is what runs on its own in a project, so an agent knows what
@@ -96,6 +100,9 @@ func automations(project *engine.Project) result {
 	hooks := []result{}
 	for _, h := range project.Hooks {
 		hook := result{"name": h.Name, "runs": h.Phase + " " + h.Event}
+		if h.Description != "" {
+			hook["description"] = h.Description
+		}
 		for key, list := range map[string][]string{
 			"types": h.Filter.Types, "from": h.Filter.From, "to": h.Filter.To,
 			"transitions": h.Filter.Transitions, "fields": h.Filter.Fields,
@@ -108,7 +115,11 @@ func automations(project *engine.Project) result {
 	}
 	jobs := []result{}
 	for _, j := range project.Jobs {
-		jobs = append(jobs, result{"name": j.Name, "schedule": j.When.Spec})
+		job := result{"name": j.Name, "schedule": j.When.Spec}
+		if j.Description != "" {
+			job["description"] = j.Description
+		}
+		jobs = append(jobs, job)
 	}
 	commands := []string{}
 	for _, c := range project.Commands {
