@@ -92,12 +92,13 @@ type Option struct {
 }
 
 type Hook struct {
-	Name   string
-	Phase  string // "before" or "after"
-	Event  string
-	Filter HookFilter
-	Fn     Handler
-	Line   int
+	Name        string
+	Description string
+	Phase       string // "before" or "after"
+	Event       string
+	Filter      HookFilter
+	Fn          Handler
+	Line        int
 }
 
 type HookFilter struct {
@@ -109,18 +110,20 @@ type HookFilter struct {
 }
 
 type Job struct {
-	Name string
-	When Schedule
-	Fn   Handler
-	Line int
+	Name        string
+	Description string
+	When        Schedule
+	Fn          Handler
+	Line        int
 }
 
 type Command struct {
-	Name  string
-	Types []string
-	Input *Field
-	Run   Handler
-	Line  int
+	Name        string
+	Description string
+	Types       []string
+	Input       *Field
+	Run         Handler
+	Line        int
 }
 
 type Layout string

@@ -159,18 +159,18 @@ func TestHooksJobsAndCommandsDecode(t *testing.T) {
   },`, `
   fields = { area = f.text { label = "Area" } },
   automations = {
-    h.before { name = "Hook", on = "work_item.create", run = function(item) end },
+    h.before { name = "Hook", description = "Checks new work items", on = "work_item.create", run = function(item) end },
     h.after { name = "Hook", on = "work_item.transition", types = "story", from = { "todo" }, to = "done", transition = "finish", run = function(item, change) end },
     h.before { name = "Hook", on = "work_item.update", fields = { "area", "title" }, run = function() end },
-    h.schedule { name = "Hook", when = "weekly monday 09:30", run = function() end },
-    h.command { name = "Split", types = { "story" }, input = f.text { label = "Lines", multiline = true }, run = function(item, input) end },
+    h.schedule { name = "Hook", description = "Weekly sweep", when = "weekly monday 09:30", run = function() end },
+    h.command { name = "Split", description = "A task per line", types = { "story" }, input = f.text { label = "Lines", multiline = true }, run = function(item, input) end },
   },`)
 	p := load(t, src).Project
 	if len(p.Hooks) != 3 || len(p.Jobs) != 1 || len(p.Commands) != 1 {
 		t.Fatalf("hooks %d jobs %d commands %d", len(p.Hooks), len(p.Jobs), len(p.Commands))
 	}
 	create := p.Hooks[0]
-	if create.Phase != "before" || create.Event != "work_item.create" || create.Fn == "" || create.Line != lineOf(t, src, `h.before { name = "Hook", on = "work_item.create"`) {
+	if create.Phase != "before" || create.Event != "work_item.create" || create.Description != "Checks new work items" || p.Hooks[1].Description != "" || create.Fn == "" || create.Line != lineOf(t, src, `h.before { name = "Hook", description = "Checks new work items"`) {
 		t.Fatalf("create %+v", create)
 	}
 	tr := p.Hooks[1].Filter
@@ -180,11 +180,11 @@ func TestHooksJobsAndCommandsDecode(t *testing.T) {
 	if fmt.Sprint(p.Hooks[2].Filter.Fields) != "[area title]" {
 		t.Fatalf("update filter %+v", p.Hooks[2].Filter)
 	}
-	if j := p.Jobs[0]; j.When.Spec != "weekly monday 09:30" || j.When.Cron != "30 9 * * 1" || j.Fn == "" {
+	if j := p.Jobs[0]; j.When.Spec != "weekly monday 09:30" || j.Description != "Weekly sweep" || j.When.Cron != "30 9 * * 1" || j.Fn == "" {
 		t.Fatalf("job %+v", j)
 	}
 	c := p.Commands[0]
-	if c.Name != "Split" || fmt.Sprint(c.Types) != "[story]" || c.Input == nil || c.Input.Kind != engine.Text || !c.Input.Multiline || c.Run == "" {
+	if c.Name != "Split" || c.Description != "A task per line" || fmt.Sprint(c.Types) != "[story]" || c.Input == nil || c.Input.Kind != engine.Text || !c.Input.Multiline || c.Run == "" {
 		t.Fatalf("command %+v", c)
 	}
 }

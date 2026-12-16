@@ -23,6 +23,7 @@ h.after {
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `name` | string | Required. Names the hook in history: a change it makes with nobody behind it reads "Carry Over Unfinished Work moved …", and one made for a person reads "Priya moved … · by Carry Over Unfinished Work". |
+| `description` | string | Optional. What it does, in a sentence, for people and agents who can't read the config. |
 | `on` | event name | Required. See [Events](#events). |
 | `run` | function | Required. Called with the work item and the change. |
 | `types`, `from`, `to`, `transition`, `fields` | names | Optional. See [Filters](#filters). |
@@ -138,7 +139,7 @@ h.schedule {
 },
 ```
 
-`h.schedule { name = ..., when = ..., run = ... }` runs `run()` on a schedule. `name` is required and names the job in history: its changes read "Send Back Stale Reviews moved …". `when` is one of:
+`h.schedule { name = ..., when = ..., run = ... }` runs `run()` on a schedule. `name` is required and names the job in history: its changes read "Send Back Stale Reviews moved …". An optional `description` says what it does, as on hooks. `when` is one of:
 
 - `"hourly"`, at minute 0.
 - `"daily HH:MM"`.
@@ -170,6 +171,7 @@ A command is an action a user runs on a work item, from its button next to the w
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | required | Its button's label, and in history after the person who ran it. Unique within the project. |
+| `description` | string | none | What it does, in a sentence: shown when pointing at its button, and above its input. |
 | `types` | list of type names | all types | Types the command is offered for. |
 | `input` | a field kind | none | Asks the user for one value before running. |
 | `run` | function | required | Called with the work item and the input value. |

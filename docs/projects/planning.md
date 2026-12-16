@@ -79,6 +79,7 @@ Moves work items through their workflow when a date of theirs comes.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `name` | string | Required. Names the job in history: "Sprint Dates moved from Planned to Active". |
+| `description` | string | Optional. What it does, as on [jobs](automations.md#scheduled-jobs). |
 | `types` | type name or list | The work items it moves. Without it, every work item with the field. |
 | `moves` | list | In order. Each is `{ field = ..., from = ..., to = ..., after = true? }`. |
 

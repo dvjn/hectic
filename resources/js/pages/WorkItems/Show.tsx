@@ -1,7 +1,7 @@
 import { ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
 import { Link, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
@@ -25,6 +25,7 @@ import { Field as Row } from '@/components/ui/field';
 import { focusRing } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
+import { Tip } from '@/components/ui/tooltip';
 import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { History, type Change } from '@/components/WorkItemHistory';
@@ -226,12 +227,21 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                                     </Button>
                                 ))}
                         {commands.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />}
-                        {commands.map((c) => (
-                            <Button key={c.name} onClick={() => (c.input ? setRunning(c) : run(c.name))}>
-                                <Play size={14} aria-hidden="true" className="text-mute" />
-                                {c.input ? `${c.name}…` : c.name}
-                            </Button>
-                        ))}
+                        {commands.map((c) => {
+                            const button = (
+                                <Button onClick={() => (c.input ? setRunning(c) : run(c.name))}>
+                                    <Play size={14} aria-hidden="true" className="text-mute" />
+                                    {c.input ? `${c.name}…` : c.name}
+                                </Button>
+                            );
+                            return c.description ? (
+                                <Tip key={c.name} content={c.description}>
+                                    {button}
+                                </Tip>
+                            ) : (
+                                <Fragment key={c.name}>{button}</Fragment>
+                            );
+                        })}
                     </div>
 
                     <Row label="Description" error={errors.description}>

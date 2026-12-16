@@ -62,7 +62,7 @@ func fieldProp(f *engine.Field) map[string]any {
 func commandProps(list []*engine.Command) []map[string]any {
 	out := make([]map[string]any, len(list))
 	for i, c := range list {
-		cmd := map[string]any{"name": c.Name, "types": orAll(c.Types), "input": nil}
+		cmd := map[string]any{"name": c.Name, "description": c.Description, "types": orAll(c.Types), "input": nil}
 		if c.Input != nil {
 			cmd["input"] = fieldProp(c.Input)
 		}
