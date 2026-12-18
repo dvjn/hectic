@@ -22,7 +22,7 @@ jobs:
         runs-on: ubuntu-latest
         services:
             postgres:
-                image: docker.io/library/postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+                image: docker.io/library/postgres:18.7@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
                 env:
                     # mise.toml's development DATABASE_URL, which `mise run` sets.
                     POSTGRES_USER: hectic
@@ -39,7 +39,7 @@ jobs:
             - name: 📥 Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - name: 🧰 Install Tools
-              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+              uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
               with:
                   version: ${{ env.MISE_VERSION }}
                   # The Luau directory sees both configs, so this installs every tool.
@@ -76,7 +76,7 @@ jobs:
             - name: 📥 Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - name: 🧰 Install Tools
-              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+              uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
               with:
                   version: ${{ env.MISE_VERSION }}
                   # The Luau directory sees both configs, so this installs every tool.
@@ -119,7 +119,7 @@ jobs:
         runs-on: ubuntu-latest
         services:
             postgres:
-                image: docker.io/library/postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+                image: docker.io/library/postgres:18.7@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
                 env:
                     POSTGRES_USER: hectic
                     POSTGRES_PASSWORD: hectic
