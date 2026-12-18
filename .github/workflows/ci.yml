@@ -22,7 +22,7 @@ jobs:
         runs-on: ubuntu-latest
         services:
             postgres:
-                image: docker.io/library/postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+                image: docker.io/library/postgres:19.0@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553
                 env:
                     # mise.toml's development DATABASE_URL, which `mise run` sets.
                     POSTGRES_USER: hectic
@@ -119,7 +119,7 @@ jobs:
         runs-on: ubuntu-latest
         services:
             postgres:
-                image: docker.io/library/postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+                image: docker.io/library/postgres:19.0@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553
                 env:
                     POSTGRES_USER: hectic
                     POSTGRES_PASSWORD: hectic
