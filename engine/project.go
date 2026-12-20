@@ -129,9 +129,10 @@ type Command struct {
 type Layout string
 
 const (
-	ListLayout    Layout = "list"
-	BoardLayout   Layout = "board"
-	BacklogLayout Layout = "backlog"
+	ListLayout     Layout = "list"
+	BoardLayout    Layout = "board"
+	BacklogLayout  Layout = "backlog"
+	CalendarLayout Layout = "calendar"
 )
 
 type View struct {
@@ -145,7 +146,12 @@ type View struct {
 	Swimlanes *Grouping
 	Sections  *Grouping
 	New       []string // the types it creates, the first by default
-	Line      int
+	// Starts and Ends place a calendar's work items on days, at least one of
+	// them set: Starts a date field or a timestamp attribute, Ends a date
+	// field. A work item with one of the two is on that day alone.
+	Starts string
+	Ends   string
+	Line   int
 }
 
 // Grouping is a board's columns or swimlanes, or a list's sections: by an

@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
@@ -9,7 +10,7 @@ import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove 
 
 import { useKeys } from '@/components/keys';
 import { rememberView } from '@/components/lastView';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 
 import { toast } from '@/components/ui/toast';
 import type { Json, Schema, Shell, WorkItem } from '@/types';
@@ -24,6 +25,7 @@ import {
     type Paging,
 } from '@/components/views/shared';
 import { BoardView, DropDialog } from '@/components/views/Board';
+import { addMonths, CalendarView, monthLabel, type Calendar } from '@/components/views/Calendar';
 import { ListView } from '@/components/views/List';
 import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
@@ -33,8 +35,10 @@ interface Props extends Shell {
     view: {
         name: string;
         label: string;
-        layout: 'board' | 'list' | 'backlog';
+        layout: 'board' | 'list' | 'backlog' | 'calendar';
         show: string[] | null;
+        starts?: string;
+        ends?: string;
         sectionShow?: string[] | null;
         new: string[];
     };
@@ -43,10 +47,11 @@ interface Props extends Shell {
     board?: Board;
     sections?: Section[];
     paging?: Paging;
+    calendar?: Calendar;
     bar: Bar;
 }
 
-export default function Show({ view, schema, items, board, sections, paging, bar, ...shell }: Props) {
+export default function Show({ view, schema, items, board, sections, paging, calendar, bar, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
@@ -86,18 +91,34 @@ export default function Show({ view, schema, items, board, sections, paging, bar
     const canEdit = useCan('editor');
     const create: Create | null =
         first && canEdit ? { label: newLabel, initial: workflowFor(schema, first)?.initial ?? '' } : null;
+    // The field a calendar sets on a work item dropped or created on a day: its
+    // start, or its end when it has no start field. One by a timestamp only
+    // shows when things happened.
+    const isDate = (name?: string) => !!name && schema.fields.some((f) => f.name === name && f.kind === 'date');
+    const dateField = !calendar ? undefined : isDate(view.starts) ? view.starts : view.starts ? undefined : view.ends;
+
+    // A view's address names a calendar's month, left out when it's the one
+    // the view opens on, and keeps what the bar narrows by.
+    const viewSearch = (month?: string) => {
+        const q = new URLSearchParams();
+        if (month && month !== calendar?.today.slice(0, 7)) q.set('month', month);
+        return queryString(barParams(bar, q));
+    };
+    const toMonth = (month?: string) =>
+        router.visit(`${base}/views/${view.name}${viewSearch(month ?? calendar?.today.slice(0, 7))}`);
 
     const keys = useMemo(
         () => ({
             c: () => canEdit && start(),
+            ...(calendar ? { t: () => toMonth() } : {}),
             ...Object.fromEntries(
                 shell.views.slice(0, 9).map((v, i) => [String(i + 1), () => router.visit(`${base}/views/${v.name}`)]),
             ),
         }),
-        [base, firstType, first, view.new, shell.views],
+        [base, firstType, first, view.new, shell.views, calendar],
     );
     useKeys(keys);
-    const remembered = queryString(barParams(bar));
+    const remembered = viewSearch();
     useEffect(() => rememberView(base, view.name, remembered), [base, view.name, remembered]);
 
     // A refusal names what was refused: the config's message gives only the reason.
@@ -148,6 +169,13 @@ export default function Show({ view, schema, items, board, sections, paging, bar
         else edit(item, plan.edit);
     };
 
+    const reschedule = (item: WorkItem, day: string) =>
+        router.put(
+            `${base}/items/${item.key}/date`,
+            { view: view.name, date: day },
+            { preserveScroll: true, onError: fail(`move ${item.key}`) },
+        );
+
     const drop = (item: WorkItem, plan: Plan) => {
         const options = choices(plan);
         if (options.length === 1) run(item, plan, options[0]);
@@ -158,23 +186,56 @@ export default function Show({ view, schema, items, board, sections, paging, bar
         <AppShell
             view={view.name}
             actions={
-                canEdit ? (
-                    <Button variant="primary" hint="C" onClick={() => keys.c()}>
-                        {newLabel}
-                    </Button>
-                ) : (
-                    <ReadOnly editors="editors" />
-                )
+                <>
+                    {calendar && (
+                        <div className="flex items-center gap-1">
+                            <span className="pr-2 font-semibold whitespace-nowrap">{monthLabel(calendar.month)}</span>
+                            <IconButton label="Previous Month" onClick={() => toMonth(addMonths(calendar.month, -1))}>
+                                <ChevronLeft size={14} aria-hidden="true" />
+                            </IconButton>
+                            <IconButton label="Next Month" onClick={() => toMonth(addMonths(calendar.month, 1))}>
+                                <ChevronRight size={14} aria-hidden="true" />
+                            </IconButton>
+                            <Button hint="T" onClick={() => toMonth()} className="ml-1">
+                                Today
+                            </Button>
+                        </div>
+                    )}
+                    {canEdit ? (
+                        <Button variant="primary" hint="C" onClick={() => keys.c()}>
+                            {newLabel}
+                        </Button>
+                    ) : (
+                        <ReadOnly editors="editors" />
+                    )}
+                </>
             }
             notice={<FilterBar bar={bar} schema={schema} />}
             keys={[
                 barKey,
                 ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
+                ...(calendar ? [['T', 'today'] as [string, string]] : []),
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >
             <div className="flex flex-col">
-                {board ? (
+                {calendar ? (
+                    <CalendarView
+                        schema={schema}
+                        items={items}
+                        calendar={calendar}
+                        starts={view.starts || undefined}
+                        ends={view.ends || undefined}
+                        show={view.show}
+                        base={base}
+                        paging={paging}
+                        storage={`nodate:${base}:${view.name}`}
+                        movable={canEdit && !!dateField}
+                        onMove={reschedule}
+                        create={dateField ? create : null}
+                        onCreate={(day) => start({ fields: { [dateField!]: day } })}
+                    />
+                ) : board ? (
                     <BoardView
                         schema={schema}
                         items={items}
@@ -203,7 +264,7 @@ export default function Show({ view, schema, items, board, sections, paging, bar
                 ) : (
                     <ListView schema={schema} items={items} show={view.show} base={base} />
                 )}
-                {paging && <MoreRows paging={paging} only={['items', 'paging']} />}
+                {paging && !calendar && <MoreRows paging={paging} only={['items', 'paging']} />}
             </div>
 
             <NewWorkItemDialog

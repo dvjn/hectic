@@ -1,6 +1,6 @@
 // Package views shows a project's views as their config declares them:
-// lists and backlogs, split into sections or not, and boards with columns
-// and swimlanes.
+// lists and backlogs, split into sections or not, boards with columns and
+// swimlanes, and calendars.
 package views
 
 import (
@@ -11,7 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -40,6 +42,10 @@ const (
 // section, then the next 50 of the one ?section= names, after ?after=.
 //
 // The filter bar narrows a view (see bar).
+//
+// A calendar shows the weeks of the month ?month= names (2026-12), or this
+// month, and sends only the work items on those days; an unreadable month is
+// not found. Its work items with no date page like a list's rows.
 func Show(r *web.Request) *web.Response {
 	s, err := scope.Find(r)
 	if err != nil {
@@ -60,9 +66,27 @@ func Show(r *web.Request) *web.Response {
 	b := barOf(r, p)
 	query := slices.Concat(view.Query, b.query(p))
 
+	var days *actions.Days
+	var month date.Date
+	if view.Layout == engine.CalendarLayout {
+		var ok bool
+		if month, ok = monthOf(r); !ok {
+			return web.Abort(404)
+		}
+		days = weeks(view, month)
+	}
+
 	props := inertia.Props{}
 	props["schema"] = scope.Schema(p)
 	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": view.New}
+	if days != nil {
+		viewProps["starts"] = view.Starts
+		viewProps["ends"] = view.Ends
+		props["calendar"] = map[string]any{
+			"month": month.Format("2006-01"), "from": days.From, "to": days.To,
+			"today": date.Of(date.Now(r).UTC()),
+		}
+	}
 	if view.Sections != nil {
 		viewProps["sectionShow"] = view.Sections.Show
 	}
@@ -71,7 +95,12 @@ func Show(r *web.Request) *web.Response {
 
 	// The work items, board and sections come from one load, run only when a
 	// response includes them: a picker's partial reload for matches skips it.
-	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view, query, extentOf(r)) })
+	load := sync.OnceValues(func() (*page, error) {
+		if days != nil {
+			return loadCalendar(r, s, view, query, *days, extentOf(r))
+		}
+		return loadPage(r, s, view, query, extentOf(r))
+	})
 	props["items"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
 		pg, err := load()
 		if err != nil {
@@ -156,6 +185,36 @@ func extentOf(r *web.Request) extent {
 	return e
 }
 
+// monthOf is the first day of the month the request names, or of this month
+// in UTC, as q.today() reads it; false when it names no month.
+func monthOf(r *web.Request) (date.Date, bool) {
+	m := r.URL.Query().Get("month")
+	if m == "" {
+		today := date.Of(date.Now(r).UTC())
+		return date.Date{Year: today.Year, Month: today.Month, Day: 1}, true
+	}
+	t, err := time.Parse("2006-01", m)
+	if err != nil {
+		return date.Date{}, false
+	}
+	return date.Of(t), true
+}
+
+// weeks are the days of a calendar's month grid: the weeks, Monday to
+// Sunday, that hold the month starting on first.
+func weeks(view *engine.View, first date.Date) *actions.Days {
+	last := first.AddMonths(1).AddDays(-1)
+	return &actions.Days{
+		Starts: view.Starts,
+		Ends:   view.Ends,
+		From:   first.AddDays(-mondays(first.Weekday())),
+		To:     last.AddDays(6 - mondays(last.Weekday())),
+	}
+}
+
+// mondays is how many days past Monday a weekday is.
+func mondays(d time.Weekday) int { return (int(d) + 6) % 7 }
+
 type page struct {
 	rows     []map[string]any
 	board    map[string]any
@@ -209,6 +268,43 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	}
 
 	if pg.rows, err = scope.WorkItems(r, s.Project, p, sent); err != nil {
+		return nil, err
+	}
+	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+		return nil, err
+	}
+	return pg, nil
+}
+
+// loadCalendar loads the work items on the calendar's days, and a page of
+// those with neither date: the first ?rows= of them, or, after ?after=, the
+// next 100 alone.
+func loadCalendar(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, days actions.Days, e extent) (*page, error) {
+	user := models.CurrentUser(r)
+	var sent []models.WorkItem
+	pg := &page{}
+	if !e.more {
+		dated, err := actions.FindWorkItemsOn(r, s.Project, query, user, days)
+		if err != nil {
+			return nil, err
+		}
+		sent = dated
+	}
+	if q := withoutDates(s.Config.Project, view, query); q != nil {
+		undated, err := actions.FindWorkItems(r, s.Project, q, user)
+		if err != nil {
+			return nil, err
+		}
+		from, to := 0, min(e.rows, len(undated))
+		if e.more {
+			from, to = min(e.after, len(undated)), min(e.after+rowPage, len(undated))
+		}
+		sent = append(sent, undated[from:to]...)
+		pg.paging = paging{Rows: to, Total: len(undated)}
+	}
+
+	var err error
+	if pg.rows, err = scope.WorkItems(r, s.Project, s.Config.Project, sent); err != nil {
 		return nil, err
 	}
 	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
@@ -788,4 +884,21 @@ func compare(p *engine.Project, key string, a, b *models.WorkItem) int {
 		return cmp.Compare(x, y)
 	}
 	return cmp.Compare(fmt.Sprint(av), fmt.Sprint(bv))
+}
+
+// withoutDates is query narrowed to the work items with none of the
+// calendar's date fields set; nil when it places work items by a timestamp,
+// which every work item has.
+func withoutDates(p *engine.Project, view *engine.View, query engine.Query) engine.Query {
+	out := slices.Clone(query)
+	for _, key := range []string{view.Starts, view.Ends} {
+		if key == "" {
+			continue
+		}
+		if p.Field(key) == nil {
+			return nil
+		}
+		out = append(out, engine.Cond{Key: key, Op: "in", Values: []any{engine.None{}}})
+	}
+	return out
 }

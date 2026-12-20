@@ -222,8 +222,12 @@ func TestViewsDecode(t *testing.T) {
     points = f.number { label = "Points" },
     sprint = f.work_item { label = "Sprint", to = { "story" } },
     age = f.computed { label = "Age", value = function() return 1 end },
+    starts_on = f.date { label = "Starts On" },
+    due = f.date { label = "Due" },
   },
   views = {
+    calendar = h.view { label = "Calendar", layout = "calendar", starts = "starts_on", ends = "due", show = { "owner" } },
+    created = h.view { label = "Created", layout = "calendar", starts = "created_at" },
     board = h.view {
       label = "Board",
       layout = "board",
@@ -247,7 +251,7 @@ func TestViewsDecode(t *testing.T) {
   },
   home = "board",`)
 	p := load(t, src).Project
-	if p.Home != "board" || len(p.Views) != 3 {
+	if p.Home != "board" || len(p.Views) != 5 {
 		t.Fatalf("home %q views %d", p.Home, len(p.Views))
 	}
 	board := p.View("board")
@@ -282,6 +286,12 @@ func TestViewsDecode(t *testing.T) {
 	}
 	if _, ok := p.View("backlog").Query[0].Values[0].(engine.None); !ok {
 		t.Fatalf("q.none decodes to None: %#v", p.View("backlog").Query)
+	}
+	if c := p.View("calendar"); c.Layout != engine.CalendarLayout || c.Starts != "starts_on" || c.Ends != "due" {
+		t.Fatalf("calendar %+v", c)
+	}
+	if c := p.View("created"); c.Starts != "created_at" || c.Ends != "" {
+		t.Fatalf("calendar by a timestamp %+v", c)
 	}
 }
 

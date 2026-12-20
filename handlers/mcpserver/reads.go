@@ -89,7 +89,14 @@ func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp
 func views(project *engine.Project) []result {
 	out := []result{}
 	for _, v := range scope.Views(project) {
-		out = append(out, result{"name": v.Name, "label": v.Label, "layout": v.Layout})
+		view := result{"name": v.Name, "label": v.Label, "layout": v.Layout}
+		if v.Starts != "" {
+			view["starts"] = v.Starts
+		}
+		if v.Ends != "" {
+			view["ends"] = v.Ends
+		}
+		out = append(out, view)
 	}
 	return out
 }

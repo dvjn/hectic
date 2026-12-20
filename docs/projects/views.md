@@ -1,6 +1,6 @@
 # Views
 
-A view shows a set of work items: as a list, a board, or a backlog you order by hand. Views are declared under `views` and shared by everyone in the project.
+A view shows a set of work items: as a list, a board, a backlog you order by hand, or a calendar. Views are declared under `views` and shared by everyone in the project.
 
 ```lua
 views = {
@@ -30,11 +30,13 @@ home = "board",
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `layout` | `"list"`, `"board"` or `"backlog"` | required | How the work items are shown. |
+| `layout` | `"list"`, `"board"`, `"backlog"` or `"calendar"` | required | How the work items are shown. |
 | `label` | string | required | Display name. |
 | `query` | query | every work item | Which work items are in the view. See [Queries](queries.md). |
 | `show` | list of names | title only | Attributes and fields shown on each row or card. Computed fields are allowed. |
 | `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. |
+| `starts` | name | none | `calendar` only. The day each work item starts on. See [Calendars](#calendars). |
+| `ends` | name | none | `calendar` only. The day each work item ends on. A calendar needs `starts`, `ends` or both. |
 | `columns` | name or list | required for `board` | See [Columns](#columns). |
 | `swimlanes` | name or list | none | `board` only. Rows across the columns, given like `columns`. |
 | `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
@@ -59,7 +61,44 @@ plan = h.view {
 - `board`: cards in columns, and in swimlanes if set. Cards in each column keep the order people drag them into.
 - `backlog`: a single list ordered by hand. New work items that match the query join at the bottom; work items that stop matching leave it.
 
+- `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
+
 Each view keeps its own order. Moving a work item in one backlog or board does not move it in another.
+
+## Calendars
+
+```lua
+schedule = h.view {
+  label = "Schedule",
+  layout = "calendar",
+  new = { "release" },
+  query = { type = "release" },
+  starts = "starts_on",
+  ends = "ships_on",
+  show = { "status" },
+},
+```
+
+Each calendar names its own dates, so a project can have one calendar for development and another for QA, or one of due dates alone:
+
+```lua
+deadlines = h.view { label = "Deadlines", layout = "calendar", ends = "due" },
+```
+
+A calendar shows the weeks, Monday to Sunday, that hold a month, each work item from the day its `starts` holds to the day its `ends` holds, both days included. `starts` names an `f.date` field, or `created_at`, `updated_at` or `status_changed_at`; `ends` names an `f.date` field, and can't go with a timestamp. A timestamp falls on its day in UTC, the day `q.today()` reads.
+
+- Each work item is a filled bar across its days. A bar that crosses a week continues on the next week's row, with an arrow at each end that isn't its own.
+- A work item with one of the two dates is on that day alone, under the day's longer bars. Its title tip, and the day's list, say which date it has ("Ends Dec 2, no start").
+- On a calendar with both `starts` and `ends`, a vertical line marks each date a work item has: on the left where it starts, on the right where it ends. A start alone has only the left one and fades out to the right; an end alone has only the right one and fades out to the left.
+- An `ends` before the `starts` shows the work item on its start alone, with a warning, until someone fixes its dates.
+- Each work item shows its title, then its `show`; `show = { "status" }` adds its status.
+- A week shows four rows of work items. A day holding more shows three and "+N More", which lists all of that day's work items in a popover; they can be opened or dragged from there.
+- The month is in the address, `?month=2026-12`, so a month can be linked to; the view opens on this month, and an address naming no month is not found. Today, and the arrows beside the month, move between months.
+- Dragging a work item to another day moves the dates it has by as many days, so a bar keeps its length, and a work item with only an end moves its end. A bar moves by the day it's held by: the day under the pointer stays under it. The change goes through hooks, guards and `requires` like any other update, and is refused the same way.
+- Work items with neither date are listed under the month, under No Date, a page at a time like a list's rows. The list starts closed; opening it is remembered in the browser. Dragging one onto a day sets its `starts`, or its `ends` on a calendar with no `starts`.
+- With `new`, each day has a button that starts a work item on it, its `starts` filled in, or its `ends` on a calendar with no `starts`.
+- A calendar by `created_at`, `updated_at` or `status_changed_at` shows when things happened: its work items can't be dragged, and it has no No Date list or day buttons.
+- `columns`, `swimlanes`, `sections` and `sort` don't apply to a calendar. The filter bar does.
 
 ## Columns
 

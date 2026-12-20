@@ -59,6 +59,63 @@ func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Quer
 	return b.Get(ctx)
 }
 
+// Days are the days a calendar shows, From to To, and what puts a work item
+// on them: Starts, a date field or a timestamp, and Ends, a date field, at
+// least one of them set. Timestamps fall on their day in UTC, as q.today()
+// does.
+type Days struct {
+	Starts string
+	Ends   string
+	From   date.Date
+	To     date.Date
+}
+
+// FindWorkItemsOn is FindWorkItems narrowed to the work items on days, in
+// order of their first day. A work item spans its start to its end; with one
+// of the two it is that day alone, and an end before its start is the start
+// alone.
+func FindWorkItemsOn(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User, days Days) ([]models.WorkItem, error) {
+	b, err := workItemQuery(ctx, project, q, viewer)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	var start, end column
+	if days.Starts != "" {
+		if start, err = columnFor(cfg.Project, days.Starts); err != nil {
+			return nil, err
+		}
+	}
+	if days.Ends != "" {
+		if end, err = columnFor(cfg.Project, days.Ends); err != nil {
+			return nil, err
+		}
+	}
+	from, to := days.From.String(), days.To.String()
+	var first column
+	switch {
+	case days.Ends == "" && start.kind == "time":
+		first = start
+		b = b.WhereRaw(start.expr+" >= ? and "+start.expr+" < ?",
+			slices.Concat(start.args, []any{days.From.In(time.UTC)}, start.args, []any{days.To.AddDays(1).In(time.UTC)})...)
+	case days.Ends == "":
+		first = start
+		b = b.WhereRaw(start.expr+" between ? and ?", slices.Concat(start.args, []any{from, to})...)
+	case days.Starts == "":
+		first = end
+		b = b.WhereRaw(end.expr+" between ? and ?", slices.Concat(end.args, []any{from, to})...)
+	default:
+		first = column{expr: "coalesce(" + start.expr + ", " + end.expr + ")", args: slices.Concat(start.args, end.args)}
+		last := "greatest(" + first.expr + ", coalesce(" + end.expr + ", " + start.expr + "))"
+		b = b.WhereRaw(first.expr+" <= ? and "+last+" >= ?",
+			slices.Concat(first.args, []any{to}, first.args, end.args, start.args, []any{from})...)
+	}
+	return b.OrderByRaw(first.expr, first.args...).OrderBy("id").Get(ctx)
+}
+
 // SearchWorkItems is FindWorkItems narrowed to the work items whose key or title
 // contains text, newest first, cut at limit; before, when set, is the id the
 // previous page ended at.

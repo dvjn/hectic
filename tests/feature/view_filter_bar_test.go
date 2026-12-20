@@ -210,3 +210,22 @@ func (b barred) lastStory(t *testing.T) int64 {
 	}
 	return found[0].ID
 }
+
+func TestTheFilterBarNarrowsACalendar(t *testing.T) {
+	p := newCalendar(t)
+	p.dated(t, "Web", map[string]any{"starts_on": "2026-12-10", "area": "web"})
+	p.dated(t, "Other", map[string]any{"starts_on": "2026-12-10"})
+	p.dated(t, "Web Undated", map[string]any{"area": "web"})
+	p.dated(t, "Other Undated", nil)
+	client := p.client.ActingAs(p.user)
+
+	res := client.Get(p.base+"/views/calendar?month=2026-12&area=web").AssertOK().
+		AssertProp("paging", map[string]any{"rows": 1, "total": 1})
+	if got := sortedTitles(t, res.Prop[[]any]("items")); got != "[Web Web Undated]" {
+		t.Fatalf("web = %s", got)
+	}
+	res = client.Get(p.base + "/views/calendar?month=2026-12&q=other").AssertOK()
+	if got := sortedTitles(t, res.Prop[[]any]("items")); got != "[Other Other Undated]" {
+		t.Fatalf("other = %s", got)
+	}
+}

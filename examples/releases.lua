@@ -162,6 +162,7 @@ return h.project {
   --    plan        backlog   open work · a section per release, then unplanned
   --    changelog   list      merged work · a section per release
   --    releases    list      every release, latest first
+  --    schedule    calendar  each release from start to ship · drag one to move both dates
   views = {
     board = h.view {
       label = "Board",
@@ -198,6 +199,16 @@ return h.project {
       query = { type = "release" },
       show = { "status", "starts_on", "ships_on", "theme" },
       sort = { "-starts_on" },
+    },
+
+    schedule = h.view {
+      label = "Schedule",
+      layout = "calendar",
+      new = { "release" },
+      query = { type = "release" },
+      starts = "starts_on",
+      ends = "ships_on",
+      show = { "status" },
     },
   },
   home = "plan",
