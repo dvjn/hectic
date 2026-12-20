@@ -1,17 +1,23 @@
-// Per tab, so "back" on a work item page means the view this tab came from.
+// Per tab, so "back" on a work item page means the view this tab came from,
+// with what its filter bar narrowed it by.
 const key = (project: string) => `view:${project}`;
 
-export function rememberView(project: string, view: string) {
+/** `search` is the view's query string, empty or from "?". */
+export function rememberView(project: string, view: string, search: string) {
     try {
-        sessionStorage.setItem(key(project), view);
+        sessionStorage.setItem(key(project), `${view}${search}`);
     } catch {
         // Storage can be unavailable; the first view is the fallback.
     }
 }
 
-export function lastView(project: string): string | null {
+/** The view this tab showed last, and its query string. */
+export function lastView(project: string): { view: string; search: string } | null {
     try {
-        return sessionStorage.getItem(key(project));
+        const saved = sessionStorage.getItem(key(project));
+        if (!saved) return null;
+        const at = saved.indexOf('?');
+        return at < 0 ? { view: saved, search: '' } : { view: saved.slice(0, at), search: saved.slice(at) };
     } catch {
         return null;
     }

@@ -27,6 +27,7 @@ import { BoardView, DropDialog } from '@/components/views/Board';
 import { ListView } from '@/components/views/List';
 import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
+import { type Bar, barKey, barParams, FilterBar, queryString } from '@/components/views/FilterBar';
 
 interface Props extends Shell {
     view: {
@@ -42,9 +43,10 @@ interface Props extends Shell {
     board?: Board;
     sections?: Section[];
     paging?: Paging;
+    bar: Bar;
 }
 
-export default function Show({ view, schema, items, board, sections, paging, ...shell }: Props) {
+export default function Show({ view, schema, items, board, sections, paging, bar, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
@@ -95,7 +97,8 @@ export default function Show({ view, schema, items, board, sections, paging, ...
         [base, firstType, first, view.new, shell.views],
     );
     useKeys(keys);
-    useEffect(() => rememberView(base, view.name), [base, view.name]);
+    const remembered = queryString(barParams(bar));
+    useEffect(() => rememberView(base, view.name, remembered), [base, view.name, remembered]);
 
     // A refusal names what was refused: the config's message gives only the reason.
     const fail = (what: string) => (e: Record<string, string>) =>
@@ -163,7 +166,9 @@ export default function Show({ view, schema, items, board, sections, paging, ...
                     <ReadOnly editors="editors" />
                 )
             }
+            notice={<FilterBar bar={bar} schema={schema} />}
             keys={[
+                barKey,
                 ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}

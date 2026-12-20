@@ -70,3 +70,25 @@ func People(r *web.Request, workspace *models.Workspace) *inertia.Prop {
 		return out, nil
 	})
 }
+
+// Handles are the workspace's members with these handles, for a page to show
+// a picker's current people by.
+func Handles(ctx context.Context, workspace *models.Workspace, handles []string) ([]map[string]any, error) {
+	out := []map[string]any{}
+	if len(handles) == 0 {
+		return out, nil
+	}
+	people, err := db.Table("users as u").
+		Join("user_workspace as w", "w.user_id", "=", "u.id").
+		WhereEq("w.workspace_id", workspace.ID).
+		WhereIn("u.handle", handles).
+		Select("u.id", "u.handle", "u.name").
+		Get[models.User](ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range people {
+		out = append(out, userProps(u))
+	}
+	return out, nil
+}

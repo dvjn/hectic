@@ -38,6 +38,8 @@ const (
 // a board's first 50 of each cell, then the next 50 of one cell, named by
 // ?lane=, ?column= and ?after=; a list in sections, the first 50 of each
 // section, then the next 50 of the one ?section= names, after ?after=.
+//
+// The filter bar narrows a view (see bar).
 func Show(r *web.Request) *web.Response {
 	s, err := scope.Find(r)
 	if err != nil {
@@ -55,6 +57,8 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(404)
 	}
 	view := views[i]
+	b := barOf(r, p)
+	query := slices.Concat(view.Query, b.query(p))
 
 	props := inertia.Props{}
 	props["schema"] = scope.Schema(p)
@@ -63,10 +67,11 @@ func Show(r *web.Request) *web.Response {
 		viewProps["sectionShow"] = view.Sections.Show
 	}
 	props["view"] = viewProps
+	props["bar"] = b.props(s)
 
 	// The work items, board and sections come from one load, run only when a
 	// response includes them: a picker's partial reload for matches skips it.
-	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view, extentOf(r)) })
+	load := sync.OnceValues(func() (*page, error) { return loadPage(r, s, view, query, extentOf(r)) })
 	props["items"] = inertia.Lazy(func(context.Context) ([]map[string]any, error) {
 		pg, err := load()
 		if err != nil {
@@ -167,10 +172,12 @@ type paging struct {
 	Total int `json:"total"`
 }
 
-func loadPage(r *web.Request, s *scope.Project, view *engine.View, e extent) (*page, error) {
+// loadPage loads the view's work items that match query: the view's own,
+// narrowed by the filter bar.
+func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, e extent) (*page, error) {
 	p := s.Config.Project
 	user := models.CurrentUser(r)
-	items, err := actions.FindWorkItems(r, s.Project, view.Query, user)
+	items, err := actions.FindWorkItems(r, s.Project, query, user)
 	if err != nil {
 		return nil, err
 	}
@@ -182,13 +189,13 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, e extent) (*p
 	var sent []models.WorkItem
 	if view.Layout == engine.BoardLayout {
 		var cells [][][]int64
-		if pg.board, cells, err = buildBoard(r, s, view, items, user); err != nil {
+		if pg.board, cells, err = buildBoard(r, s, view, query, items, user); err != nil {
 			return nil, err
 		}
 		sent = boardPage(pg, items, cells, e)
 	} else if view.Sections != nil {
 		var all [][]int64
-		if pg.sections, all, err = buildSections(r, s, view, items, user); err != nil {
+		if pg.sections, all, err = buildSections(r, s, view, query, items, user); err != nil {
 			return nil, err
 		}
 		sent = sectionsPage(pg, items, all, e)
@@ -348,8 +355,8 @@ type section struct {
 // buildSections puts each work item in the first section it matches, keeping the
 // view's order within each, and returns the sections and the ids of every
 // work item in each.
-func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) ([]section, [][]int64, error) {
-	gs, err := groups(r, s, view, view.Sections, items, user)
+func buildSections(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, items []models.WorkItem, user *models.User) ([]section, [][]int64, error) {
+	gs, err := groups(r, s, view, query, view.Sections, items, user)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -388,14 +395,14 @@ func buildSections(r *web.Request, s *scope.Project, view *engine.View, items []
 
 // buildBoard returns the board's columns and lanes, and the ids of every
 // work item in each of its cells.
-func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, user *models.User) (map[string]any, [][][]int64, error) {
-	columns, err := groups(r, s, view, view.Columns, items, user)
+func buildBoard(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, items []models.WorkItem, user *models.User) (map[string]any, [][][]int64, error) {
+	columns, err := groups(r, s, view, query, view.Columns, items, user)
 	if err != nil {
 		return nil, nil, err
 	}
 	lanes := []group{{match: func(*models.WorkItem) bool { return true }}}
 	if view.Swimlanes != nil {
-		lanes, err = groups(r, s, view, view.Swimlanes, items, user)
+		lanes, err = groups(r, s, view, query, view.Swimlanes, items, user)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -434,12 +441,12 @@ func buildBoard(r *web.Request, s *scope.Project, view *engine.View, items []mod
 	return map[string]any{"columns": columns, "lanes": lanes, "swimlanes": view.Swimlanes != nil}, cells, nil
 }
 
-func groups(r *web.Request, s *scope.Project, view *engine.View, g *engine.Grouping, items []models.WorkItem, user *models.User) ([]group, error) {
+func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, g *engine.Grouping, items []models.WorkItem, user *models.User) ([]group, error) {
 	if g == nil {
 		return nil, nil
 	}
 	if g.By == "" {
-		return declared(r, s, view, g.Columns, user)
+		return declared(r, s, query, g.Columns, user)
 	}
 	p := s.Config.Project
 	switch g.By {
@@ -645,12 +652,12 @@ func trimStatuses(columns []group, view *engine.View, items []models.WorkItem) [
 
 // declared columns or lanes each run their `where` with the view's query;
 // a work item shows in the first one it matches.
-func declared(r *web.Request, s *scope.Project, view *engine.View, cols []engine.Column, user *models.User) ([]group, error) {
+func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engine.Column, user *models.User) ([]group, error) {
 	wheres := make([]engine.Query, len(cols))
 	for i, c := range cols {
 		wheres[i] = c.Where
 	}
-	first, err := actions.FirstMatches(r, s.Project, view.Query, wheres, user)
+	first, err := actions.FirstMatches(r, s.Project, query, wheres, user)
 	if err != nil {
 		return nil, err
 	}
