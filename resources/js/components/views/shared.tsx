@@ -38,12 +38,27 @@ export interface Plan {
 // A drop's choices, in order: keeping the status (null), then each way.
 export const choices = (plan: Plan): (Way | null)[] => [...(plan.keep ? [null] : []), ...plan.ways];
 
+// A board cell: the ids of its first cards, and how many it holds.
+export interface Cell {
+    items: number[];
+    count: number;
+}
+
 export interface Board {
     columns: Group[];
     lanes: Group[];
     swimlanes: boolean;
-    cells: number[][][];
+    cells: Cell[][];
 }
+
+// How many of a list's rows the page holds, of how many.
+export interface Paging {
+    rows: number;
+    total: number;
+}
+
+// How many more work items a board cell or a section loads at a time, as the server sends them.
+export const groupPage = 50;
 
 // Creating in a place (a section, a board cell): the view's first new button,
 // for places that hold its type's first status.
@@ -54,11 +69,14 @@ export interface Create {
 
 export const holds = (statuses: string[] | null | undefined, status: string) => !statuses || statuses.includes(status);
 
-// A list's section: its work items in the view's order, and the work item it stands
-// for when the list is split by parent or a work item field.
+// A list's section: the ids of its first page of work items, in the view's order,
+// how many it holds in all and their sum of the view's first number field, and
+// the work item it stands for when the list is split by parent or a work item field.
 export interface Section extends Group {
     item?: WorkItem;
     items: number[];
+    count: number;
+    sum?: number;
 }
 
 // A section heading's detail: dates read with their field's label ("Ends

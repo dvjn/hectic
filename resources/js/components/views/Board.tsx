@@ -1,6 +1,6 @@
 import { useCan } from '@/components/access';
 import { ChevronRight } from 'lucide-react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { statusLabel, typeLabel } from '@/components/schema';
@@ -25,6 +25,7 @@ import {
     endDrag,
     justDragged,
     AddButton,
+    groupPage,
 } from './shared';
 
 export function BoardView({
@@ -60,7 +61,33 @@ export function BoardView({
             else next.add(label);
             return next;
         });
-    const counts = board.columns.map((_, j) => board.cells.reduce((n, lane) => n + lane[j].length, 0));
+    // Cards a cell loaded past its first page, for the board they were loaded on.
+    const [more, setMore] = useState<{ board: Board; cells: Record<string, number[]> }>({ board, cells: {} });
+    const extra = more.board === board ? more.cells : {};
+    const [loading, setLoading] = useState<string | null>(null);
+    const cardsIn = (i: number, j: number) => {
+        const first = board.cells[i][j].items;
+        const rest = (extra[`${i}:${j}`] ?? []).filter((id) => !first.includes(id) && byId.has(id));
+        return [...first, ...rest];
+    };
+    const showMore = (i: number, j: number, after: number) => {
+        setLoading(`${i}:${j}`);
+        router.reload({
+            only: ['items', 'cell'],
+            data: { lane: i, column: j, after },
+            preserveUrl: true,
+            onSuccess: (page) => {
+                const cell = page.props.cell as { lane: number; column: number; items: number[] };
+                const key = `${cell.lane}:${cell.column}`;
+                setMore((prev) => {
+                    const cells = prev.board === board ? prev.cells : {};
+                    return { board, cells: { ...cells, [key]: [...(cells[key] ?? []), ...cell.items] } };
+                });
+            },
+            onFinish: () => setLoading(null),
+        });
+    };
+    const counts = board.columns.map((_, j) => board.cells.reduce((n, lane) => n + lane[j].count, 0));
     // The last column closes with a line just outside it, which the board clips
     // when the columns reach its edge, so it shows only beside spare space.
     const edge = 'last:border-r-0 last:shadow-edge';
@@ -138,7 +165,7 @@ export function BoardView({
                                 className={`flex h-control flex-1 cursor-pointer items-center gap-2 px-4 text-left ${focusRing}`}
                             >
                                 <span className="font-semibold">{lane.label}</span>
-                                <span className="text-mute">{board.cells[i].reduce((n, c) => n + c.length, 0)}</span>
+                                <span className="text-mute">{board.cells[i].reduce((n, c) => n + c.count, 0)}</span>
                                 <ChevronRight
                                     size={14}
                                     aria-hidden="true"
@@ -157,6 +184,8 @@ export function BoardView({
                         {board.columns.map((_, j) => {
                             const id = `${i}:${j}`;
                             const d = target(i, j);
+                            const cards = cardsIn(i, j);
+                            const left = board.cells[i][j].count - cards.length;
                             return (
                                 <section
                                     key={j}
@@ -175,7 +204,7 @@ export function BoardView({
                                     }}
                                     className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${over === id ? 'bg-accent-soft' : ''} ${dragging && !d ? 'opacity-40' : ''}`}
                                 >
-                                    {board.cells[i][j].map((workItemId) => {
+                                    {cards.map((workItemId) => {
                                         const t = byId.get(workItemId);
                                         if (!t) return null;
                                         return (
@@ -208,6 +237,16 @@ export function BoardView({
                                             </WorkItemNavItem>
                                         );
                                     })}
+                                    {left > 0 && (
+                                        <button
+                                            type="button"
+                                            disabled={loading === id}
+                                            onClick={() => showMore(i, j, cards.length)}
+                                            className={`flex h-row w-full cursor-pointer items-center px-4 text-left text-mute hover:bg-soft hover:text-fg disabled:cursor-default ${focusRing}`}
+                                        >
+                                            Show {Math.min(groupPage, left)} More
+                                        </button>
+                                    )}
                                 </section>
                             );
                         })}

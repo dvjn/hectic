@@ -21,6 +21,7 @@ import {
     RowLink,
     openRow,
     endDrag,
+    groupPage,
     justDragged,
     AddButton,
 } from './shared';
@@ -77,6 +78,34 @@ export function SectionsView({
     const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
     const [collapsed, toggle] = useCollapsed(storage);
+    // Rows a section loaded past its first page, for the sections they were loaded on.
+    const [more, setMore] = useState<{ sections: Section[]; rows: Record<number, number[]> }>({ sections, rows: {} });
+    const extra = more.sections === sections ? more.rows : {};
+    const [loading, setLoading] = useState<number | null>(null);
+    const rowsIn = (i: number) => {
+        const first = sections[i].items;
+        const rest = (extra[i] ?? []).filter((id) => !first.includes(id) && byId.has(id));
+        return [...first, ...rest];
+    };
+    const showMore = (i: number, after: number) => {
+        setLoading(i);
+        router.reload({
+            only: ['items', 'section'],
+            data: { section: i, after },
+            preserveUrl: true,
+            onSuccess: (page) => {
+                const loaded = page.props.section as { section: number; items: number[] };
+                setMore((prev) => {
+                    const rows = prev.sections === sections ? prev.rows : {};
+                    return {
+                        sections,
+                        rows: { ...rows, [loaded.section]: [...(rows[loaded.section] ?? []), ...loaded.items] },
+                    };
+                });
+            },
+            onFinish: () => setLoading(null),
+        });
+    };
     const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
     const [over, setOver] = useState<number | null>(null);
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
@@ -112,14 +141,11 @@ export function SectionsView({
                 </tr>
             </thead>
             {sections.map((s, i) => {
-                const sum = total
-                    ? s.items.reduce((n, id) => {
-                          const v = byId.get(id)?.fields[total.name];
-                          return n + (typeof v === 'number' ? v : 0);
-                      }, 0)
-                    : null;
+                const sum = total ? (s.sum ?? 0) : null;
                 const plan = target(i);
                 const open = !collapsed.has(s.label);
+                const rows = rowsIn(i);
+                const left = s.count - rows.length;
                 return (
                     <tbody
                         key={s.label}
@@ -168,7 +194,7 @@ export function SectionsView({
                                                           .filter((name) => name !== 'key')
                                                           .map((name) => detail(schema, s.item!, name))
                                                     : []),
-                                                `${s.items.length} ${s.items.length === 1 ? 'item' : 'items'}`,
+                                                `${s.count} ${s.count === 1 ? 'item' : 'items'}`,
                                                 ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
                                             ]
                                                 .filter(Boolean)
@@ -189,7 +215,7 @@ export function SectionsView({
                                 </div>
                             </td>
                         </tr>
-                        {open && s.items.length === 0 && (
+                        {open && s.count === 0 && (
                             <tr className="border-b border-line">
                                 <td colSpan={span} className="px-4 py-3 text-mute">
                                     No items.
@@ -197,7 +223,7 @@ export function SectionsView({
                             </tr>
                         )}
                         {open &&
-                            s.items.map((id) => {
+                            rows.map((id) => {
                                 const t = byId.get(id);
                                 if (!t) return null;
                                 return (
@@ -227,6 +253,20 @@ export function SectionsView({
                                     </WorkItemNavItem>
                                 );
                             })}
+                        {open && left > 0 && (
+                            <tr className="border-b border-line">
+                                <td colSpan={span} className="p-0">
+                                    <button
+                                        type="button"
+                                        disabled={loading === i}
+                                        onClick={() => showMore(i, rows.length)}
+                                        className={`flex h-control w-full cursor-pointer items-center px-4 text-left text-mute hover:bg-soft hover:text-fg disabled:cursor-default ${focusRing}`}
+                                    >
+                                        Show {Math.min(groupPage, left)} More
+                                    </button>
+                                </td>
+                            </tr>
+                        )}
                     </tbody>
                 );
             })}

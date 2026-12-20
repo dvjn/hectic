@@ -343,6 +343,6 @@ return h.project {
 
 	client.ActingAs(&user).Get("/w/"+workspace.Slug+"/APP/views/board").
 		AssertOK().
-		AssertProp("board.cells.0.0", []any{float64(urgent.ID)}).
-		AssertProp("board.cells.0.1", []any{float64(plain.ID)})
+		AssertProp("board.cells.0.0.items", []any{float64(urgent.ID)}).
+		AssertProp("board.cells.0.1.items", []any{float64(plain.ID)})
 }
