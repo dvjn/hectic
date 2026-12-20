@@ -25,10 +25,8 @@ import {
     endDrag,
     justDragged,
     AddButton,
+    groupPage,
 } from './shared';
-
-// How many more cards a cell loads at a time, as the server sends them.
-const cellPage = 50;
 
 export function BoardView({
     schema,
@@ -246,7 +244,7 @@ export function BoardView({
                                             onClick={() => showMore(i, j, cards.length)}
                                             className={`flex h-row w-full cursor-pointer items-center px-4 text-left text-mute hover:bg-soft hover:text-fg disabled:cursor-default ${focusRing}`}
                                         >
-                                            Show {Math.min(cellPage, left)} More
+                                            Show {Math.min(groupPage, left)} More
                                         </button>
                                     )}
                                 </section>

@@ -105,7 +105,7 @@ func TestAListSendsAHundredRowsThenTheNextInOrder(t *testing.T) {
 		AssertProp("items.129.title", "Story 000")
 }
 
-func TestASectionedBacklogCountsEverySectionWhilePaging(t *testing.T) {
+func TestASectionSendsFiftyRowsThenItsNext(t *testing.T) {
 	p := newPaged(t)
 	items := p.stories(t, 150, func(i int) map[string]any {
 		if i%3 == 0 {
@@ -113,50 +113,54 @@ func TestASectionedBacklogCountsEverySectionWhilePaging(t *testing.T) {
 		}
 		return map[string]any{"area": "api", "points": 1}
 	})
-	var apiFirst, webFirst, webNext []*models.WorkItem
+	var api, web []*models.WorkItem
 	for i, t := range items {
-		switch {
-		case i < 100 && i%3 != 0:
-			apiFirst = append(apiFirst, t)
-		case i < 100:
-			webFirst = append(webFirst, t)
-		case i < 200 && i%3 == 0:
-			webNext = append(webNext, t)
+		if i%3 == 0 {
+			web = append(web, t)
+		} else {
+			api = append(api, t)
 		}
 	}
 	client := p.client.ActingAs(p.user)
 
-	client.Get(p.base+"/views/plan").AssertOK().
-		AssertProp("paging", map[string]any{"rows": 100, "total": 150}).
+	first := client.Get(p.base+"/views/plan").AssertOK().
+		AssertPropMissing("paging").
+		AssertPropMissing("section").
 		AssertProp("sections.0.label", "API").
 		AssertProp("sections.0.count", 100).
 		AssertProp("sections.0.sum", 100).
-		AssertProp("sections.0.items", idsOf(apiFirst)).
+		AssertProp("sections.0.items", idsOf(api[:50])).
 		AssertProp("sections.1.label", "Web").
 		AssertProp("sections.1.count", 50).
 		AssertProp("sections.1.sum", 100).
-		AssertProp("sections.1.items", idsOf(webFirst)).
+		AssertProp("sections.1.items", idsOf(web)).
 		AssertProp("sections.2.label", "No Area").
-		AssertProp("sections.2.count", 0)
+		AssertProp("sections.2.count", 0).
+		AssertProp("sections.2.items", []any{})
+	if len(first.Prop[[]any]("items")) != 100 {
+		t.Fatal("want the first 50 of each section")
+	}
 
-	client.Get(p.base+"/views/plan?after=100").ReloadOnly("items", "paging", "sections").AssertOK().
-		AssertProp("paging", map[string]any{"rows": 150, "total": 150}).
-		AssertProp("items.0.id", float64(items[100].ID)).
+	client.Get(p.base+"/views/plan?section=0&after=50").ReloadOnly("items", "section").AssertOK().
+		AssertProp("section", map[string]any{"section": 0, "items": idsOf(api[50:])}).
+		AssertProp("items.0.id", float64(api[50].ID)).
 		AssertPropMissing("items.50").
-		AssertProp("sections.1.count", 50).
-		AssertProp("sections.1.items", idsOf(append(webFirst, webNext...)))
+		AssertPropMissing("sections")
 
-	// A row dropped into a partly loaded section takes its place in the full order.
+	// A row moved into a section takes its place in the section's full order.
 	plan := p.base + "/views/plan"
 	client.WithoutRedirects().WithHeader("Referer", plan).
 		PatchJSON(fmt.Sprintf("%s/items/%d", p.base, items[1].Number), map[string]any{"fields": map[string]any{"area": "web"}, "view": "plan"}).
 		AssertRedirect(plan)
 	client.Get(plan).AssertOK().
 		AssertProp("sections.0.count", 99).
+		AssertProp("sections.0.items.0", float64(items[2].ID)).
 		AssertProp("sections.1.count", 51).
 		AssertProp("sections.1.items.0", float64(items[0].ID)).
 		AssertProp("sections.1.items.1", float64(items[1].ID)).
 		AssertProp("sections.1.items.2", float64(items[3].ID))
+	client.Get(p.base+"/views/plan?section=1&after=50").ReloadOnly("section").AssertOK().
+		AssertProp("section.items", idsOf(web[49:]))
 }
 
 func TestABoardCellSendsFiftyCardsThenItsNext(t *testing.T) {

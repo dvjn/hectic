@@ -198,7 +198,7 @@ export default function Show({ view, schema, items, board, sections, paging, ...
                 ) : (
                     <ListView schema={schema} items={items} show={view.show} base={base} />
                 )}
-                {paging && <MoreRows paging={paging} only={['items', 'paging', ...(sections ? ['sections'] : [])]} />}
+                {paging && <MoreRows paging={paging} only={['items', 'paging']} />}
             </div>
 
             <NewWorkItemDialog

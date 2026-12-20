@@ -57,6 +57,9 @@ export interface Paging {
     total: number;
 }
 
+// How many more work items a board cell or a section loads at a time, as the server sends them.
+export const groupPage = 50;
+
 // Creating in a place (a section, a board cell): the view's first new button,
 // for places that hold its type's first status.
 export interface Create {
@@ -66,7 +69,7 @@ export interface Create {
 
 export const holds = (statuses: string[] | null | undefined, status: string) => !statuses || statuses.includes(status);
 
-// A list's section: its work items among the rows loaded, in the view's order,
+// A list's section: the ids of its first page of work items, in the view's order,
 // how many it holds in all and their sum of the view's first number field, and
 // the work item it stands for when the list is split by parent or a work item field.
 export interface Section extends Group {
