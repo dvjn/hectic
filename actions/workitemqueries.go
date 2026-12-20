@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,13 +63,12 @@ func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Quer
 // contains text, newest first, cut at limit; before, when set, is the id the
 // previous page ended at.
 func SearchWorkItems(ctx context.Context, project *models.Project, q engine.Query, text string, viewer *models.User, before int64, limit int) ([]models.WorkItem, error) {
+	if text = strings.TrimSpace(text); text != "" {
+		q = append(slices.Clone(q), engine.Contains(text))
+	}
 	b, err := workItemQuery(ctx, project, q, viewer)
 	if err != nil {
 		return nil, err
-	}
-	if text = strings.TrimSpace(text); text != "" {
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
-		b = b.WhereRaw("(title ilike ? or coalesce(nullif(prefix, ''), ?) || '-' || number ilike ?)", like, project.Key, like)
 	}
 	if before > 0 {
 		b = b.WhereLt("id", before)
@@ -196,6 +196,11 @@ type column struct {
 }
 
 func condition(ctx context.Context, project *models.Project, resolve func(string) (column, error), c engine.Cond, viewer *models.User) (string, []any, error) {
+	if c.Op == "contains" {
+		text, _ := c.Values[0].(string)
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
+		return "(title ilike ? or coalesce(nullif(prefix, ''), ?) || '-' || number ilike ?)", []any{like, project.Key, like}, nil
+	}
 	col, err := resolve(c.Key)
 	if err != nil {
 		return "", nil, err

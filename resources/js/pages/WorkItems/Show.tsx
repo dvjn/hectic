@@ -99,8 +99,8 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
     };
 
     const remembered = lastView(base);
-    const from = shell.views.find((v) => v.name === remembered) ?? shell.views[0];
-    const back = from ? `${base}/views/${from.name}` : base;
+    const from = shell.views.find((v) => v.name === remembered?.view) ?? shell.views[0];
+    const back = from ? `${base}/views/${from.name}${from.name === remembered?.view ? remembered.search : ''}` : base;
     const keys = useMemo(() => ({ Escape: () => router.visit(back) }), [back]);
     useKeys(keys);
     const [deleting, setDeleting] = useState(false);

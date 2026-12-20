@@ -1,4 +1,5 @@
-import { Check, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, Search as SearchIcon, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import {
     Combobox,
     ComboboxChip,
@@ -13,10 +14,12 @@ import {
     ComboboxItem,
     ComboboxItemIndicator,
     ComboboxList,
+    ComboboxTrigger,
     ComboboxValue,
 } from '@ui-sdk/react/combobox';
 import type { useAsyncOptions } from '@ui-sdk/react/async-options';
 import type { Option } from './select';
+import { buttonClass } from './button';
 import { control, fade, focusRing, item, popup } from './styles';
 
 /** A server search, from `useAsyncOptions`: the list shows its results as they are. */
@@ -199,6 +202,82 @@ export function MultiPicker({
                 search={search}
                 onCreate={create ? (q) => q && !value.includes(q) && onChange([...value, q]) : undefined}
             />
+        </Combobox>
+    );
+}
+
+/**
+ * A button that opens a list to pick several from, with a search at its top,
+ * such as a filter. The button shows `text`; below `md` on a touch screen the
+ * list is a sheet.
+ */
+export function PickerButton({
+    text,
+    label,
+    options,
+    value,
+    onChange,
+    search,
+}: {
+    text: ReactNode;
+    label: string;
+    options: Option[];
+    value: string[];
+    onChange: (value: string[]) => void;
+    search?: Search;
+}) {
+    const [button, setButton] = useState<HTMLButtonElement | null>(null);
+    const [query, setQuery] = useState('');
+    const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+    return (
+        <Combobox
+            multiple
+            presentation="auto"
+            value={value}
+            onValueChange={(v) => onChange((v as string[]) ?? [])}
+            itemToLabel={labelOf}
+            query={query}
+            filter={search ? false : undefined}
+            status={search?.status}
+            onQueryChange={(q, details) => {
+                setQuery(q);
+                if (search && details.reason === 'input-change') search.setQuery(q, { composing: details.composing });
+            }}
+            onOpenChange={(open) => {
+                if (!open) return;
+                setQuery('');
+                if (search?.query === '') search.reload();
+                else search?.setQuery('');
+            }}
+            onOpenChangeComplete={(open) => !open && button?.focus()}
+        >
+            <ComboboxTrigger ref={setButton} className={`${buttonClass()} flex-none`}>
+                {text}
+                <ChevronDown size={14} aria-hidden="true" className="text-mute" />
+            </ComboboxTrigger>
+            <ComboboxContent
+                anchor={button}
+                collisionPadding={16}
+                className={`${popup} ${fade} flex max-h-(--available-height) w-64 flex-col p-0 data-[presentation=sheet]:w-full data-[presentation=sheet]:max-w-none`}
+            >
+                <div className="flex h-control flex-none items-center gap-2 border-b border-line px-2">
+                    <SearchIcon size={14} aria-hidden="true" className="flex-none text-mute" />
+                    <ComboboxInput
+                        autoFocus
+                        aria-label={`Search ${label}`}
+                        placeholder="Search…"
+                        className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-mute"
+                    />
+                </div>
+                <ComboboxEmpty className="px-2 py-1.5 text-mute">
+                    {search?.status === 'loading' ? 'Searching…' : 'Nothing matches.'}
+                </ComboboxEmpty>
+                <ComboboxList className="min-h-0 overflow-auto p-1">
+                    {options.map((o) => (
+                        <Item key={o.value} o={o} />
+                    ))}
+                </ComboboxList>
+            </ComboboxContent>
         </Combobox>
     );
 }

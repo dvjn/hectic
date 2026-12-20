@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { queryString } from '@/components/views/FilterBar';
 
 import type { Paging } from './shared';
 
@@ -24,7 +25,7 @@ export function MoreRows({ paging, only }: { paging: Paging; only: string[] }) {
                 const url = new URL(window.location.href);
                 url.searchParams.set('rows', String((page.props.paging as Paging).rows));
                 router.replace({
-                    url: url.pathname + url.search + url.hash,
+                    url: url.pathname + queryString(url.searchParams) + url.hash,
                     preserveScroll: true,
                     preserveState: true,
                 });

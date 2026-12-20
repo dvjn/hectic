@@ -22,6 +22,12 @@ type Cond struct {
 	Sub    Query
 }
 
+// Contains matches the work items whose title or key contains text, ignoring
+// case: a search typed into a view or a picker, which no config writes.
+func Contains(text string) Cond {
+	return Cond{Op: "contains", Values: []any{text}}
+}
+
 type valueKind int
 
 const (
