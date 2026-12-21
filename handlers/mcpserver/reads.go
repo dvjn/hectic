@@ -257,7 +257,7 @@ func getWorkItem(ctx context.Context, _ *mcp.CallToolRequest, in workItemIn) (*m
 	}
 	kids := make([]result, len(children))
 	for i, c := range children {
-		kids[i] = result{"key": c.Key(p.project), "title": c.Title, "type": c.Type, "status": c.Status}
+		kids[i] = result{"key": c.Key(), "title": c.Title, "type": c.Type, "status": c.Status}
 	}
 	out["children"] = kids
 

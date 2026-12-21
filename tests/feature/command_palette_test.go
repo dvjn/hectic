@@ -17,7 +17,7 @@ func TestThePaletteFindsWorkItemsByKeyOrTitle(t *testing.T) {
 
 	b.client.ActingAs(b.user).Get(page+"?find=cart").ReloadOnly("found").
 		AssertProp("found.find", "cart").
-		AssertProp("found.items.0.key", cart.Key(b.project)).
+		AssertProp("found.items.0.key", cart.Key()).
 		AssertProp("found.items.0.title", "Cart").
 		AssertPropMissing("found.items.1").
 		AssertPropMissing("items")

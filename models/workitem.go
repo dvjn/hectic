@@ -16,8 +16,7 @@ type WorkItem struct {
 	ID        int64 `json:"id"`
 	ProjectID int64 `json:"project_id"`
 	Number    int   `json:"number"`
-	// Prefix is the key the work item was numbered under when its type has one
-	// of its own; empty for the project's key.
+	// Prefix is its key's prefix: the project's key, or its type's own key.
 	Prefix          string                  `json:"prefix"`
 	Type            string                  `json:"type"`
 	Status          string                  `json:"status"`
@@ -34,12 +33,8 @@ type WorkItem struct {
 
 // Key is the work item's key in its project, such as "APP-12", or "SPRINT-4"
 // for a type keyed on its own.
-func (t *WorkItem) Key(project *Project) string {
-	prefix := t.Prefix
-	if prefix == "" {
-		prefix = project.Key
-	}
-	return prefix + "-" + strconv.Itoa(t.Number)
+func (t *WorkItem) Key() string {
+	return t.Prefix + "-" + strconv.Itoa(t.Number)
 }
 
 type ChangeKind string
