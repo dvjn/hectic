@@ -36,7 +36,7 @@ func TestRequireGivesTheSameModule(t *testing.T) {
 
 func TestModuleContents(t *testing.T) {
 	tests := map[string][]string{
-		"hectic":            {"project", "workflow", "view", "command", "before", "after", "schedule", "timed"},
+		"hectic":            {"project", "workflow", "view", "filter", "command", "before", "after", "schedule", "timed"},
 		"hectic.fields":     {"text", "number", "select", "date", "list", "user", "work_item", "computed", "assignee", "due", "estimate"},
 		"hectic.query":      {"ne", "lt", "lte", "gt", "gte", "none", "me", "now", "today"},
 		"hectic.time":       {"hours", "days", "weeks"},

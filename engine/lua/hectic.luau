@@ -20,6 +20,7 @@ end
 h.project = declaration("project")
 h.workflow = declaration("workflow")
 h.view = declaration("view")
+h.filter = declaration("filter")
 h.command = declaration("command")
 
 -- h.before { name = ..., on = "work_item.update", types = ..., run = fn }: the

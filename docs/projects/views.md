@@ -191,7 +191,26 @@ mine = h.view {
 },
 ```
 
-`q.me()` works only in view queries.
+`q.me()` works only in view queries and [quick filters](#quick-filters).
+
+## Quick Filters
+
+```lua
+filters = {
+  mine = h.filter { label = "Mine", where = { assignee = q.me() } },
+  unassigned = h.filter { label = "Unassigned", where = { assignee = q.none } },
+  overdue = h.filter { label = "Overdue", where = { due = q.lt(q.today()), status = { "todo", "doing" } } },
+},
+```
+
+`filters`, beside `views` in the project, declares narrowings every view offers as toggles in its filter bar, in order of name. Each takes:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `label` | string | required. The toggle's text. |
+| `where` | query | required. Which work items the filter keeps, in the same language as a view's `query`, `q.me()` included. |
+
+A view keeps the work items its own query, the bar's fields and text, and every filter that's on all match. The filters that are on are in the address, `?filters=mine,overdue`, so a narrowed view can be linked to. Agents pass them to `search_work_items` by name.
 
 ## Sections
 

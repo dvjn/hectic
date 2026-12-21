@@ -26,6 +26,7 @@ var kindNames = map[string]string{
 	"project":  "h.project{...}",
 	"workflow": "h.workflow{...}",
 	"view":     "h.view{...}",
+	"filter":   "h.filter{...}",
 	"command":  "h.command{...}",
 	"hook":     "h.before or h.after",
 	"job":      "h.schedule",
@@ -416,6 +417,11 @@ func (d *decoder) project(v any) *Project {
 	o.byName("views", false, "views", func(name, path string, v any) {
 		if view := d.view(p, path, o.line, name, v); view != nil {
 			p.Views = append(p.Views, view)
+		}
+	})
+	o.byName("filters", false, "filters", func(name, path string, v any) {
+		if f := d.quickFilter(p, path, o.line, name, v); f != nil {
+			p.Filters = append(p.Filters, f)
 		}
 	})
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {

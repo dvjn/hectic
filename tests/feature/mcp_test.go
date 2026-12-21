@@ -218,6 +218,35 @@ func TestAnAgentSeesACalendarAndSearchesIt(t *testing.T) {
 	}
 }
 
+func TestAnAgentSearchesByQuickFilters(t *testing.T) {
+	tm := newAgentTeam(t)
+	v := tm.ok(t, "get_project_config", nil)["version"].(float64)
+	tm.ok(t, "edit_project_config", map[string]any{"version": v, "edits": []map[string]any{
+		{"old": "local f = require(\"hectic.fields\")", "new": "local f = require(\"hectic.fields\")\nlocal q = require(\"hectic.query\")"},
+		{"old": "  automations = {", "new": `  filters = {
+    mine = h.filter { label = "Mine", where = { owner = q.me() } },
+    large = h.filter { label = "Large", where = { size = "large" } },
+  },
+  automations = {`},
+	}})
+	handle := tm.user.Handle
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Mine Large", "fields": map[string]any{"owner": handle, "size": "large"}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Mine Small", "fields": map[string]any{"owner": handle, "size": "small"}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Large"})
+
+	if got := fmt.Sprint(tm.ok(t, "get_project", nil)["filters"]); got != "[map[label:Large name:large] map[label:Mine name:mine]]" {
+		t.Fatalf("filters = %s", got)
+	}
+	var titles []any
+	for _, it := range tm.ok(t, "search_work_items", map[string]any{"filters": []string{"mine", "large"}})["work_items"].([]any) {
+		titles = append(titles, it.(map[string]any)["title"])
+	}
+	if fmt.Sprint(titles) != "[Mine Large]" {
+		t.Fatalf("mine and large = %v", titles)
+	}
+	tm.refused(t, "search_work_items", map[string]any{"filters": []string{"nope"}}, `no quick filter "nope"`)
+}
+
 func TestAnAgentWorksOnWorkItems(t *testing.T) {
 	tm := newAgentTeam(t)
 	handle := tm.user.Handle

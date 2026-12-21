@@ -1,8 +1,9 @@
 import { router } from '@inertiajs/react';
 import { Search, X } from 'lucide-react';
+import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKeys } from '@/components/keys';
-import { Button, Kbd } from '@/components/ui/button';
+import { Button, buttonClass, Kbd } from '@/components/ui/button';
 import { PickerButton } from '@/components/ui/combobox';
 import { TextInput } from '@/components/ui/field';
 import type { Option } from '@/components/ui/select';
@@ -15,6 +16,9 @@ export interface Bar {
     values: Record<string, string[]>;
     q: string;
     people: UserRef[];
+    /** The project's quick filters, and the names of those that are on. */
+    filters: { name: string; label: string }[];
+    on: string[];
 }
 
 /** The footer key that focuses the bar's search. */
@@ -36,13 +40,14 @@ export function barParams(bar: Bar, params = new URLSearchParams()) {
         if (values?.length) params.set(name, values.join(','));
     }
     if (bar.q) params.set('q', bar.q);
+    if (bar.on.length) params.set('filters', bar.on.join(','));
     return params;
 }
 
-function visit(bar: Bar, values: Record<string, string[]>, q: string, replace = false) {
+function visit(bar: Bar, values: Record<string, string[]>, q: string, on: string[], replace = false) {
     const params = new URLSearchParams(window.location.search);
-    for (const k of [...paging, ...bar.fields, 'q']) params.delete(k);
-    barParams({ ...bar, values, q }, params);
+    for (const k of [...paging, ...bar.fields, 'q', 'filters']) params.delete(k);
+    barParams({ ...bar, values, q, on }, params);
     router.get(
         window.location.pathname + queryString(params),
         {},
@@ -51,24 +56,29 @@ function visit(bar: Bar, values: Record<string, string[]>, q: string, replace = 
 }
 
 /**
- * Narrows a view by its fields' values and by text in the title or key, on top
- * of its query. The URL holds it, so links, back and forward work.
+ * Narrows a view by its fields' values, by text in the title or key, and by
+ * the project's quick filters, on top of its query. The URL holds it, so
+ * links, back and forward work.
  */
 export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
     const [values, setValues] = useState(bar.values);
-    const held = JSON.stringify(bar.values);
-    useEffect(() => setValues(bar.values), [held]);
+    const [on, setOn] = useState(bar.on);
+    const held = JSON.stringify([bar.values, bar.on]);
+    useEffect(() => {
+        setValues(bar.values);
+        setOn(bar.on);
+    }, [held]);
     const set = (name: string, next: string[]) => {
         const all = { ...values, [name]: next };
         if (!next.length) delete all[name];
         setValues(all);
-        visit(bar, all, bar.q);
+        visit(bar, all, bar.q, on);
     };
-    const anything = Object.keys(values).length > 0 || bar.q !== '';
+    const anything = Object.keys(values).length > 0 || bar.q !== '' || on.length > 0;
 
     return (
         <div className="flex flex-none items-center gap-2 overflow-x-auto border-b border-line px-4 py-2 [scrollbar-width:none]">
-            <TextFilter bar={bar} values={values} />
+            <TextFilter bar={bar} values={values} on={on} />
             {bar.fields.map((name) => (
                 <FieldFilter
                     key={name}
@@ -79,13 +89,36 @@ export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
                     onChange={(next) => set(name, next)}
                 />
             ))}
+            {bar.filters.length > 0 && (
+                <ToggleGroup
+                    multiple
+                    aria-label="Quick filters"
+                    value={on}
+                    onValueChange={(next: string[]) => {
+                        setOn(next);
+                        visit(bar, values, bar.q, next);
+                    }}
+                    className="flex flex-none items-center gap-2"
+                >
+                    {bar.filters.map((f) => (
+                        <Toggle
+                            key={f.name}
+                            value={f.name}
+                            className={`${buttonClass()} data-pressed:border-accent data-pressed:bg-accent-soft`}
+                        >
+                            {f.label}
+                        </Toggle>
+                    ))}
+                </ToggleGroup>
+            )}
             {anything && (
                 <Button
                     variant="ghost"
                     className="flex-none"
                     onClick={() => {
                         setValues({});
-                        visit(bar, {}, '');
+                        setOn([]);
+                        visit(bar, {}, '', []);
                     }}
                 >
                     <X size={14} aria-hidden="true" />
@@ -98,7 +131,7 @@ export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
 
 // Applies what's typed once typing pauses, replacing the history entry rather
 // than adding one per pause.
-function TextFilter({ bar, values }: { bar: Bar; values: Record<string, string[]> }) {
+function TextFilter({ bar, values, on }: { bar: Bar; values: Record<string, string[]>; on: string[] }) {
     const [text, setText] = useState(bar.q);
     const input = useRef<HTMLInputElement>(null);
     useEffect(() => {
@@ -107,9 +140,9 @@ function TextFilter({ bar, values }: { bar: Bar; values: Record<string, string[]
     const want = text.trim();
     useEffect(() => {
         if (want === bar.q) return;
-        const timer = setTimeout(() => visit(bar, values, want, true), 250);
+        const timer = setTimeout(() => visit(bar, values, want, on, true), 250);
         return () => clearTimeout(timer);
-    }, [want, bar.q, values]);
+    }, [want, bar.q, values, on]);
     useKeys(useMemo(() => ({ '/': () => input.current?.focus() }), []));
     return (
         <div className="relative w-48 flex-none">

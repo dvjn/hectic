@@ -13,6 +13,7 @@ The value a configuration returns.
 | `workflows` | table | yes | Workflows, by name. Must include `default`. See [Workflows](workflows.md). |
 | `automations` | list | no | Hooks, jobs and commands. See [Automations](automations.md). |
 | `views` | table | no | Lists, boards and backlogs, by name. See [Views](views.md). |
+| `filters` | table | no | Quick filters every view offers, by name. See [Quick Filters](views.md#quick-filters). |
 | `home` | view name | no | The view the project opens on. |
 
 Names (of types, fields, workflows, statuses and select options) are lowercase `snake_case`.
