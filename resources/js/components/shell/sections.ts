@@ -10,7 +10,8 @@ import type { Shell } from '@/types';
 export interface Section {
     label: string;
     at: 'user' | 'workspace' | 'project';
-    links: { href: string; label: string }[];
+    /** `passwords`: only while the install has passwords on. */
+    links: { href: string; label: string; passwords?: boolean }[];
 }
 
 export const accountSection: Section = {
@@ -18,7 +19,7 @@ export const accountSection: Section = {
     at: 'user',
     links: [
         { href: '/account', label: 'Profile' },
-        { href: '/account/password', label: 'Password' },
+        { href: '/account/password', label: 'Password', passwords: true },
         { href: '/account/apps', label: 'Connected Apps' },
         { href: '/workspaces', label: 'Workspaces' },
     ],
@@ -31,6 +32,7 @@ export const adminSection: Section = {
         { href: '/admin/users', label: 'Users' },
         { href: '/admin/workspaces', label: 'Workspaces' },
         { href: '/admin/domains', label: 'Domains' },
+        { href: '/admin/sign-in', label: 'Sign-In' },
         { href: '/admin/sso', label: 'SSO' },
         { href: '/admin/agents', label: 'Agents' },
     ],

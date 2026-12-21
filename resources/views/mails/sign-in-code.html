@@ -1,0 +1,10 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<p>Hi {{.Name}},</p>
+<p>Your sign-in code is:</p>
+{{template "mail::panel" (render "code" .)}}
+<p>It works once, for the next 10 minutes. If you didn't ask for it, you can ignore this email.</p>
+{{end}}
+
+{{define "code"}}<strong style="font-size: 24px; letter-spacing: 4px;">{{.Code}}</strong>{{end}}

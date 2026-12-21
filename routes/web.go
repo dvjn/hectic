@@ -14,6 +14,7 @@ import (
 	"app/handlers/accounts"
 	"app/handlers/adminagents"
 	"app/handlers/admindomains"
+	"app/handlers/adminsignin"
 	"app/handlers/adminsso"
 	"app/handlers/adminuserpasswords"
 	"app/handlers/adminusers"
@@ -51,6 +52,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 			Middleware(middleware.ThrottlePerMinute(30).WithBucket("sign-in-methods"))
 		route.Delete("/login/methods", sessions.ForgetMethods)
 		route.Post("/login/methods/password", sessions.UsePassword)
+		route.Post("/login/code", sessions.SendCode).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("sign-in-code"))
 		route.Post("/accounts", accounts.Store).
 			Middleware(middleware.ThrottlePerMinute(5).WithBucket("first-account"))
 	})
@@ -86,6 +89,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/admin/workspaces/{workspace}/admins", adminworkspaceadmins.Store)
 		route.Get("/admin/agents", adminagents.Edit)
 		route.Put("/admin/agents", adminagents.Update)
+		route.Get("/admin/sign-in", adminsignin.Edit)
+		route.Put("/admin/sign-in", adminsignin.Update)
 		route.Get("/admin/sso", adminsso.Edit)
 		route.Put("/admin/sso", adminsso.Update)
 		route.Delete("/admin/sso", adminsso.Destroy)

@@ -3,6 +3,7 @@ package sessions
 import (
 	"errors"
 	"net/url"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -37,14 +38,19 @@ func Create(r *web.Request) *web.Response {
 		}
 	}
 
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	var chosen *methods
-	if m, ok := r.Session().Value[methods](methodsKey); ok && steps {
+	if m, ok := r.Session().Value[methods](methodsKey); ok && (steps || m.Step == codeStep) {
 		chosen = &m
 	}
 	return inertia.Render("SignIn", inertia.Props{
-		"setup":   !anyone && !install.Enabled(),
-		"steps":   steps,
-		"methods": chosen,
+		"setup":     !anyone && !install.Enabled(),
+		"steps":     steps,
+		"methods":   chosen,
+		"passwords": passwords.On,
 	})
 }
 
@@ -57,9 +63,9 @@ func (f *Email) Rules() validation.Rules {
 }
 
 // Methods takes the email step: on to the email's sign-in options, or
-// straight to the password when its domain has no single sign-on. That goes
-// by the domain alone, so the answer doesn't tell whether an account exists
-// or how it signs in.
+// straight to the password when its domain has no single sign-on, or with
+// passwords off to a code sent by email. That goes by the domain alone, so
+// the answer doesn't tell whether an account exists or how it signs in.
 func Methods(r *web.Request) *web.Response {
 	form, err := r.Validate[Email]()
 	if err != nil {
@@ -69,20 +75,61 @@ func Methods(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	chosen := methods{Email: form.Email, SSO: provider, Step: optionsStep}
-	if provider == nil {
-		chosen.Step = passwordStep
+	if provider != nil {
+		r.Session().Put(methodsKey, methods{Email: form.Email, SSO: provider, Step: optionsStep})
+		return web.RedirectRoute("login")
 	}
-	r.Session().Put(methodsKey, chosen)
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !passwords.On {
+		return sendCode(r, form.Email, nil)
+	}
+	r.Session().Put(methodsKey, methods{Email: form.Email, Step: passwordStep})
 	return web.RedirectRoute("login")
 }
 
-// UsePassword goes from the email's sign-in options to the password step.
+// UsePassword goes from the email's sign-in options to the password step,
+// while passwords are on.
 func UsePassword(r *web.Request) *web.Response {
-	if chosen, ok := r.Session().Value[methods](methodsKey); ok {
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if chosen, ok := r.Session().Value[methods](methodsKey); ok && passwords.On {
 		chosen.Step = passwordStep
 		r.Session().Put(methodsKey, chosen)
 	}
+	return web.RedirectRoute("login")
+}
+
+// SendCode emails a sign-in code to the email given, and goes on to the step
+// that takes it. It answers the same whether or not an account has the
+// email, and sends at most three a minute for each address and client.
+func SendCode(r *web.Request) *web.Response {
+	form, err := r.Validate[Email]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	provider, err := ssoFor(r, form.Email)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return sendCode(r, form.Email, provider)
+}
+
+func sendCode(r *web.Request, email string, provider *sso) *web.Response {
+	if _, err := rate.Attempt(r, "sign-in-code:"+email+"|"+r.IP(), rate.PerMinute(3)); err != nil {
+		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+			return web.Fail(tooMany.On("email", "Too many codes. Wait :seconds seconds."))
+		}
+		return web.Fail(err)
+	}
+	if err := actions.SendSignInCode(r, email); err != nil {
+		return web.Fail(err)
+	}
+	r.Session().Put(methodsKey, methods{Email: email, SSO: provider, Step: codeStep})
 	return web.RedirectRoute("login")
 }
 
@@ -119,6 +166,7 @@ const methodsKey = "sign_in_methods"
 const (
 	optionsStep  = "options"
 	passwordStep = "password"
+	codeStep     = "code"
 )
 
 type methods struct {
@@ -136,34 +184,58 @@ type sso struct {
 type SignIn struct {
 	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
+	// Code is a sign-in code, in place of the password.
+	Code string `json:"code"`
 }
 
 func (f *SignIn) Rules() validation.Rules {
+	if f.Code != "" {
+		return validation.For(f, rule.Field(&f.Email, rule.Required, rule.Email))
+	}
 	return validation.For(f,
 		rule.Field(&f.Email, rule.Required, rule.Email),
 		rule.Field(&f.Password, rule.Required),
 	)
 }
 
-// Store signs in with an email and password, allowing five wrong passwords a
-// minute for each address and client. A right password still doesn't sign in
-// a member whose workspace requires single sign-on.
+// Store signs in with an email and its password or sign-in code, allowing
+// five wrong tries a minute for each address and client. Passwords work only
+// while they're on. Either still doesn't sign in a member whose workspace
+// requires single sign-on.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[SignIn]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	field := "password"
+	if form.Code != "" {
+		field = "code"
 	}
 
 	limit := rate.PerMinute(5)
 	key := "sign-in:" + form.Email + "|" + r.IP()
 	if _, err := rate.Check(r, key, limit); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-			return web.Fail(tooMany.On("password", "Too many tries. Wait :seconds seconds."))
+			return web.Fail(tooMany.On(field, "Too many tries. Wait :seconds seconds."))
 		}
 		return web.Fail(err)
 	}
 
-	user, err := auth.Validate[models.User](r, form.Email, form.Password)
+	var user *models.User
+	wrong := "Wrong or expired code."
+	if form.Code != "" {
+		user, err = actions.CheckSignInCode(r, form.Email, strings.TrimSpace(form.Code))
+	} else {
+		var passwords actions.PasswordsSwitch
+		if passwords, err = actions.LoadPasswordsSwitch(r); err != nil {
+			return web.Fail(err)
+		}
+		if !passwords.On {
+			return web.Invalid("password", "Passwords are off. Sign in with a code sent by email.")
+		}
+		user, err = auth.Validate[models.User](r, form.Email, form.Password)
+		wrong = "Wrong email or password."
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -171,7 +243,7 @@ func Store(r *web.Request) *web.Response {
 		if err := rate.Hit(r, key, limit); err != nil {
 			return web.Fail(err)
 		}
-		return web.Invalid("password", "Wrong email or password.")
+		return web.Invalid(field, wrong)
 	}
 	if err := rate.Clear(r, key); err != nil {
 		return web.Fail(err)
@@ -181,7 +253,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if required != nil {
-		r.Session().Put(methodsKey, methods{Email: user.Email, SSO: required, Step: passwordStep})
+		r.Session().Put(methodsKey, methods{Email: user.Email, SSO: required, Step: field})
 		return web.Invalid("sso", "Your workspace requires SSO.")
 	}
 	if err := auth.Login(r, user, true); err != nil {

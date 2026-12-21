@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -78,6 +79,10 @@ func share(r *web.Request) (inertia.Props, error) {
 		props["user"] = map[string]any{"id": user.ID, "name": user.Name, "handle": user.Handle, "admin": user.IsAdmin}
 		props["workspaces"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
 			return switcher(ctx, user)
+		})
+		props["passwords"] = inertia.Lazy(func(ctx context.Context) (bool, error) {
+			s, err := actions.LoadPasswordsSwitch(ctx)
+			return s.On, err
 		})
 	}
 	return props, nil

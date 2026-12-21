@@ -2,17 +2,31 @@
 
 ## Signing In
 
-People sign in with an email and a password, through the install's OpenID Connect provider, or through their workspace's own provider.
+People sign in with an email and a password, with a code sent to their email, through the install's OpenID Connect provider, or through their workspace's own provider.
 
 On an install with SSO anywhere (its own provider, or any workspace's), the sign-in page goes by steps:
 
 1. It asks for an email.
-2. When the email's domain has SSO (a workspace verified the domain, or else the install's provider signs in that domain), it offers **Continue with SSO**, named for the workspace, and **Use Password**. Otherwise it goes straight to the password.
-3. The password step takes the password, and still offers **Use SSO** when the domain has it. **Change** goes back to the email.
+2. When the email's domain has SSO (a workspace verified the domain, or else the install's provider signs in that domain), it offers **Continue with SSO**, named for the workspace, **Use Password** and **Email Me a Code**. Otherwise it goes straight to the password.
+3. The password step takes the password, and still offers **Email Me a Code**, and **Use SSO** when the domain has it. **Change** goes back to the email.
 
 What the page offers depends on the email's domain alone, never on whether an account exists or has a password; a wrong password and an unknown email both get "Wrong email or password."
 
-An install with no SSO at all shows one form, email and password.
+An install with no SSO at all shows one form, email and password, with **Email Me a Code** under it.
+
+### Sign-In Codes
+
+**Email Me a Code** emails a 6-digit code to the address, if an account has it; the page reads the same either way. A code works once, for 10 minutes, and stops working after five wrong tries; a new one replaces it. An address gets at most three codes a minute from one client. A member whose workspace requires SSO is sent to it after a right code, as after a right password.
+
+Codes go out through the mailer `MAIL_MAILER` names: `resend` (with `RESEND_API_KEY`) or `ses`. The default, `log`, only writes them to the log. Without email, or as a way in when email fails, a shell prints one:
+
+```sh
+hectic users:code someone@example.com
+```
+
+### Turning Passwords Off
+
+**Admin → Sign-In** turns passwords off for the install, or `PASSWORDS_ENABLED=false` does, which locks the switch. Off, people sign in with codes and SSO only: the sign-in page goes from the email straight to a code (or to the SSO options), the first account and new accounts get no password, **Admin → Users** creates an account by emailing its owner that it's there, and nothing offers to set or reset a password. Passwords already set are kept, and work again once passwords are back on. Set up email before turning passwords off; the page warns while `MAIL_MAILER` is `log`.
 
 The first account is an instance admin. On an install without its own provider, the first visit creates it; with one, the first person the provider signs in gets it.
 
@@ -21,11 +35,14 @@ The first account is an instance admin. On an install without its own provider, 
 Instance admins manage the install's accounts under **Admin → Users**: create one, which shows a generated password once, reset a password, suspend or restore an account, and make others admins. Only instance admins create accounts. From a shell, the same is:
 
 ```sh
-hectic users:create someone@example.com --name "Someone"   # prints the password
+hectic users:create someone@example.com --name "Someone"   # prints the password (none with passwords off)
 hectic users:password someone@example.com                    # a new one, signing them out everywhere
+hectic users:code someone@example.com                        # a sign-in code, for 10 minutes
 ```
 
 In a container, run them with `docker compose exec hectic hectic users:create …`.
+
+**Admin → Sign-In** turns passwords on or off; see [Turning Passwords Off](#turning-passwords-off).
 
 **Admin → SSO** holds the install's own SSO provider; see [The Install's Provider](#the-installs-provider).
 
