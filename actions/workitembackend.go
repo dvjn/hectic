@@ -306,7 +306,7 @@ func workItemValues(ctx context.Context, project *models.Project, cfg *engine.Pr
 	for i, t := range items {
 		v := engine.WorkItem{
 			ID:              t.ID,
-			Key:             t.Key(project),
+			Key:             t.Key(),
 			Number:          t.Number,
 			Title:           t.Title,
 			Type:            t.Type,
@@ -360,7 +360,7 @@ func loadRefs(ctx context.Context, project *models.Project, userIDs, workItemIDs
 			return r, err
 		}
 		for _, t := range found {
-			r.keys[t.ID] = t.Key(project)
+			r.keys[t.ID] = t.Key()
 		}
 	}
 	return r, nil

@@ -39,7 +39,17 @@ types = {
 | `workflow` | workflow name | `"default"` | The workflow work items of this type follow. |
 | `key` | string | the project's | Uppercase letters, 2–10 long. Work items of this type are keyed and numbered on their own: `SPRINT-1`, `SPRINT-2`. Types with the same key share its numbers; the project's key numbers them with the project. |
 
-A work item's number is given when it's created, before its `before` hooks run, so a hook can name it from `item.number`. A work item keeps the key it was given, even if its type's `key` changes later.
+A work item's number is given when it's created, before its `before` hooks run, so a hook can name it from `item.number`.
+
+### Changing Keys
+
+When a saved config changes the project's `key` or a type's, the work items under the old key move to the new one in the same save:
+
+- **Renamed** to a key the project has never used: they keep their numbers, `SPRINT-4` becomes `SP-4`, and new ones carry on from the old key's count.
+- **Split off**, a type given a key of its own that's never been used: its work items keep their numbers under it, gaps and all.
+- **Merged** into a key already in use, or from several keys into one: they take the next numbers of that key, in the order they were created.
+
+A key's count never starts over, so a key used before, even one renamed away from, carries on from its last number. Each move is in the work item's history ("changed key from SPRINT-4 to SP-4"). Old keys don't lead to the work item any more. A config is never refused over keys.
 
 ### Hierarchy
 

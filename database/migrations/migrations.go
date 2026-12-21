@@ -19,4 +19,5 @@ var All = []db.Migration{
 	{Name: "2026_12_09_000000_create_instance_settings_table", Run: createInstanceSettingsTable},
 	{Name: "2026_12_15_000000_create_oauth_tables", Run: createOAuthTables},
 	{Name: "2026_12_15_000001_add_sso_signed_in_at_to_user_workspace", Run: addSSOSignedInAtToUserWorkspace},
+	{Name: "2026_12_21_000000_key_every_work_item", Run: keyEveryWorkItem},
 }

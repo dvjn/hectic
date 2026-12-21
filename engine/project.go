@@ -1,6 +1,9 @@
 package engine
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // Project is a loaded and checked configuration. Collections declared by name
 // in Lua are sorted by name here; lists keep their order.
@@ -215,6 +218,12 @@ func (p *Project) Workflow(name string) *Workflow {
 		}
 	}
 	return nil
+}
+
+// KeyFor is the prefix of a type's work item keys: its own key, or the
+// project's.
+func (p *Project) KeyFor(t *Type) string {
+	return cmp.Or(t.Key, p.Key)
 }
 
 func (p *Project) Filter(name string) *Filter {

@@ -210,7 +210,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 			return nil, err
 		}
 		for _, t := range found {
-			refs = append(refs, map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type})
+			refs = append(refs, map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type})
 		}
 	}
 	out := make([]map[string]any, len(changes))

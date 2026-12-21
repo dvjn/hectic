@@ -136,7 +136,10 @@ func saveConfig(ctx context.Context, project *models.Project, by *models.User, s
 	if by != nil {
 		version.CreatedBy = &by.ID
 	}
-	return model.Create(ctx, &version)
+	if err := model.Create(ctx, &version); err != nil {
+		return err
+	}
+	return rekey(ctx, project, by, cfg.Project)
 }
 
 func engineKey(project *models.Project) string {
