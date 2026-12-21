@@ -20,8 +20,11 @@ type Services struct {
 	OIDC OIDC
 	// MCPEnabled is MCP_ENABLED, nil when unset: then the instance's
 	// settings decide whether agents can connect.
-	MCPEnabled   *bool
-	ConfigEngine *engine.Engine
+	MCPEnabled *bool
+	// PasswordsEnabled is PASSWORDS_ENABLED, nil when unset: then the
+	// instance's settings decide whether accounts sign in with passwords.
+	PasswordsEnabled *bool
+	ConfigEngine     *engine.Engine
 	// LookupTXT resolves a name's TXT records, for domain verification.
 	LookupTXT func(ctx context.Context, name string) ([]string, error)
 	// ClientMetadata fetches OAuth clients' metadata documents and logos,
@@ -55,10 +58,11 @@ func New(env *config.Env, app *laravel.App) Services {
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
 			Domains:       env.List("OIDC_DOMAINS"),
 		},
-		MCPEnabled:     optionalBool(env, "MCP_ENABLED"),
-		ConfigEngine:   engine.New(configEngineSettings(env)),
-		LookupTXT:      net.DefaultResolver.LookupTXT,
-		ClientMetadata: clientMetadata(env),
+		MCPEnabled:       optionalBool(env, "MCP_ENABLED"),
+		PasswordsEnabled: optionalBool(env, "PASSWORDS_ENABLED"),
+		ConfigEngine:     engine.New(configEngineSettings(env)),
+		LookupTXT:        net.DefaultResolver.LookupTXT,
+		ClientMetadata:   clientMetadata(env),
 	}
 }
 

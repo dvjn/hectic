@@ -9,7 +9,7 @@ import { Field, TextInput } from '@/components/ui/field';
 import { Menu } from '@/components/ui/menu';
 import { Person, row, Table } from '@/components/ui/table';
 import { AppShell } from '@/layouts/AppShell';
-import type { Paged } from '@/types';
+import type { Paged, SharedProps } from '@/types';
 
 interface Account {
     id: number;
@@ -31,14 +31,28 @@ interface Props {
 const only = ['users'];
 
 export default function Users({ users, q, me }: Props) {
-    const { password } = usePage().flash as { password?: { email: string; password: string } };
+    const page = usePage<SharedProps>();
+    const passwords = page.props.passwords !== false;
+    const { password, invited } = page.flash as { password?: { email: string; password: string }; invited?: string };
     const change = (u: Account, data: { admin?: boolean; suspended?: boolean }) =>
         router.patch(`/admin/users/${u.id}`, data, { preserveScroll: true });
     return (
         <AppShell section={adminSection} keys={[searchKey]}>
             <PageBody>
-                <PageSection title="Create Account" lead="Gets a generated password, shown here once.">
+                <PageSection
+                    title="Create Account"
+                    lead={
+                        passwords
+                            ? 'Gets a generated password, shown here once.'
+                            : 'Signs in with codes sent by email. Its owner is emailed that it’s there.'
+                    }
+                >
                     <NewAccount />
+                    {invited && (
+                        <p role="status">
+                            Emailed <span className="font-semibold">{invited}</span> that the account is ready.
+                        </p>
+                    )}
                     {password && (
                         <div role="status" className="flex md:max-w-sm flex-col gap-2 border border-accent p-3">
                             <span>
@@ -79,16 +93,20 @@ export default function Users({ users, q, me }: Props) {
                                                 </IconButton>
                                             }
                                             actions={[
-                                                {
-                                                    label: 'Reset Password',
-                                                    icon: KeyRound,
-                                                    onSelect: () =>
-                                                        router.post(
-                                                            `/admin/users/${u.id}/password`,
-                                                            {},
-                                                            { preserveScroll: true },
-                                                        ),
-                                                },
+                                                ...(passwords
+                                                    ? [
+                                                          {
+                                                              label: 'Reset Password',
+                                                              icon: KeyRound,
+                                                              onSelect: () =>
+                                                                  router.post(
+                                                                      `/admin/users/${u.id}/password`,
+                                                                      {},
+                                                                      { preserveScroll: true },
+                                                                  ),
+                                                          },
+                                                      ]
+                                                    : []),
                                                 {
                                                     label: u.admin ? 'Remove Admin' : 'Make Admin',
                                                     icon: u.admin ? ShieldOff : Shield,

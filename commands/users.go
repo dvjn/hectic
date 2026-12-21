@@ -20,7 +20,7 @@ import (
 )
 
 // CreateUser adds an account that signs in with a password, and prints the
-// password it was given.
+// password it was given; with passwords off, one that signs in with codes.
 type CreateUser struct {
 	name  string
 	admin bool
@@ -51,11 +51,22 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		return fmt.Errorf("an account already uses %s", email)
 	}
 
-	password := rand.Text()
+	passwords, err := actions.LoadPasswordsSwitch(ctx)
+	if err != nil {
+		return err
+	}
+	password := ""
+	if passwords.On {
+		password = rand.Text()
+	}
 	if _, err := actions.CreateUser(ctx, cmp.Or(u.name, local), email, password, u.admin); err != nil {
 		return err
 	}
 	c.Successf("Created %s.", email)
+	if password == "" {
+		c.Line("It signs in with codes sent by email; users:code prints one.")
+		return nil
+	}
 	c.Line(password)
 	return nil
 }
@@ -83,6 +94,13 @@ func (*ResetPassword) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
+	passwords, err := actions.LoadPasswordsSwitch(ctx)
+	if err != nil {
+		return err
+	}
+	if !passwords.On {
+		return errors.New("passwords are off on this install; users:code prints a sign-in code")
+	}
 	password := rand.Text()
 	hashed, err := hash.Make(ctx, password)
 	if err != nil {
@@ -94,5 +112,36 @@ func (*ResetPassword) Run(ctx context.Context, c *console.Console) error {
 	}
 	c.Successf("Reset the password of %s.", email)
 	c.Line(password)
+	return nil
+}
+
+// SignInCode prints a sign-in code for an account, for an install that can't
+// send email, or a way in when it can't.
+type SignInCode struct{}
+
+func (*SignInCode) Name() string { return "users:code" }
+func (*SignInCode) Description() string {
+	return "Print a sign-in code for an account, which works once for 10 minutes"
+}
+
+func (*SignInCode) Arguments() []laravel.Argument {
+	return []laravel.Argument{{Name: "EMAIL", Description: "The account's email address", Required: true}}
+}
+
+func (*SignInCode) Run(ctx context.Context, c *console.Console) error {
+	email := strings.ToLower(strings.TrimSpace(c.Args[0]))
+	user, err := model.Query[models.User]().Where("email", "=", email).WhereNull("suspended_at").First(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("no active account uses %s", email)
+	}
+	if err != nil {
+		return err
+	}
+	code, err := actions.IssueSignInCode(ctx, &user)
+	if err != nil {
+		return err
+	}
+	c.Successf("Sign-in code for %s:", email)
+	c.Line(code)
 	return nil
 }

@@ -20,12 +20,24 @@ type FirstAccount struct {
 	Password string `json:"password"`
 }
 
-func (f *FirstAccount) Rules() validation.Rules {
+// Rules ask for a password only while passwords are on.
+func (f *FirstAccount) Rules(r *web.Request) (validation.Rules, error) {
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
+		return validation.Rules{}, err
+	}
+	if !passwords.On {
+		f.Password = ""
+		return validation.For(f,
+			rule.Field(&f.Name, rule.Required, rule.Max(255)),
+			rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255)),
+		), nil
+	}
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255)),
 		rule.Field(&f.Password, rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
-	)
+	), nil
 }
 
 // Store makes the first account on a fresh install without single sign-on,

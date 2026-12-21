@@ -190,16 +190,18 @@ export function AppShell({
                         aria-label={section.label}
                         className="flex h-control flex-none items-stretch overflow-x-auto border-b border-line px-2 [scrollbar-width:none]"
                     >
-                        {section.links.map((l) => (
-                            <Link
-                                key={l.href}
-                                href={l.href}
-                                aria-current={path === l.href ? 'page' : undefined}
-                                className={`flex flex-none items-center border-y-2 whitespace-nowrap border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
-                            >
-                                {l.label}
-                            </Link>
-                        ))}
+                        {section.links
+                            .filter((l) => !l.passwords || page.props.passwords !== false)
+                            .map((l) => (
+                                <Link
+                                    key={l.href}
+                                    href={l.href}
+                                    aria-current={path === l.href ? 'page' : undefined}
+                                    className={`flex flex-none items-center border-y-2 whitespace-nowrap border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
+                                >
+                                    {l.label}
+                                </Link>
+                            ))}
                     </nav>
                 )}
                 {notice}
