@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -17,6 +18,7 @@ import (
 
 	"app/actions"
 	"app/handlers/scope"
+	"app/mails"
 	"app/models"
 )
 
@@ -69,7 +71,8 @@ func (f *NewAccount) Rules() validation.Rules {
 	)
 }
 
-// Store creates an account with a generated password, shown once.
+// Store creates an account with a generated password, shown once. With
+// passwords off, it has none, and its owner is emailed that it's there.
 func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageAccounts()); err != nil {
 		return web.Fail(err)
@@ -78,10 +81,25 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	local, _, _ := strings.Cut(form.Email, "@")
-	password := rand.Text()
-	if _, err := actions.CreateUser(r, cmp.Or(form.Name, local), form.Email, password, form.Admin); err != nil {
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
 		return web.Fail(err)
+	}
+	local, _, _ := strings.Cut(form.Email, "@")
+	password := ""
+	if passwords.On {
+		password = rand.Text()
+	}
+	user, err := actions.CreateUser(r, cmp.Or(form.Name, local), form.Email, password, form.Admin)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !passwords.On {
+		if err := mail.To(user).Send(r, mails.Invite{Name: user.Name, By: models.CurrentUser(r).Name}); err != nil {
+			return web.Fail(err)
+		}
+		inertia.Flash(r, "invited", form.Email)
+		return web.Back()
 	}
 	inertia.Flash(r, "password", map[string]string{"email": form.Email, "password": password})
 	return web.Back()

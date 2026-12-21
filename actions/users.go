@@ -45,11 +45,16 @@ func cleanHandle(s string) string {
 	return s[:min(len(s), 32)]
 }
 
-// CreateUser makes an account that signs in with a password.
+// CreateUser makes an account that signs in with a password, or with an
+// empty one by sign-in codes and SSO.
 func CreateUser(ctx context.Context, name, email, password string, admin bool) (*models.User, error) {
-	hashed, err := hash.Make(ctx, password)
-	if err != nil {
-		return nil, err
+	var hashed *string
+	if password != "" {
+		h, err := hash.Make(ctx, password)
+		if err != nil {
+			return nil, err
+		}
+		hashed = &h
 	}
 	handle, err := FreeHandle(ctx, name, email)
 	if err != nil {
@@ -66,7 +71,7 @@ func CreateUser(ctx context.Context, name, email, password string, admin bool) (
 		Handle:          handle,
 		Email:           email,
 		EmailVerifiedAt: &now,
-		Password:        &hashed,
+		Password:        hashed,
 		IsAdmin:         admin || first,
 	}
 	return &user, model.Create(ctx, &user)

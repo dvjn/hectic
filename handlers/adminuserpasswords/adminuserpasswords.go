@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/handlers/scope"
 	"app/models"
 )
 
@@ -17,6 +18,9 @@ import (
 func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageAccounts()); err != nil {
 		return web.Fail(err)
+	}
+	if off := scope.WithoutPasswords(r); off != nil {
+		return off
 	}
 	user, err := model.FromRoute[models.User](r, "user")
 	if err != nil {

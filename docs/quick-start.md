@@ -1,6 +1,6 @@
 # Quick Start
 
-Runs Hectic and Postgres on one machine with Compose. People sign in with passwords; an OpenID Connect provider is optional.
+Runs Hectic and Postgres on one machine with Compose. People sign in with passwords or with codes sent by email (set `MAIL_MAILER`; see [Sign-In Codes](access.md#sign-in-codes)); an OpenID Connect provider is optional.
 
 ## 1. Settings
 

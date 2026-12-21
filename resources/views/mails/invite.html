@@ -1,0 +1,7 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<p>Hi {{.Name}},</p>
+<p>{{.By}} made you an account. Sign in with this email address: Hectic emails you a code each time.</p>
+{{template "mail::button" (dict "Label" "Sign In" "URL" (route "login"))}}
+{{end}}

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -306,4 +307,18 @@ func viewLinks(views []*engine.View) []map[string]any {
 		out[i] = map[string]any{"name": v.Name, "label": v.Label, "layout": v.Layout}
 	}
 	return out
+}
+
+// WithoutPasswords is a not-found response while the install has passwords
+// turned off, for the pages and actions that set or reset one; nil while
+// they're on.
+func WithoutPasswords(r *web.Request) *web.Response {
+	passwords, err := actions.LoadPasswordsSwitch(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !passwords.On {
+		return web.Abort(http.StatusNotFound)
+	}
+	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/mail"
 	"go.laravel.com/model"
 )
 
@@ -21,6 +22,10 @@ type User struct {
 	SuspendedAt     *time.Time `json:"suspended_at"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+func (u User) MailAddress() mail.Address {
+	return mail.Address{Name: u.Name, Email: u.Email}
 }
 
 func (u User) AuthIdentifier() string {
