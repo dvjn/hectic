@@ -76,7 +76,7 @@ func (k kanban) keys(t *testing.T, q map[string]any) string {
 	}
 	var keys []string
 	for _, item := range found {
-		keys = append(keys, item.Key(k.project))
+		keys = append(keys, item.Key())
 	}
 	return fmt.Sprint(keys)
 }
@@ -96,8 +96,8 @@ func TestWorkItemsAreNumberedInTheirProject(t *testing.T) {
 	first := k.create(t, actions.NewWorkItem{Type: "story", Title: "  Checkout  ", Tags: []string{"web", " ", "web"}})
 	second := k.create(t, actions.NewWorkItem{Type: "bug", Title: "Crash", Fields: map[string]any{"severity": "high"}})
 
-	if first.Key(k.project) != "SHOP-1" || second.Key(k.project) != "SHOP-2" {
-		t.Fatalf("keys %s %s", first.Key(k.project), second.Key(k.project))
+	if first.Key() != "SHOP-1" || second.Key() != "SHOP-2" {
+		t.Fatalf("keys %s %s", first.Key(), second.Key())
 	}
 	if first.Title != "Checkout" || fmt.Sprint(first.Tags.V) != "[web]" || first.Status != "todo" || second.Status != "new" {
 		t.Fatalf("first %+v second %+v", first, second)

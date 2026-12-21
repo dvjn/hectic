@@ -106,7 +106,7 @@ func CreateWorkItem(ctx context.Context, project *models.Project, actor *models.
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		// The number comes first, so before hooks can name the work item from it;
 		// a refused work item rolls the count back.
-		if err := numberWorkItem(ctx, project, &item, typ.Key); err != nil {
+		if err := numberWorkItem(ctx, project, &item, p.KeyFor(typ)); err != nil {
 			return err
 		}
 		if err := r.before(ctx, e, &item, engine.Change{}, true); err != nil {
@@ -162,7 +162,7 @@ func UpdateWorkItem(ctx context.Context, project *models.Project, actor *models.
 			return nil
 		}
 
-		ch, err := link(ctx, actor, locked.Key(project)+" updated")
+		ch, err := link(ctx, actor, locked.Key()+" updated")
 		if err != nil {
 			return err
 		}
@@ -226,7 +226,7 @@ func TransitionWorkItem(ctx context.Context, project *models.Project, actor *mod
 			return invalid("status", fmt.Sprintf("no transition moves %s to %s", locked.Status, move.To))
 		}
 
-		ch, err := link(ctx, actor, fmt.Sprintf("%s → %s", locked.Key(project), move.To))
+		ch, err := link(ctx, actor, fmt.Sprintf("%s → %s", locked.Key(), move.To))
 		if err != nil {
 			return err
 		}
@@ -303,7 +303,7 @@ func DeleteWorkItem(ctx context.Context, project *models.Project, actor *models.
 			return err
 		}
 
-		ch, err := link(ctx, actor, locked.Key(project)+" deleted")
+		ch, err := link(ctx, actor, locked.Key()+" deleted")
 		if err != nil {
 			return err
 		}
@@ -317,7 +317,7 @@ func DeleteWorkItem(ctx context.Context, project *models.Project, actor *models.
 		}
 
 		snapshot := flat(&locked)
-		snapshot["key"] = locked.Key(project)
+		snapshot["key"] = locked.Key()
 		snapshot["type"] = locked.Type
 		snapshot["status"] = locked.Status
 		deleted = clone(locked)
@@ -367,26 +367,26 @@ func clone(t models.WorkItem) models.WorkItem {
 	return t
 }
 
-// numberWorkItem gives a new work item the next number of its project, or of its type's
-// own key.
+// numberWorkItem gives a new work item the next number of its key: the
+// project's, or its type's own.
 func numberWorkItem(ctx context.Context, project *models.Project, item *models.WorkItem, key string) error {
+	item.Prefix = key
+	next, err := takeNumbers(ctx, project, key, 1)
+	item.Number = next
+	return err
+}
+
+// takeNumbers reserves n numbers under key and returns the first.
+func takeNumbers(ctx context.Context, project *models.Project, key string, n int) (int, error) {
 	locked, err := model.Query[models.Project]().WhereEq("id", project.ID).LockForUpdate().First(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if key == project.Key {
-		key = ""
-	}
-	item.Prefix = key
-	if key == "" {
-		item.Number = locked.NextWorkItemNumber
-		return model.Increment(ctx, &locked, "next_work_item_number", 1)
-	}
-	item.Number = max(locked.NextTypeNumbers.V[key], 1)
+	first := max(locked.NextNumbers.V[key], 1)
 	_, err = db.Table("projects").WhereEq("id", project.ID).Update(ctx, db.Values{
-		"next_type_numbers": db.Raw("jsonb_set(next_type_numbers, array[?], to_jsonb(?::int))", key, item.Number+1),
+		"next_numbers": db.Raw("jsonb_set(next_numbers, array[?], to_jsonb(?::int))", key, first+n),
 	})
-	return err
+	return first, err
 }
 
 // apply sets the edited attributes and fields on work item and checks the

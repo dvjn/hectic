@@ -64,7 +64,7 @@ func TestTypesNumberTheirOwnKeys(t *testing.T) {
 	second := k.create(t, actions.NewWorkItem{Type: "sprint", Title: "Launch"})
 	other := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart", Fields: map[string]any{"sprint": first.ID}})
 
-	got := []string{story.Key(project), first.Key(project), first.Title, second.Key(project), second.Title, other.Key(project)}
+	got := []string{story.Key(), first.Key(), first.Title, second.Key(), second.Title, other.Key()}
 	if want := []string{"APP-1", "SPRINT-1", "Sprint 1", "SPRINT-2", "Launch", "APP-2"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -74,8 +74,8 @@ func TestTypesNumberTheirOwnKeys(t *testing.T) {
 	if got := problems(t, err)["title"]; got != "can't be empty" {
 		t.Fatalf("title: %q", got)
 	}
-	if third := k.create(t, actions.NewWorkItem{Type: "story", Title: "Pay"}); third.Key(project) != "APP-3" {
-		t.Fatalf("after a refusal: %s", third.Key(project))
+	if third := k.create(t, actions.NewWorkItem{Type: "story", Title: "Pay"}); third.Key() != "APP-3" {
+		t.Fatalf("after a refusal: %s", third.Key())
 	}
 
 	for key, want := range map[string]string{"SPRINT-2": "[SPRINT-2]", "APP-2": "[APP-2]", "SPRINT-9": "[]"} {
@@ -110,9 +110,9 @@ func TestTypesShareKeys(t *testing.T) {
 	}
 	k := kanban{client: client, project: shared, user: &user}
 	got := []string{
-		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(shared),
-		k.create(t, actions.NewWorkItem{Type: "cooldown", Title: "Rest"}).Key(shared),
-		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(shared),
+		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(),
+		k.create(t, actions.NewWorkItem{Type: "cooldown", Title: "Rest"}).Key(),
+		k.create(t, actions.NewWorkItem{Type: "sprint"}).Key(),
 	}
 	if want := []string{"TIME-1", "TIME-2", "TIME-3"}; !slices.Equal(got, want) {
 		t.Fatalf("shared: got %v, want %v", got, want)
@@ -126,7 +126,7 @@ func TestTypesShareKeys(t *testing.T) {
 	k = kanban{client: client, project: withProject, user: &user}
 	story := k.create(t, actions.NewWorkItem{Type: "story", Title: "Cart"})
 	sprint := k.create(t, actions.NewWorkItem{Type: "sprint"})
-	if got := []string{story.Key(withProject), sprint.Key(withProject), sprint.Title}; !slices.Equal(got, []string{"OPS-1", "OPS-2", "Sprint 2"}) {
+	if got := []string{story.Key(), sprint.Key(), sprint.Title}; !slices.Equal(got, []string{"OPS-1", "OPS-2", "Sprint 2"}) {
 		t.Fatalf("project key: got %v", got)
 	}
 	if got := k.keys(t, map[string]any{"key": "OPS-2"}); got != "[OPS-2]" {
@@ -204,7 +204,7 @@ func TestWorkItemPickersOfferTheirChoices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := fmt.Sprintf("/w/%s/APP/items/%s", workspaceRow.Slug, story.Key(project))
+	page := fmt.Sprintf("/w/%s/APP/items/%s", workspaceRow.Slug, story.Key())
 	tags := []string{"web", "urgent"}
 	if err := actions.UpdateWorkItem(ctx, project, &user, story, actions.WorkItemEdit{Tags: &tags}); err != nil {
 		t.Fatal(err)

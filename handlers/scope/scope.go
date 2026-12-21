@@ -251,11 +251,11 @@ func found(r *web.Request, s *Project) *inertia.Prop {
 			return nil, err
 		}
 		slices.SortStableFunc(items, func(a, b models.WorkItem) int {
-			return cmp.Compare(B2i(!strings.EqualFold(a.Key(s.Project), find)), B2i(!strings.EqualFold(b.Key(s.Project), find)))
+			return cmp.Compare(B2i(!strings.EqualFold(a.Key(), find)), B2i(!strings.EqualFold(b.Key(), find)))
 		})
 		list := make([]map[string]any, len(items))
 		for i, t := range items {
-			list[i] = map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type}
+			list[i] = map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type}
 		}
 		out["items"] = list
 		return out, nil

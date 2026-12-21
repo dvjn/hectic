@@ -125,7 +125,7 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 			return nil, err
 		}
 		for _, t := range found {
-			refs[t.ID] = map[string]any{"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title, "type": t.Type}
+			refs[t.ID] = map[string]any{"id": t.ID, "number": t.Number, "key": t.Key(), "title": t.Title, "type": t.Type}
 		}
 	}
 
@@ -159,7 +159,7 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 			}
 		}
 		row := map[string]any{
-			"id": t.ID, "number": t.Number, "key": t.Key(project), "title": t.Title, "description": t.Description,
+			"id": t.ID, "number": t.Number, "key": t.Key(), "title": t.Title, "description": t.Description,
 			"type": t.Type, "status": t.Status, "tags": nonNil(t.Tags.V), "fields": fields,
 			"createdAt": t.CreatedAt, "updatedAt": t.UpdatedAt, "statusChangedAt": t.StatusChangedAt,
 		}

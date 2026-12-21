@@ -46,7 +46,7 @@ func Matches(r *web.Request, s *Project, except ...int64) *inertia.Prop {
 			if i := position(t); i >= 0 && p.WorkflowFor(t.Type) != nil {
 				label = p.WorkflowFor(t.Type).Statuses[i].Label
 			}
-			items = append(items, map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type, "status": label})
+			items = append(items, map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "status": label})
 		}
 		out["items"] = items
 		return out, nil

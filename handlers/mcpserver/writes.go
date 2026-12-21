@@ -188,7 +188,7 @@ func (p *place) command(name string) *engine.Command {
 // done answers a change with the work item as it now is, read again since
 // hooks may have changed it further.
 func (p *place) done(ctx context.Context, item *models.WorkItem) (*mcp.CallToolResult, result, error) {
-	fresh, err := p.workItem(ctx, item.Key(p.project))
+	fresh, err := p.workItem(ctx, item.Key())
 	if err != nil {
 		return nil, nil, err
 	}
