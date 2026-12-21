@@ -1,4 +1,4 @@
-import { ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
 import { Link, router } from '@inertiajs/react';
 import { Fragment, useMemo, useState } from 'react';
@@ -139,6 +139,36 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                     : []
             }
             title={item.key}
+            commands={[
+                {
+                    label: item.key,
+                    items: [
+                        ...(canEdit && wf
+                            ? [
+                                  ...actionsFrom(wf, item.status).map(({ transition, to }) => ({
+                                      label: transition.label,
+                                      icon: ArrowRight,
+                                      onSelect: () => move(to, transition.name),
+                                  })),
+                                  ...wf.statuses
+                                      .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
+                                      .map((st) => ({
+                                          label: `Move to ${st.label}`,
+                                          icon: ArrowRight,
+                                          onSelect: () => move(st.name),
+                                      })),
+                                  ...commands.map((c) => ({
+                                      label: c.input ? `${c.name}…` : c.name,
+                                      icon: Play,
+                                      onSelect: () => (c.input ? setRunning(c) : run(c.name)),
+                                  })),
+                              ]
+                            : []),
+                        { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
+                        { label: 'Copy Key', icon: Copy, onSelect: () => copy(item.key, 'Key') },
+                    ],
+                },
+            ]}
             titleMenu={[
                 { label: 'Copy Link', icon: Link2, onSelect: () => copy(window.location.origin + url, 'Link') },
                 { label: 'Copy Key', icon: Copy, onSelect: () => copy(item.key, 'Key') },
