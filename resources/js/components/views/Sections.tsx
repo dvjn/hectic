@@ -18,6 +18,7 @@ import {
     detail,
     attribute,
     labelOf,
+    Details,
     RowLink,
     openRow,
     endDrag,
@@ -134,7 +135,7 @@ export function SectionsView({
                     <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
                     <th className="pr-4 font-normal">Title</th>
                     {columns.map((n) => (
-                        <th key={n} className="pr-4 font-normal">
+                        <th key={n} className="pr-4 font-normal max-md:hidden">
                             {labelOf(schema, n)}
                         </th>
                     ))}
@@ -187,7 +188,7 @@ export function SectionsView({
                                         onClick={() => toggle(s.label)}
                                         className={`flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pr-4 text-left ${focusRing}`}
                                     >
-                                        <span className="min-w-0 truncate text-mute">
+                                        <span className="min-w-0 text-mute md:truncate">
                                             {[
                                                 ...(s.item
                                                     ? headings
@@ -242,11 +243,12 @@ export function SectionsView({
                                         className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-                                        <td className="pr-4">
+                                        <td className="pr-4 max-md:py-1">
                                             <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
+                                            <Details schema={schema} item={t} columns={columns} />
                                         </td>
                                         {columns.map((n) => (
-                                            <td key={n} className="pr-4 text-mute">
+                                            <td key={n} className="pr-4 text-mute max-md:hidden">
                                                 {attribute(schema, t, n)}
                                             </td>
                                         ))}

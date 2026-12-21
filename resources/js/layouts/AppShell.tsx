@@ -1,11 +1,12 @@
-import { ChevronDown, Settings } from 'lucide-react';
+import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer';
+import { ChevronDown, Menu as MenuIcon, Settings } from 'lucide-react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Section } from '@/components/shell/sections';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Kbd } from '@/components/ui/button';
 import { Menu, type MenuAction } from '@/components/ui/menu';
-import { focusRing } from '@/components/ui/styles';
+import { buttonRing, focusRing } from '@/components/ui/styles';
 import { Toaster } from '@/components/ui/toast';
 import type { SharedProps, Shell } from '@/types';
 
@@ -14,7 +15,9 @@ import type { SharedProps, Shell } from '@/types';
  * footer's keys. The breadcrumb reads project / view / title, where each
  * crumb with a menu opens it: projects and Project Settings, the views,
  * `titleMenu`. A page of a `section`, one level of settings, takes the level
- * as its title, and gets the level's pages as tabs under the header.
+ * as its title, and gets the level's pages as tabs under the header. Below
+ * `md` the sidebar is a drawer, opened from the header, and the header wraps
+ * its actions under the breadcrumb.
  */
 export function AppShell({
     section,
@@ -48,15 +51,16 @@ export function AppShell({
     const at = `${base}/${current}`;
     const viewLink = views.find((v) => v.name === view);
     const footer: [string, string][] = project ? [...keys, ['P', 'projects']] : keys;
-    const crumb = `px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`;
+    const crumb = `min-w-0 truncate px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`;
 
     return (
-        <div className="flex h-screen">
-            <Sidebar section={section} />
+        <div className="flex h-dvh">
+            <Sidebar section={section} className="max-md:hidden" />
 
             <main className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-bar flex-none items-center gap-3 border-b border-line px-4">
-                    <nav aria-label="Breadcrumb" className="-ml-1 flex min-w-0 items-center gap-1">
+                <header className="flex min-h-bar flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-1.75 md:h-bar md:flex-nowrap md:py-0">
+                    <SidebarDrawer section={section} />
+                    <nav aria-label="Breadcrumb" className="-ml-1 flex min-w-0 flex-1 items-center gap-1">
                         {project && (
                             <Crumb
                                 label={project.name}
@@ -82,7 +86,7 @@ export function AppShell({
                         )}
                         {viewLink && (
                             <>
-                                <span className="text-mute">/</span>
+                                <span className="flex-none text-mute">/</span>
                                 <Crumb
                                     label={viewLink.label}
                                     strong={!title}
@@ -96,8 +100,8 @@ export function AppShell({
                             </>
                         )}
                         {trail.map((c) => (
-                            <span key={c.href} className="flex items-center gap-1">
-                                <span className="text-mute">/</span>
+                            <span key={c.href} className="flex min-w-0 shrink-4 items-center gap-1">
+                                <span className="flex-none text-mute">/</span>
                                 {c.menu ? (
                                     <Crumb label={c.label} actions={c.menu} />
                                 ) : (
@@ -109,7 +113,7 @@ export function AppShell({
                         ))}
                         {title && (
                             <>
-                                {project && <span className="text-mute">/</span>}
+                                {project && <span className="flex-none text-mute">/</span>}
                                 {titleMenu ? (
                                     <Crumb label={title} strong actions={titleMenu} />
                                 ) : (
@@ -118,20 +122,21 @@ export function AppShell({
                             </>
                         )}
                     </nav>
-                    <span className="flex-1" />
-                    {actions}
+                    {actions && (
+                        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">{actions}</div>
+                    )}
                 </header>
                 {section && (
                     <nav
                         aria-label={section.label}
-                        className="flex h-control flex-none items-stretch border-b border-line px-2"
+                        className="flex h-control flex-none items-stretch overflow-x-auto border-b border-line px-2 [scrollbar-width:none]"
                     >
                         {section.links.map((l) => (
                             <Link
                                 key={l.href}
                                 href={l.href}
                                 aria-current={path === l.href ? 'page' : undefined}
-                                className={`flex items-center border-y-2 border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
+                                className={`flex flex-none items-center border-y-2 whitespace-nowrap border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
                             >
                                 {l.label}
                             </Link>
@@ -140,7 +145,7 @@ export function AppShell({
                 )}
                 {notice}
                 <Scroller>{children}</Scroller>
-                <footer className="flex h-row flex-none items-center gap-4 border-t border-line px-4 text-meta text-mute">
+                <footer className="flex h-row flex-none max-md:hidden items-center gap-4 border-t border-line px-4 text-meta text-mute">
                     {footer.map(([k, label]) => (
                         <span key={k} className="flex items-center gap-1.5">
                             <Kbd>{k}</Kbd>
@@ -154,14 +159,36 @@ export function AppShell({
     );
 }
 
+// The sidebar below `md`: a drawer from the left, closed again by any visit.
+function SidebarDrawer({ section }: { section?: Section }) {
+    const [open, setOpen] = useState(false);
+    useEffect(() => router.on('navigate', () => setOpen(false)), []);
+    return (
+        <Drawer side="left" open={open} onOpenChange={(next) => setOpen(next)}>
+            <DrawerTrigger
+                aria-label="Sidebar"
+                className={`-ml-1 inline-flex size-control flex-none cursor-pointer items-center justify-center text-mute hover:bg-soft hover:text-fg md:hidden ${buttonRing}`}
+            >
+                <MenuIcon size={14} aria-hidden="true" />
+            </DrawerTrigger>
+            <DrawerBackdrop className="bg-black/45" />
+            <DrawerContent className="h-full w-64 max-w-[calc(100vw-3rem)] bg-bg text-fg shadow-dialog">
+                <DrawerTitle className="sr-only">Sidebar</DrawerTitle>
+                <Sidebar section={section} className="h-full w-full" />
+            </DrawerContent>
+        </Drawer>
+    );
+}
+
 // Scrolls the page; a line on the left marks content scrolled out of view.
+// Below `md` it snaps sideways to whatever marks itself `snap-start`, such as a board's columns.
 function Scroller({ children }: { children: ReactNode }) {
     const [scrolled, setScrolled] = useState(false);
     return (
         <div className="relative min-h-0 flex-1">
             <div
                 onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
-                className="absolute inset-0 overflow-auto"
+                className="absolute inset-0 overflow-auto max-md:snap-x max-md:snap-mandatory"
             >
                 {children}
             </div>
@@ -188,7 +215,7 @@ function Crumb({
             trigger={
                 <button
                     type="button"
-                    className={`flex h-row min-w-0 cursor-pointer items-center gap-1.5 px-1 whitespace-nowrap hover:bg-soft data-open:bg-soft ${focusRing} ${strong ? 'font-semibold' : 'text-mute hover:text-fg data-open:text-fg'}`}
+                    className={`flex h-row min-w-0 cursor-pointer items-center gap-1.5 px-1 whitespace-nowrap hover:bg-soft data-open:bg-soft ${focusRing} ${strong ? 'font-semibold' : 'shrink-4 text-mute hover:text-fg data-open:text-fg'}`}
                 >
                     <span className="truncate">{label}</span>
                     <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />

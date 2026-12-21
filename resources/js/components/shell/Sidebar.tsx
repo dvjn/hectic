@@ -22,7 +22,7 @@ const edge = '-mr-1.25';
  * or the user row. Outside a workspace it's the one the user opened last, if
  * any.
  */
-export function Sidebar({ section }: { section?: Section }) {
+export function Sidebar({ section, className = '' }: { section?: Section; className?: string }) {
     const page = usePage<SharedProps & Partial<Shell>>();
     const { workspace, projects = [], current = '', views = [], role } = page.props;
     const { items: workspaces = [], more = false } = page.props.workspaces ?? {};
@@ -31,7 +31,7 @@ export function Sidebar({ section }: { section?: Section }) {
     const base = workspace ? `/w/${workspace.slug}` : '';
     const level = section?.at;
     return (
-        <aside className="flex w-64 flex-none flex-col border-r border-line">
+        <aside className={`flex w-64 flex-none flex-col border-r border-line ${className}`}>
             <div className="flex h-bar flex-none items-center gap-2 border-b border-line px-4">
                 <span className="font-bold">Hectic</span>
             </div>

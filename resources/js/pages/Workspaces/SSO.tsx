@@ -65,7 +65,7 @@ function ProviderForm({ base, provider, callback }: { base: string; provider: Pr
     return (
         <PageSection title="Provider" lead="An OpenID Connect provider.">
             <form
-                className="flex max-w-sm flex-col gap-3"
+                className="flex md:max-w-sm flex-col gap-3"
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (form.processing) return;
@@ -171,14 +171,14 @@ function Domains({ base, domains }: { base: string; domains: Domain[] }) {
             lead="People whose email is on a verified domain sign in through the provider. Each domain is verified with a DNS record."
         >
             <form
-                className="flex items-start gap-3"
+                className="flex flex-wrap items-start gap-3"
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (form.processing) return;
                     form.post(`${base}/domains`, { preserveScroll: true, onSuccess: () => form.reset() });
                 }}
             >
-                <div className="w-64">
+                <div className="w-full md:w-64">
                     <Field label="Domain" error={form.errors.domain}>
                         <TextInput
                             placeholder="example.com"
@@ -187,7 +187,7 @@ function Domains({ base, domains }: { base: string; domains: Domain[] }) {
                         />
                     </Field>
                 </div>
-                <Button type="submit" disabled={form.processing} className="mt-6">
+                <Button type="submit" disabled={form.processing} className="md:mt-6">
                     Add Domain
                 </Button>
             </form>

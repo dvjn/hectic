@@ -184,8 +184,8 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
             <CommandDialog command={running} onClose={() => setRunning(null)} action={`${url}/commands`} />
-            <fieldset disabled={!canEdit} className="flex min-h-full min-w-0">
-                <section className="flex min-w-0 flex-1 flex-col gap-5 border-r border-line p-4">
+            <fieldset disabled={!canEdit} className="flex min-h-full min-w-0 flex-col md:flex-row">
+                <section className="flex min-w-0 flex-1 flex-col gap-5 border-line p-4 max-md:border-b md:border-r">
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2 text-mute">
                             <span>{typeLabel(schema, item.type)}</span>
@@ -268,7 +268,7 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                     <History schema={schema} item={item} history={history} />
                 </section>
 
-                <aside className="flex w-80 flex-none flex-col gap-4 p-4">
+                <aside className="flex flex-none flex-col gap-4 p-4 md:w-80">
                     {hasParent && (
                         <Row label="Parent" error={errors.parent}>
                             <ParentInput

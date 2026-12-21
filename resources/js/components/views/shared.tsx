@@ -118,6 +118,15 @@ export function attribute(schema: Schema, item: WorkItem, name: string): string 
     return showValue(f, item.fields[name]);
 }
 
+// A row's secondary columns as one muted line, which stands in for them below `md`.
+export function Details({ schema, item, columns }: { schema: Schema; item: WorkItem; columns: string[] }) {
+    const text = columns
+        .map((n) => attribute(schema, item, n))
+        .filter(Boolean)
+        .join(' · ');
+    return text ? <span className="block text-meta text-mute md:hidden">{text}</span> : null;
+}
+
 export function labelOf(schema: Schema, name: string): string {
     const f = schema.fields.find((x) => x.name === name);
     if (f) return f.label;
@@ -146,7 +155,8 @@ export const endDrag = () => {
 };
 export const justDragged = () => Date.now() - dragEnded < 300;
 
-// Shown while its heading is hovered or it has keyboard focus, so headings stay quiet.
+// Shown while its heading is hovered or it has keyboard focus, so headings stay
+// quiet; always below `md`, where a touch can't hover.
 export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
     return (
         <button
@@ -154,7 +164,7 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
             aria-label={label}
             title={label}
             onClick={onClick}
-            className={`flex size-row flex-none cursor-pointer items-center justify-center text-mute opacity-0 group-hover:opacity-100 hover:bg-bg hover:text-fg focus-visible:opacity-100 ${focusRing}`}
+            className={`flex size-row flex-none cursor-pointer items-center justify-center text-mute opacity-0 group-hover:opacity-100 hover:bg-bg max-md:opacity-100 hover:text-fg focus-visible:opacity-100 ${focusRing}`}
         >
             <Plus size={14} aria-hidden="true" />
         </button>

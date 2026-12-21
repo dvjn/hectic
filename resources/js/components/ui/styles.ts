@@ -13,7 +13,8 @@ export const box = `w-full min-w-0 border border-line bg-bg px-2 text-fg placeho
 
 export const control = `h-control ${box}`;
 
-export const popup = 'z-50 border border-line bg-bg p-1 text-fg outline-none shadow-popup';
+// A popup keeps the page's 16px gutter from the screen's edges, so it fits a phone.
+export const popup = 'z-50 max-w-[calc(100vw-2rem)] border border-line bg-bg p-1 text-fg outline-none shadow-popup';
 
 export const item = `flex h-row cursor-pointer items-center gap-2 px-2 select-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-soft ${focusRing}`;
 

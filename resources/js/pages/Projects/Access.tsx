@@ -44,7 +44,7 @@ export default function Access({ restricted, members, q, ...shell }: Props) {
     return (
         <AppShell section={projectSection(shell)} keys={[searchKey]}>
             <PageBody>
-                <div className="w-64">
+                <div className="w-full md:w-64">
                     <Field
                         label="Project is"
                         hint={

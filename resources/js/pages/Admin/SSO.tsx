@@ -70,7 +70,7 @@ function Provider({ sso }: { sso: InstallSSO }) {
     return (
         <PageSection lead="This install's own OpenID Connect provider. Workspaces add theirs in their settings.">
             <form
-                className="flex max-w-sm flex-col gap-3"
+                className="flex md:max-w-sm flex-col gap-3"
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (form.processing || sso.read_only) return;
