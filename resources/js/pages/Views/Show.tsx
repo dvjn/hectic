@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
@@ -185,6 +185,25 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     return (
         <AppShell
             view={view.name}
+            commands={
+                canEdit && view.new.length
+                    ? [
+                          {
+                              label: 'Create',
+                              items: view.new.map((type) => ({
+                                  label: `New ${typeLabel(schema, type)}`,
+                                  icon: Plus,
+                                  onSelect: () =>
+                                      setCreating({
+                                          type,
+                                          title: '',
+                                          types: view.new,
+                                      }),
+                              })),
+                          },
+                      ]
+                    : []
+            }
             actions={
                 <>
                     {calendar && (

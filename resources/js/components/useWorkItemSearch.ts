@@ -10,13 +10,13 @@ export interface Matches {
 
 // What a picker offers for what's typed, from a partial reload of one of the
 // page's optional props.
-function usePropSearch<T>(prop: string, data: Record<string, string>, read: (value: unknown) => T[]) {
+function usePropSearch<T>(prop: string, data: Record<string, string>, read: (value: unknown) => T[], param = 'q') {
     return useAsyncOptions<T>(
         (q, { signal }) =>
             new Promise((resolve, reject) => {
                 router.reload({
                     only: [prop],
-                    data: { ...data, q },
+                    data: { ...data, [param]: q },
                     preserveUrl: true,
                     onCancelToken: (token) => signal.addEventListener('abort', () => token.cancel()),
                     onCancel: () => reject(signal.reason),
@@ -38,4 +38,15 @@ export function useWorkItemSearch(pick: string) {
 // `people` prop. `data` names the workspace on a page that lists several.
 export function usePeopleSearch(data: Record<string, string> = {}) {
     return usePropSearch<UserRef>('people', data, (v) => (v as UserRef[] | undefined) ?? []);
+}
+
+// The project's work items whose key or title holds what's typed in the
+// command palette, from the `found` prop every project page shares.
+export function useFoundSearch() {
+    return usePropSearch<WorkItemRef>(
+        'found',
+        {},
+        (v) => (v as { items?: WorkItemRef[] } | undefined)?.items ?? [],
+        'find',
+    );
 }
