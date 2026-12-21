@@ -94,7 +94,7 @@ export interface WorkItem {
 export interface ViewLink {
     name: string;
     label: string;
-    layout: 'board' | 'list' | 'backlog';
+    layout: 'board' | 'list' | 'backlog' | 'calendar';
 }
 
 export type WorkspaceRole = 'admin' | 'member';

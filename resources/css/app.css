@@ -16,6 +16,7 @@
     --color-fg: var(--fg);
     --color-mute: var(--mute);
     --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
     --color-soft: var(--soft);
     --color-accent: var(--accent);
     --color-accent-soft: var(--accent-soft);
@@ -43,6 +44,7 @@
     --fg: #1d1c1a;
     --mute: #78746c;
     --line: #e3e0d8;
+    --line-strong: #d5d1c7; /* hover on a --line fill */
     --soft: #f2f0ea;
     --accent: #c46a00;
     --accent-soft: #fbecd6;
@@ -63,6 +65,7 @@
         --fg: #ebe9e4;
         --mute: #8d8980;
         --line: #2a2825;
+        --line-strong: #383531;
         --soft: #1b1a18;
         --accent: #f0a23a;
         --accent-soft: #2e2313;

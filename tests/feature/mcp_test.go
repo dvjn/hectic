@@ -191,6 +191,33 @@ func TestAnAgentSearchesPageByPage(t *testing.T) {
 	}
 }
 
+func TestAnAgentSeesACalendarAndSearchesIt(t *testing.T) {
+	tm := newAgentTeam(t)
+	v := tm.ok(t, "get_project_config", nil)["version"].(float64)
+	tm.ok(t, "edit_project_config", map[string]any{"version": v, "edits": []map[string]any{
+		{"old": "  fields = {", "new": "  fields = {\n    due = f.date { label = \"Due\" },"},
+		{"old": "  automations = {", "new": `  views = {
+    due = h.view { label = "Due", layout = "calendar", ends = "due", query = { type = "story" } },
+  },
+  automations = {`},
+	}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Next Year", "fields": map[string]any{"due": "2027-06-01"}})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Undated"})
+	tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Task", "fields": map[string]any{"due": "2026-12-20"}})
+
+	view := tm.ok(t, "get_project", nil)["views"].([]any)[0].(map[string]any)
+	if view["layout"] != "calendar" || view["ends"] != "due" || view["starts"] != nil {
+		t.Fatalf("view = %v", view)
+	}
+	var titles []any
+	for _, it := range tm.ok(t, "search_work_items", map[string]any{"view": "due"})["work_items"].([]any) {
+		titles = append(titles, it.(map[string]any)["title"])
+	}
+	if fmt.Sprint(titles) != "[Undated Next Year]" {
+		t.Fatalf("calendar = %v", titles)
+	}
+}
+
 func TestAnAgentWorksOnWorkItems(t *testing.T) {
 	tm := newAgentTeam(t)
 	handle := tm.user.Handle

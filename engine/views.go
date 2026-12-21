@@ -16,12 +16,13 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 	view.Label = o.str("label", true)
 	layout := o.str("layout", true)
 	switch Layout(layout) {
-	case ListLayout, BoardLayout, BacklogLayout:
+	case ListLayout, BoardLayout, BacklogLayout, CalendarLayout:
 		view.Layout = Layout(layout)
 	case "":
 	default:
-		o.errf("layout", `must be "list", "board" or "backlog", got %q`, layout)
+		o.errf("layout", `must be "list", "board", "backlog" or "calendar", got %q`, layout)
 	}
+	d.calendar(p, o, view)
 	if q := o.get("query"); q != nil {
 		view.Query = d.query(p, o.at("query"), o.line, q, queryContext{view: true})
 	}
@@ -33,7 +34,11 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 		}
 	}
 	if o.has("sort") && view.Layout != ListLayout && view.Layout != "" {
-		o.errf("sort", "only list views are sorted; boards and backlogs keep the order people give them")
+		if view.Layout == CalendarLayout {
+			o.errf("sort", "only list views are sorted; a calendar orders work items by their date")
+		} else {
+			o.errf("sort", "only list views are sorted; boards and backlogs keep the order people give them")
+		}
 	}
 	view.Sort = o.names("sort")
 	for _, n := range view.Sort {
@@ -67,14 +72,71 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 		}
 	}
 	if g := o.get("sections"); g != nil {
-		if view.Layout == BoardLayout {
+		switch view.Layout {
+		case BoardLayout:
 			o.errf("sections", "boards have columns and swimlanes; sections are for lists and backlogs")
-		} else {
+		case CalendarLayout:
+			o.errf("sections", "calendars lay work items out by day; sections are for lists and backlogs")
+		default:
 			view.Sections = d.grouping(p, o.at("sections"), o.line, g)
 		}
 	}
 	o.done()
 	return view
+}
+
+// timestamps are the attributes a calendar can place work items by.
+var timestamps = []string{"created_at", "updated_at", "status_changed_at"}
+
+// calendar reads a calendar's starts and ends, at least one of them: starts
+// names a date field or a timestamp, ends a date field, and only calendars
+// take either.
+func (d *decoder) calendar(p *Project, o *obj, view *View) {
+	if view.Layout != CalendarLayout {
+		for _, key := range []string{"starts", "ends"} {
+			if o.has(key) {
+				o.get(key)
+				if view.Layout != "" {
+					o.errf(key, "only calendars have %s", key)
+				}
+			}
+		}
+		return
+	}
+	if !o.has("starts") && !o.has("ends") {
+		o.errf("starts", "a calendar needs starts, ends or both")
+		return
+	}
+	view.Starts = o.str("starts", false)
+	if view.Starts != "" && !slices.Contains(timestamps, view.Starts) {
+		f := p.Field(view.Starts)
+		switch {
+		case f == nil:
+			o.errf("starts", "no date field named %q: use a date field, created_at, updated_at or status_changed_at", view.Starts)
+			view.Starts = ""
+		case f.Kind != DateKind:
+			o.errf("starts", "%s is a %s field: use a date field, created_at, updated_at or status_changed_at", f.Name, f.Kind)
+			view.Starts = ""
+		}
+	}
+	view.Ends = o.str("ends", false)
+	if view.Ends == "" {
+		return
+	}
+	f := p.Field(view.Ends)
+	switch {
+	case slices.Contains(timestamps, view.Starts):
+		o.errf("ends", "needs starts to be a date field, not %s", view.Starts)
+	case f == nil:
+		o.errf("ends", "no date field named %q", view.Ends)
+	case f.Kind != DateKind:
+		o.errf("ends", "%s is a %s field: ends must be a date field", f.Name, f.Kind)
+	case view.Ends == view.Starts:
+		o.errf("ends", "must be a different field from starts")
+	default:
+		return
+	}
+	view.Ends = ""
 }
 
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {

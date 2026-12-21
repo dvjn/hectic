@@ -14,7 +14,7 @@ import (
 
 // reserved are the query params a view page reads for itself, so a field by
 // one of these names has no place in the filter bar.
-var reserved = []string{"rows", "after", "lane", "column", "section", "q", "pick"}
+var reserved = []string{"rows", "after", "lane", "column", "section", "month", "q", "pick"}
 
 // A bar is what the filter bar narrows a view by: for each field it names,
 // the values any of which a work item matches, and text its title or key

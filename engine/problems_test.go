@@ -438,6 +438,8 @@ func TestViewProblems(t *testing.T) {
     notes = f.text { label = "Notes" },
     owner = f.user { label = "Owner" },
     age = f.computed { label = "Age", value = function() return 1 end },
+    starts_on = f.date { label = "Starts On" },
+    ends_on = f.date { label = "Ends On" },
   },
 `
 	tests := map[string]struct {
@@ -450,7 +452,61 @@ func TestViewProblems(t *testing.T) {
 		},
 		"layout": {
 			`v = h.view { label = "V", layout = "grid" },`,
-			[]want{{"v = h.view", "views.v.layout", `must be "list", "board" or "backlog"`}},
+			[]want{{"v = h.view", "views.v.layout", `must be "list", "board", "backlog" or "calendar"`}},
+		},
+		"calendar needs starts or ends": {
+			`v = h.view { label = "V", layout = "calendar" },`,
+			[]want{{"v = h.view", "views.v.starts", "a calendar needs starts, ends or both"}},
+		},
+		"calendar date is gone": {
+			`v = h.view { label = "V", layout = "calendar", date = "starts_on" },`,
+			[]want{{"v = h.view", "views.v.starts", "a calendar needs starts, ends or both"}, {"v = h.view", "views.v.starts", ""}},
+		},
+		"calendar starts unknown": {
+			`v = h.view { label = "V", layout = "calendar", starts = "deadline" },`,
+			[]want{{"v = h.view", "views.v.starts", `no date field named "deadline": use a date field, created_at, updated_at or status_changed_at`}},
+		},
+		"calendar starts wrong kind": {
+			`v = h.view { label = "V", layout = "calendar", starts = "notes" },`,
+			[]want{{"v = h.view", "views.v.starts", "notes is a text field: use a date field"}},
+		},
+		"calendar ends unknown": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", ends = "finish" },`,
+			[]want{{"v = h.view", "views.v.ends", `no date field named "finish"`}},
+		},
+		"calendar ends wrong kind": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", ends = "area" },`,
+			[]want{{"v = h.view", "views.v.ends", "area is a select field: ends must be a date field"}},
+		},
+		"calendar ends with a timestamp": {
+			`v = h.view { label = "V", layout = "calendar", starts = "created_at", ends = "ends_on" },`,
+			[]want{{"v = h.view", "views.v.ends", "needs starts to be a date field, not created_at"}},
+		},
+		"calendar ends is the start": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", ends = "starts_on" },`,
+			[]want{{"v = h.view", "views.v.ends", "must be a different field from starts"}},
+		},
+		"starts on a list": {
+			`v = h.view { label = "V", layout = "list", starts = "starts_on", ends = "ends_on" },`,
+			[]want{
+				{"v = h.view", "views.v.starts", "only calendars have starts"},
+				{"v = h.view", "views.v.ends", "only calendars have ends"},
+			},
+		},
+		"columns on a calendar": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", columns = "status", swimlanes = "status" },`,
+			[]want{
+				{"v = h.view", "views.v.columns", "only boards have columns"},
+				{"v = h.view", "views.v.swimlanes", "only boards have swimlanes"},
+			},
+		},
+		"sections on a calendar": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", sections = "area" },`,
+			[]want{{"v = h.view", "views.v.sections", "calendars lay work items out by day"}},
+		},
+		"sort on a calendar": {
+			`v = h.view { label = "V", layout = "calendar", starts = "starts_on", sort = { "key" } },`,
+			[]want{{"v = h.view", "views.v.sort", "a calendar orders work items by their date"}},
 		},
 		"layout missing": {
 			`v = h.view { label = "V" },`,
