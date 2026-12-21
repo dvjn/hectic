@@ -14,16 +14,19 @@ import (
 
 // reserved are the query params a view page reads for itself, so a field by
 // one of these names has no place in the filter bar.
-var reserved = []string{"rows", "after", "lane", "column", "section", "month", "q", "pick"}
+var reserved = []string{"rows", "after", "lane", "column", "section", "month", "q", "pick", "filters"}
 
 // A bar is what the filter bar narrows a view by: for each field it names,
-// the values any of which a work item matches, and text its title or key
-// contains. Its params are the field's name with comma-separated values, `me`
-// and `none` standing for the viewer and no value, and ?q= for the text.
+// the values any of which a work item matches, text its title or key
+// contains, and the project's quick filters that are on, all of which it
+// matches. Its params are the field's name with comma-separated values, `me`
+// and `none` standing for the viewer and no value, ?q= for the text and
+// ?filters= for the quick filters.
 type bar struct {
 	fields []string
 	values map[string][]string
 	text   string
+	on     []string
 }
 
 // barFields are the fields the bar narrows by: status, type when the
@@ -45,7 +48,13 @@ func barFields(p *engine.Project) []string {
 // the project has; a user is taken by handle as given.
 func barOf(r *web.Request, p *engine.Project) bar {
 	q := r.URL.Query()
-	b := bar{fields: barFields(p), values: map[string][]string{}, text: strings.TrimSpace(q.Get("q"))}
+	b := bar{fields: barFields(p), values: map[string][]string{}, text: strings.TrimSpace(q.Get("q")), on: []string{}}
+	for name := range strings.SplitSeq(q.Get("filters"), ",") {
+		name = strings.TrimSpace(name)
+		if p.Filter(name) != nil && !slices.Contains(b.on, name) {
+			b.on = append(b.on, name)
+		}
+	}
 	for _, name := range b.fields {
 		var keep []string
 		for v := range strings.SplitSeq(q.Get(name), ",") {
@@ -99,6 +108,9 @@ func (b bar) query(p *engine.Project) engine.Query {
 	if b.text != "" {
 		out = append(out, engine.Contains(b.text))
 	}
+	for _, name := range b.on {
+		out = append(out, p.Filter(name).Where...)
+	}
 	return out
 }
 
@@ -125,6 +137,13 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"fields": b.fields, "values": b.values, "q": b.text, "people": people}, nil
+		filters := []map[string]string{}
+		for _, f := range s.Config.Project.Filters {
+			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label})
+		}
+		return map[string]any{
+			"fields": b.fields, "values": b.values, "q": b.text, "people": people,
+			"filters": filters, "on": b.on,
+		}, nil
 	})
 }

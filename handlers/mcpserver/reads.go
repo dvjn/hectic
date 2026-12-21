@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,12 +35,12 @@ func addReadTools(server *mcp.Server) {
 	}, listProjects)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_project",
-		Description: "Describe a project: its work item types, workflows with their statuses and transitions, fields, commands, views and automations (hooks, scheduled jobs, commands and computed fields), and your role on it. A maintainer reads the whole config with get_project_config.",
+		Description: "Describe a project: its work item types, workflows with their statuses and transitions, fields, commands, views, quick filters and automations (hooks, scheduled jobs, commands and computed fields), and your role on it. A maintainer reads the whole config with get_project_config.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, getProject)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_work_items",
-		Description: "Find a project's work items, newest first: those a view shows, narrowed by text in the key or title. Pass the returned cursor to get the next page.",
+		Description: "Find a project's work items, newest first: those a view shows, narrowed by text in the key or title and by quick filters. Pass the returned cursor to get the next page.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, searchWorkItems)
 	mcp.AddTool(server, &mcp.Tool{
@@ -81,6 +82,7 @@ func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp
 	}
 	out := scope.Schema(p.config.Project)
 	out["views"] = views(p.config.Project)
+	out["filters"] = filters(p.config.Project)
 	out["automations"] = automations(p.config.Project)
 	out["role"] = p.role
 	return nil, out, nil
@@ -97,6 +99,14 @@ func views(project *engine.Project) []result {
 			view["ends"] = v.Ends
 		}
 		out = append(out, view)
+	}
+	return out
+}
+
+func filters(project *engine.Project) []result {
+	out := []result{}
+	for _, f := range project.Filters {
+		out = append(out, result{"name": f.Name, "label": f.Label})
 	}
 	return out
 }
@@ -142,12 +152,13 @@ func automations(project *engine.Project) result {
 }
 
 type searchIn struct {
-	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
-	Project   string `json:"project" jsonschema:"the project's key, such as APP"`
-	Text      string `json:"text,omitempty" jsonschema:"text the key or title contains"`
-	View      string `json:"view,omitempty" jsonschema:"a view's name, to find only the work items it shows"`
-	Cursor    string `json:"cursor,omitempty" jsonschema:"the cursor a previous page returned"`
-	Limit     int    `json:"limit,omitempty" jsonschema:"how many to return, at most 100; 50 by default"`
+	Workspace string   `json:"workspace" jsonschema:"the workspace's slug"`
+	Project   string   `json:"project" jsonschema:"the project's key, such as APP"`
+	Text      string   `json:"text,omitempty" jsonschema:"text the key or title contains"`
+	View      string   `json:"view,omitempty" jsonschema:"a view's name, to find only the work items it shows"`
+	Filters   []string `json:"filters,omitempty" jsonschema:"quick filters' names, to find only the work items all of them keep; get_project names them"`
+	Cursor    string   `json:"cursor,omitempty" jsonschema:"the cursor a previous page returned"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"how many to return, at most 100; 50 by default"`
 }
 
 func searchWorkItems(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, result, error) {
@@ -162,6 +173,13 @@ func searchWorkItems(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (
 			return nil, nil, fmt.Errorf("no view %q in %s; get_project names them", in.View, p.project.Key)
 		}
 		q = v.Query
+	}
+	for _, name := range in.Filters {
+		f := p.config.Project.Filter(name)
+		if f == nil {
+			return nil, nil, fmt.Errorf("no quick filter %q in %s; get_project names them", name, p.project.Key)
+		}
+		q = append(slices.Clone(q), f.Where...)
 	}
 	var before int64
 	if in.Cursor != "" {

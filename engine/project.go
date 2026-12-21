@@ -14,6 +14,7 @@ type Project struct {
 	Jobs      []*Job
 	Commands  []*Command
 	Views     []*View
+	Filters   []*Filter
 	Home      string
 	Line      int
 }
@@ -154,6 +155,15 @@ type View struct {
 	Line   int
 }
 
+// Filter is a quick filter: a named narrowing every view of the project offers
+// as a toggle in its filter bar.
+type Filter struct {
+	Name  string
+	Label string
+	Where Query
+	Line  int
+}
+
 // Grouping is a board's columns or swimlanes, or a list's sections: by an
 // attribute or field, or declared one by one.
 type Grouping struct {
@@ -202,6 +212,15 @@ func (p *Project) Workflow(name string) *Workflow {
 	for _, w := range p.Workflows {
 		if w.Name == name {
 			return w
+		}
+	}
+	return nil
+}
+
+func (p *Project) Filter(name string) *Filter {
+	for _, f := range p.Filters {
+		if f.Name == name {
+			return f
 		}
 	}
 	return nil

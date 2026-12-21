@@ -88,6 +88,7 @@ func checkProjectConfig(ctx context.Context, _ *mcp.CallToolRequest, in checkCon
 	}
 	out := scope.Schema(cfg.Project)
 	out["views"] = views(cfg.Project)
+	out["filters"] = filters(cfg.Project)
 	out["automations"] = automations(cfg.Project)
 	return nil, result{"loads": true, "project": out}, nil
 }

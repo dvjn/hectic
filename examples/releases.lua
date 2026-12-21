@@ -211,6 +211,10 @@ return h.project {
       show = { "status" },
     },
   },
+  filters = {
+    mine = h.filter { label = "Mine", where = { assignee = q.me() } },
+    critical = h.filter { label = "Critical", where = { priority = "critical" } },
+  },
   home = "plan",
 
   automations = {

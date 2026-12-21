@@ -139,6 +139,21 @@ func (d *decoder) calendar(p *Project, o *obj, view *View) {
 	view.Ends = ""
 }
 
+func (d *decoder) quickFilter(p *Project, path string, line int, name string, v any) *Filter {
+	o := d.decl(path, line, v, "filter")
+	if o == nil {
+		return nil
+	}
+	f := &Filter{Name: name, Line: o.line, Label: o.str("label", true)}
+	if w := o.get("where"); w != nil {
+		f.Where = d.query(p, o.at("where"), o.line, w, queryContext{view: true})
+	} else {
+		o.errf("where", "is required")
+	}
+	o.done()
+	return f
+}
+
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 	if m, ok := asMap(v); ok && m["by"] != nil {
 		o := d.object(path, line, v, `{ by = "...", show = { ... }, work_items = { ... } }`)

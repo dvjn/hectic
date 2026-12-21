@@ -11,7 +11,7 @@ import (
 )
 
 // barred is a project with a field for each kind the filter bar narrows by,
-// and Ana, a second member, to be an owner.
+// two quick filters, and Ana, a second member, to be an owner.
 type barred struct {
 	paged
 	ana *models.User
@@ -33,6 +33,7 @@ func newBarred(t *testing.T) barred {
 	project, err := actions.CreateProject(ctx, workspace, &user, `
 local h = require("hectic")
 local f = require("hectic.fields")
+local q = require("hectic.query")
 return h.project {
   key = "APP",
   name = "App",
@@ -54,6 +55,10 @@ return h.project {
     list = h.view { label = "List", layout = "list", sort = { "title" } },
     plan = h.view { label = "Plan", layout = "backlog", sections = "priority", show = { "points" } },
     board = h.view { label = "Board", layout = "board", columns = "status" },
+  },
+  filters = {
+    mine = h.filter { label = "Mine", where = { owner = q.me() } },
+    urgent = h.filter { label = "Urgent", where = { priority = "high", status = q.ne("done") } },
   },
 }`)
 	if err != nil {

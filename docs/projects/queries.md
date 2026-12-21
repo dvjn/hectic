@@ -19,7 +19,7 @@ Queries run only inside hooks, guards, computed fields, commands and scheduled j
 
 Computed fields cannot be queried. An unknown key is an error.
 
-View queries also accept `q.me()`, the person looking at the view. See [Views](views.md#the-viewer).
+View queries and quick filters also accept `q.me()`, the person looking at the view. See [Views](views.md#the-viewer).
 
 `status` matches the status name in any workflow that has it.
 

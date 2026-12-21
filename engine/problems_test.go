@@ -670,3 +670,34 @@ func TestEveryProblemIsReportedInLineOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterProblems(t *testing.T) {
+	const fields = `  fields = { owner = f.user { label = "Owner" } },
+`
+	tests := map[string]struct {
+		filter string
+		wants  []want
+	}{
+		"plain table": {
+			`mine = { label = "Mine", where = { owner = q.me() } },`,
+			[]want{{projectLine, "filters.mine", "must be h.filter{...}"}},
+		},
+		"label and where missing": {
+			`mine = h.filter {},`,
+			[]want{{"mine = h.filter", "filters.mine.label", "is required"}, {"mine = h.filter", "filters.mine.where", "is required"}},
+		},
+		"unknown field": {
+			`mine = h.filter { label = "Mine", where = { assignee = q.me() } },`,
+			[]want{{"mine = h.filter", "filters.mine.where.assignee", ""}},
+		},
+		"name": {
+			`Mine = h.filter { label = "Mine", where = { owner = q.me() } },`,
+			[]want{{"Mine = h.filter", "filters.Mine", "name must be lowercase snake_case"}},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			expectProblems(t, config(fields+"  filters = {\n    "+tt.filter+"\n  },"), tt.wants...)
+		})
+	}
+}
