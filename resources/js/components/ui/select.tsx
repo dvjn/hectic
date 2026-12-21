@@ -50,6 +50,7 @@ export function Select({
                 <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />
             </SelectTrigger>
             <SelectContent
+                collisionPadding={16}
                 className={`${popup} ${fade} max-h-(--available-height) min-w-(--anchor-width) overflow-auto`}
             >
                 {items.map((o) => (

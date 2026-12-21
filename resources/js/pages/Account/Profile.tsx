@@ -16,7 +16,7 @@ export default function Profile({ account }: Props) {
         <AppShell section={accountSection}>
             <PageBody>
                 <form
-                    className="flex max-w-sm flex-col gap-3"
+                    className="flex md:max-w-sm flex-col gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (form.processing) return;

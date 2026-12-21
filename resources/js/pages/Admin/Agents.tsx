@@ -22,7 +22,7 @@ export default function Agents({ agents }: { agents: AgentsSwitch }) {
             <PageBody>
                 <PageSection lead="Agents connect through MCP and act as the person who lets them in, with that person's roles. Each person connects theirs under Account → Connected Apps.">
                     <form
-                        className="flex max-w-sm flex-col gap-3"
+                        className="flex md:max-w-sm flex-col gap-3"
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (form.processing || locked) return;

@@ -48,7 +48,7 @@ export function ListSearch({ q, only, label }: { q: string; only: string[]; labe
     }, [want, q, path]);
     useKeys(useMemo(() => ({ '/': () => input.current?.focus() }), []));
     return (
-        <div className="relative w-64">
+        <div className="relative w-full md:w-64">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute top-2.25 left-2 text-mute" />
             <TextInput
                 ref={input}
@@ -65,7 +65,7 @@ export function ListSearch({ q, only, label }: { q: string; only: string[]; labe
                 }}
                 className="pr-8 pl-7 [&::-webkit-search-cancel-button]:hidden"
             />
-            <span className="pointer-events-none absolute top-1.5 right-1.5">
+            <span className="pointer-events-none absolute top-1.5 right-1.5 max-md:hidden">
                 <Kbd>/</Kbd>
             </span>
         </div>
@@ -84,7 +84,7 @@ export function Pager({ page, q, only }: { page: Paged<unknown>; q: string; only
             page={page.current_page}
             pageCount={page.last_page}
             getHref={(n) => at(path, q, n)}
-            className="flex items-center gap-3"
+            className="flex flex-wrap items-center gap-3"
         >
             <span className="text-mute">
                 {page.from}–{page.to} of {page.total}

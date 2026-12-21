@@ -63,6 +63,7 @@ export function Menu({
         >
             {trigger && <MenuTrigger render={trigger} shortcut={shortcut} />}
             <MenuContent
+                collisionPadding={16}
                 alignOffset={fit ? 8 : undefined}
                 sideOffset={fit ? 8 : undefined}
                 className={`${popup} ${fade} text-left ${fit ? 'w-anchor-inset' : 'min-w-(--anchor-width)'}`}

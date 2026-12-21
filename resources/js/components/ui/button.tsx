@@ -24,7 +24,11 @@ export function Button({ variant = 'secondary', hint, className = '', children, 
     return (
         <BaseButton className={`${buttonClass(variant)} ${className}`} {...rest}>
             <span className="inline-flex items-center gap-1.5">{children as ReactNode}</span>
-            {hint && <Kbd onAccent={variant === 'primary'}>{hint}</Kbd>}
+            {hint && (
+                <span className="inline-flex max-md:hidden">
+                    <Kbd onAccent={variant === 'primary'}>{hint}</Kbd>
+                </span>
+            )}
         </BaseButton>
     );
 }

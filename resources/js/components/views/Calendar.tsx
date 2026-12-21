@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { fade, focusRing, popup } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
@@ -204,6 +204,7 @@ export function CalendarView({
     create: Create | null;
     onCreate: (day: string) => void;
 }) {
+    const narrow = useNarrow();
     // The work item being dragged, how many days it covers, and which of them is held.
     const [dragging, setDragging] = useState<{ item: WorkItem; held: number; length: number } | null>(null);
     // The days a drop here would cover.
@@ -255,10 +256,27 @@ export function CalendarView({
             items={undated}
             base={base}
             details={details}
-            drag={drag}
+            drag={narrow ? undefined : drag}
             dragged={dragging?.item.id}
         />
     );
+
+    if (narrow) {
+        return (
+            <WorkItemNav aria-label="Work Items">
+                <Agenda
+                    calendar={calendar}
+                    spans={spans}
+                    both={both}
+                    base={base}
+                    details={details}
+                    create={create}
+                    onCreate={onCreate}
+                />
+                {noDate}
+            </WorkItemNav>
+        );
+    }
 
     return (
         <WorkItemNav aria-label="Work Items" className="min-w-xl">
@@ -464,6 +482,22 @@ export function CalendarView({
     );
 }
 
+const narrowQuery = '(width < 48rem)';
+
+// Whether the screen is below `md`, where the calendar is an agenda. The server
+// renders the month grid.
+function useNarrow() {
+    return useSyncExternalStore(
+        (changed) => {
+            const query = window.matchMedia(narrowQuery);
+            query.addEventListener('change', changed);
+            return () => query.removeEventListener('change', changed);
+        },
+        () => window.matchMedia(narrowQuery).matches,
+        () => false,
+    );
+}
+
 const dayLabel = (day: string, weekday = false) =>
     new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
         weekday: weekday ? 'short' : undefined,
@@ -471,6 +505,93 @@ const dayLabel = (day: string, weekday = false) =>
         day: 'numeric',
         timeZone: 'UTC',
     });
+
+// The month's agenda that was last brought to today, so coming back to it keeps its place.
+let broughtToToday = '';
+
+// The month as a list of its days that have work items, and today. A work item
+// that spans days is listed on its first day in the month, with its dates, and
+// again under today while it runs.
+function Agenda({
+    calendar,
+    spans,
+    both,
+    base,
+    details,
+    create,
+    onCreate,
+}: {
+    calendar: Calendar;
+    spans: Span[];
+    both: boolean;
+    base: string;
+    details: (t: WorkItem) => string;
+    create: Create | null;
+    onCreate: (day: string) => void;
+}) {
+    const first = `${calendar.month}-01`;
+    const last = addDays(`${addMonths(calendar.month, 1)}-01`, -1);
+    const todayRef = useRef<HTMLElement>(null);
+    const place = `${base}:${calendar.month}`;
+    useEffect(() => {
+        if (broughtToToday === place) return;
+        broughtToToday = place;
+        todayRef.current?.scrollIntoView({ block: 'start' });
+    }, [place]);
+    const byDay = new Map<string, Span[]>();
+    if (calendar.today.startsWith(calendar.month)) byDay.set(calendar.today, []);
+    const running: Span[] = [];
+    for (const span of spans) {
+        const { from, to } = span[1];
+        if (to < first || from > last) continue;
+        const day = from < first ? first : from;
+        byDay.set(day, [...(byDay.get(day) ?? []), span]);
+        if (day < calendar.today && to >= calendar.today && byDay.has(calendar.today)) running.push(span);
+    }
+    const days = [...byDay.keys()].sort();
+    if (days.length === 0) return <p className="border-b border-line px-4 py-3 text-mute">Nothing this month.</p>;
+    return days.map((day) => {
+        const label = dayLabel(day, true);
+        const today = day === calendar.today;
+        const byStart = ([a, x]: Span, [b, y]: Span) => x.from.localeCompare(y.from) || a.id - b.id;
+        const entries = [...byDay.get(day)!.sort(byStart), ...(today ? running.sort(byStart) : [])];
+        return (
+            <section key={day} ref={today ? todayRef : undefined} aria-label={label}>
+                <h2 className="sticky top-0 z-10 flex h-control items-center justify-between border-b border-line bg-soft pr-1 pl-4">
+                    <span
+                        aria-current={today ? 'date' : undefined}
+                        className={`font-semibold ${today ? 'text-accent-text' : ''}`}
+                    >
+                        {label}
+                    </span>
+                    {create && (
+                        <AddButton label={`${create.label} on ${dayLabel(day)}`} onClick={() => onCreate(day)} />
+                    )}
+                </h2>
+                {entries.map(([t, d]) => {
+                    const more = [d.from === d.to && !lone(d, both) ? '' : daysLabel(d, both), details(t)]
+                        .filter(Boolean)
+                        .join(' · ');
+                    return (
+                        <WorkItemNavItem
+                            key={t.id}
+                            value={`${t.id}:${day}`}
+                            render={<Link href={`${base}/items/${t.key}`} />}
+                            className={`flex min-h-control cursor-pointer items-center gap-4 border-b border-line px-4 py-1 hover:bg-soft ${focusRing}`}
+                        >
+                            <span className="whitespace-nowrap text-mute">{t.key}</span>
+                            <span className="flex min-w-0 flex-col">
+                                <span>{t.title}</span>
+                                {more && <span className="text-meta text-mute">{more}</span>}
+                            </span>
+                            {d.backwards && <Backwards />}
+                        </WorkItemNavItem>
+                    );
+                })}
+            </section>
+        );
+    });
+}
 
 // Whether the viewer has opened the No Date list, kept in this browser; it
 // starts closed, so the month comes first.

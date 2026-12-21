@@ -91,9 +91,10 @@ export function BoardView({
     // The last column closes with a line just outside it, which the board clips
     // when the columns reach its edge, so it shows only beside spare space.
     const edge = 'last:border-r-0 last:shadow-edge';
-    const grid = {
-        gridTemplateColumns: `repeat(${board.columns.length}, minmax(14rem, 24rem))`,
-    };
+    // Below `md` a column is one fixed width, and the page snaps to it as it scrolls sideways.
+    const grid = { '--columns': board.columns.length } as React.CSSProperties;
+    const gridClass =
+        'grid grid-cols-[repeat(var(--columns),minmax(14rem,24rem))] max-md:grid-cols-[repeat(var(--columns),17rem)]';
 
     // What dropping the dragged card in a cell can do, or null if it can't go there.
     const target = (lane: number, column: number): Plan | null => {
@@ -138,13 +139,13 @@ export function BoardView({
             {/* The line under the headers runs the full width, like the swimlane bars; the
                 cover above hides whatever an overscroll bounce moves over the stuck header. */}
             <div
-                className="sticky top-0 z-10 grid bg-bg before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-bg after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line"
+                className={`sticky top-0 z-10 ${gridClass} bg-bg before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-bg after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line`}
                 style={grid}
             >
                 {board.columns.map((c, j) => (
                     <header
                         key={c.label}
-                        className={`group flex h-control items-center gap-2 border-r border-b border-line pr-1 pl-4 ${edge}`}
+                        className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-1 pl-4 ${edge}`}
                     >
                         <span className="font-semibold">{c.label}</span>
                         <span className="flex-1 text-mute">{counts[j]}</span>
@@ -180,7 +181,7 @@ export function BoardView({
                             )}
                         </div>
                     )}
-                    <div className="-mb-px grid" style={grid} hidden={collapsed.has(lane.label)}>
+                    <div className={`-mb-px ${gridClass}`} style={grid} hidden={collapsed.has(lane.label)}>
                         {board.columns.map((_, j) => {
                             const id = `${i}:${j}`;
                             const d = target(i, j);

@@ -52,7 +52,10 @@ function List({
         else if (o.group) groups.push({ label: o.group, options: [o] });
     }
     return (
-        <ComboboxContent className={`${popup} ${fade} max-h-(--available-height) min-w-(--anchor-width) overflow-auto`}>
+        <ComboboxContent
+            collisionPadding={16}
+            className={`${popup} ${fade} max-h-(--available-height) min-w-(--anchor-width) overflow-auto`}
+        >
             {!onCreate && (
                 <ComboboxEmpty className="px-2 py-1.5 text-mute">
                     {search?.status === 'loading' ? 'Searching…' : 'Nothing matches.'}

@@ -40,7 +40,7 @@ export default function Users({ users, q, me }: Props) {
                 <PageSection title="Create Account" lead="Gets a generated password, shown here once.">
                     <NewAccount />
                     {password && (
-                        <div role="status" className="flex max-w-sm flex-col gap-2 border border-accent p-3">
+                        <div role="status" className="flex md:max-w-sm flex-col gap-2 border border-accent p-3">
                             <span>
                                 Password for <span className="font-semibold">{password.email}</span>. Copy it now: it
                                 isn't shown again.
@@ -119,14 +119,14 @@ function NewAccount() {
     const form = useForm({ name: '', email: '' });
     return (
         <form
-            className="flex items-start gap-3"
+            className="flex flex-wrap items-start gap-3"
             onSubmit={(e) => {
                 e.preventDefault();
                 if (!form.processing)
                     form.post('/admin/users', { preserveScroll: true, onSuccess: () => form.reset() });
             }}
         >
-            <div className="w-64">
+            <div className="w-full md:w-64">
                 <Field label="Email" error={form.errors.email}>
                     <TextInput
                         type="email"
@@ -135,12 +135,12 @@ function NewAccount() {
                     />
                 </Field>
             </div>
-            <div className="w-48">
+            <div className="w-full md:w-48">
                 <Field label="Name (optional)" error={form.errors.name}>
                     <TextInput value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
                 </Field>
             </div>
-            <Button type="submit" variant="primary" disabled={form.processing} className="mt-6">
+            <Button type="submit" variant="primary" disabled={form.processing} className="md:mt-6">
                 Create Account
             </Button>
         </form>

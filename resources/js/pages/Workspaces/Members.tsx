@@ -158,13 +158,13 @@ function AddMember({ at }: { at: string }) {
     const form = useForm({ email: '', role: 'member' });
     return (
         <form
-            className="flex items-start gap-3"
+            className="flex flex-wrap items-start gap-3"
             onSubmit={(e) => {
                 e.preventDefault();
                 if (!form.processing) form.post(at, { preserveScroll: true, onSuccess: () => form.reset() });
             }}
         >
-            <div className="w-64">
+            <div className="w-full md:w-64">
                 <Field label="Email" error={form.errors.email}>
                     <TextInput
                         type="email"

@@ -12,7 +12,7 @@ export default function Password({ hasPassword }: { hasPassword: boolean }) {
         <AppShell section={accountSection}>
             <PageBody>
                 <form
-                    className="flex max-w-sm flex-col gap-3"
+                    className="flex md:max-w-sm flex-col gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (form.processing) return;

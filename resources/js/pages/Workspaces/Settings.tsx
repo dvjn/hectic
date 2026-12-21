@@ -25,7 +25,7 @@ function Rename({ base, name }: { base: string; name: string }) {
     const form = useForm({ name });
     return (
         <form
-            className="flex items-end gap-3"
+            className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
                 e.preventDefault();
                 if (form.processing) return;
@@ -38,7 +38,7 @@ function Rename({ base, name }: { base: string; name: string }) {
                 });
             }}
         >
-            <div className="w-64">
+            <div className="w-full md:w-64">
                 <Field label="Name" error={form.errors.name}>
                     <TextInput value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
                 </Field>
@@ -65,13 +65,13 @@ function Delete({ base, name }: { base: string; name: string }) {
         >
             {sure ? (
                 <form
-                    className="flex items-start gap-3"
+                    className="flex flex-wrap items-start gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (!form.processing && form.data.name === name) form.delete(base);
                     }}
                 >
-                    <div className="w-64">
+                    <div className="w-full md:w-64">
                         <Field label="Type the workspace's name" error={form.errors.name}>
                             <TextInput
                                 autoFocus
@@ -85,12 +85,12 @@ function Delete({ base, name }: { base: string; name: string }) {
                         type="submit"
                         variant="danger"
                         disabled={form.processing || form.data.name !== name}
-                        className="mt-6"
+                        className="md:mt-6"
                     >
                         <Trash size={14} aria-hidden="true" />
                         Delete {name}
                     </Button>
-                    <Button variant="ghost" onClick={cancel} className="mt-6">
+                    <Button variant="ghost" onClick={cancel} className="md:mt-6">
                         Cancel
                     </Button>
                 </form>

@@ -38,7 +38,7 @@ function AskConsent({ app, redirectHost, local, request }: Consent) {
             title={`Connect ${app.name}`}
             lead="It will read and change work items as you, in every workspace you're in."
         >
-            <dl className="flex flex-col gap-2 border border-line p-3">
+            <dl className="flex flex-col gap-2 border border-line p-3 wrap-break-word">
                 <div className="flex items-center gap-2 font-semibold">
                     {app.logo && <img src={app.logo} alt="" className="size-6" />}
                     {app.name}
