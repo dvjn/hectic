@@ -97,6 +97,9 @@ type WorkItemEdit struct {
 	RemoveParent bool           `json:"remove_parent"`
 	Fields       map[string]any `json:"fields"`
 	View         string         `json:"view"`
+	// After and Before place a work item dropped in a view ordered by hand.
+	After  int64 `json:"after"`
+	Before int64 `json:"before"`
 }
 
 func Update(r *web.Request) *web.Response {
@@ -119,6 +122,9 @@ func Update(r *web.Request) *web.Response {
 	err = actions.UpdateWorkItem(ctx, s.Project, models.CurrentUser(r), item, actions.WorkItemEdit{
 		Title: in.Title, Description: in.Description, Tags: in.Tags, ParentID: in.ParentID, RemoveParent: in.RemoveParent, Fields: in.Fields,
 	})
+	if err == nil {
+		err = s.PlaceDropped(r, item, in.View, actions.Place{After: in.After, Before: in.Before})
+	}
 	if err != nil {
 		return scope.Fail(err)
 	}

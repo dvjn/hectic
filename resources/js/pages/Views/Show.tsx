@@ -18,6 +18,7 @@ import {
     type Drop,
     type Way,
     type Plan,
+    type Place,
     choices,
     type Board,
     type Create,
@@ -26,7 +27,7 @@ import {
 } from '@/components/views/shared';
 import { BoardView, DropDialog } from '@/components/views/Board';
 import { addMonths, CalendarView, monthLabel, type Calendar } from '@/components/views/Calendar';
-import { ListView, type Place } from '@/components/views/List';
+import { ListView } from '@/components/views/List';
 import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
 import { type Bar, barKey, barParams, FilterBar, queryString } from '@/components/views/FilterBar';
@@ -136,27 +137,36 @@ export default function Show({ view, schema, items, board, sections, paging, cal
         });
     };
 
-    const edit = (item: WorkItem, d: Drop) => {
+    const place = (item: WorkItem, at: Place) =>
+        router.put(
+            `${base}/items/${item.key}/position`,
+            { view: view.name, ...at },
+            { preserveScroll: true, onError: fail(`move ${item.key}`) },
+        );
+    const ordered = canEdit && (view.layout === 'backlog' || view.layout === 'board');
+
+    const edit = (item: WorkItem, d: Drop, at?: Place | null) => {
         const body: Record<string, Json> = { view: view.name };
         if (d.fields) body.fields = d.fields;
         if (d.parent_id !== undefined) body.parent_id = d.parent_id;
         if (Object.keys(body).length > 1) {
-            router.patch(`${base}/items/${item.key}`, body, {
-                preserveScroll: true,
-                onError: fail(`update ${item.key}`),
-            });
-        }
+            router.patch(
+                `${base}/items/${item.key}`,
+                { ...body, ...at },
+                { preserveScroll: true, onError: fail(`update ${item.key}`) },
+            );
+        } else if (at) place(item, at);
     };
 
-    const move = (item: WorkItem, d: Drop, { t, to }: Way) => {
+    const move = (item: WorkItem, d: Drop, { t, to }: Way, at?: Place | null) => {
         const names = moveForm(t, item);
         if (names.length > 0) {
-            setPending({ item, to, options: [t], names });
+            setPending({ item, to, options: [t], names, place: at });
             return;
         }
         router.post(
             `${base}/items/${item.key}/moves`,
-            { to, via: t.name, fields: d.fields ?? {}, view: view.name },
+            { to, via: t.name, fields: d.fields ?? {}, view: view.name, ...at },
             {
                 preserveScroll: true,
                 onError: fail(`move ${item.key} to ${statusLabel(schema, item.type, to)}`),
@@ -165,8 +175,8 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     };
 
     const run = (item: WorkItem, plan: Plan, way: Way | null) => {
-        if (way) move(item, plan.edit, way);
-        else edit(item, plan.edit);
+        if (way) move(item, plan.edit, way, plan.place);
+        else edit(item, plan.edit, plan.place);
     };
 
     const reschedule = (item: WorkItem, day: string) =>
@@ -175,14 +185,6 @@ export default function Show({ view, schema, items, board, sections, paging, cal
             { view: view.name, date: day },
             { preserveScroll: true, onError: fail(`move ${item.key}`) },
         );
-
-    const place = (item: WorkItem, at: Place) =>
-        router.put(
-            `${base}/items/${item.key}/position`,
-            { view: view.name, ...at },
-            { preserveScroll: true, onError: fail(`move ${item.key}`) },
-        );
-    const ordered = canEdit && view.layout === 'backlog' && !sections;
 
     const drop = (item: WorkItem, plan: Plan) => {
         const options = choices(plan);
@@ -272,6 +274,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         base={base}
                         waysInto={waysInto}
                         onDrop={drop}
+                        onPlace={ordered ? place : undefined}
                         create={create}
                         onCreate={(at) => start(at)}
                     />
@@ -286,8 +289,10 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         headings={view.sectionShow ?? []}
                         waysInto={waysInto}
                         onDrop={drop}
+                        onPlace={ordered ? place : undefined}
                         create={create}
                         onCreate={(at) => start(at)}
+                        ordered={view.layout === 'backlog'}
                     />
                 ) : (
                     <ListView

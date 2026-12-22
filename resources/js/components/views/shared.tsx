@@ -28,12 +28,61 @@ export interface Way {
 }
 
 // What dropping a card in a cell can do: set `edit`, and move through one of
-// `ways`, or keep the card's status when `keep` is set.
+// `ways`, or keep the card's status when `keep` is set; then put it at `place`
+// in the view's order.
 export interface Plan {
     edit: Drop;
     ways: Way[];
     keep: boolean;
+    place?: Place | null;
 }
+
+/** Where a moved work item went: after a work item, or, at the top, before one. */
+export type Place = { after: number } | { before: number };
+
+/** Where a dragged work item would land among a group's rows, which carry `data-place` with their id. */
+export interface Landing {
+    // The row the line shows at, and on which edge of it.
+    row: number;
+    edge: 'top' | 'bottom';
+    // Null when it lands where it already is.
+    place: Place | null;
+}
+
+// landing reads where the pointer is among the rows of the group being dragged over.
+export function landing(e: React.DragEvent<HTMLElement>, dragged: number): Landing | null {
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-place]')].map((el) => ({
+        id: Number(el.dataset.place),
+        middle: el.getBoundingClientRect().top + el.offsetHeight / 2,
+    }));
+    const from = all.findIndex((r) => r.id === dragged);
+    const rows = all.filter((r) => r.id !== dragged);
+    if (rows.length === 0) return null;
+    let at = rows.findIndex((r) => r.middle > e.clientY);
+    if (at < 0) at = rows.length;
+    const line =
+        at < rows.length
+            ? { row: rows[at].id, edge: 'top' as const }
+            : { row: rows[at - 1].id, edge: 'bottom' as const };
+    const place = at === from ? null : at > 0 ? { after: rows[at - 1].id } : { before: rows[0].id };
+    return { ...line, place };
+}
+
+// stepKey moves a work item a place within its group on Alt+Up or Alt+Down: the
+// place to put it, or null when the key isn't one or it's already at that end.
+export function stepKey(e: React.KeyboardEvent, ids: number[], id: number): Place | null {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return null;
+    e.preventDefault();
+    const i = ids.indexOf(id);
+    if (e.key === 'ArrowUp') return i > 0 ? { before: ids[i - 1] } : null;
+    return i >= 0 && i < ids.length - 1 ? { after: ids[i + 1] } : null;
+}
+
+// The line a landing shows on its row.
+export const landingLine = (l: Landing | null, id: number) =>
+    l?.row === id
+        ? `relative before:absolute before:inset-x-0 before:h-0.5 before:bg-accent ${l.edge === 'top' ? 'before:-top-px' : 'before:-bottom-px'}`
+        : '';
 
 // A drop's choices, in order: keeping the status (null), then each way.
 export const choices = (plan: Plan): (Way | null)[] => [...(plan.keep ? [null] : []), ...plan.ways];
