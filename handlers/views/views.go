@@ -236,7 +236,13 @@ type paging struct {
 func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, e extent) (*page, error) {
 	p := s.Config.Project
 	user := models.CurrentUser(r)
-	items, err := actions.FindWorkItems(r, s.Project, query, user)
+	var items []models.WorkItem
+	var err error
+	if view.Ordered() {
+		items, err = actions.FindWorkItemsInOrder(r, s.Project, query, user, view.Name)
+	} else {
+		items, err = actions.FindWorkItems(r, s.Project, query, user)
+	}
 	if err != nil {
 		return nil, err
 	}

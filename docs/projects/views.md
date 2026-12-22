@@ -59,7 +59,7 @@ plan = h.view {
 
 - `list`: rows, in `sort` order.
 - `board`: cards in columns, and in swimlanes if set. Cards in each column keep the order people drag them into.
-- `backlog`: a single list ordered by hand. New work items that match the query join at the bottom; work items that stop matching leave it.
+- `backlog`: a single list ordered by hand. Editors drag a row into place, or move the focused one with Alt+↑ and Alt+↓. New work items that match the query join at the bottom; work items that stop matching leave it, and come back to where they were. The order is the whole view's: a move while the filter bar narrows it puts the work item next to the rows it was dropped between.
 
 - `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
 

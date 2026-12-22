@@ -1,24 +1,77 @@
 import { router } from '@inertiajs/react';
 
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+
 import { focusRing } from '@/components/ui/styles';
-import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
+import { WorkItemNav, WorkItemNavItem, WorkItemOrder, WorkItemOrderItem } from '@/components/ui/work-item-nav';
 
 import type { Schema, WorkItem } from '@/types';
 
 import { attribute, Details, labelOf, RowLink, openRow } from './shared';
+
+/** Where a moved work item went: after a work item, or, at the top, before one. */
+export type Place = { after: number } | { before: number };
 
 export function ListView({
     schema,
     items,
     show,
     base,
+    onMove,
 }: {
     schema: Schema;
     items: WorkItem[];
     show: string[] | null;
     base: string;
+    /** Lets people put the rows in order. */
+    onMove?: (item: WorkItem, place: Place) => void;
 }) {
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
+    const ids = items.map((t) => String(t.id));
+    // The order on screen runs ahead of the server's until its answer arrives.
+    const [order, setOrder] = useState(ids);
+    const idsKey = ids.join(',');
+    useEffect(() => setOrder(idsKey ? idsKey.split(',') : []), [idsKey]);
+    const byId = new Map(items.map((t) => [String(t.id), t]));
+
+    const reorder = (next: string[]) => {
+        const moved = movedIn(order, next);
+        setOrder(next);
+        if (!moved) return;
+        const i = next.indexOf(moved);
+        onMove!(byId.get(moved)!, i > 0 ? { after: Number(next[i - 1]) } : { before: Number(next[1]) });
+    };
+
+    const rowProps = (t: WorkItem) => ({
+        key: t.id,
+        value: String(t.id),
+        render: <tr />,
+        onClick: (e: MouseEvent<HTMLElement>) => openRow(e, `${base}/items/${t.key}`),
+        onKeyDown: (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`),
+        className: `h-control cursor-pointer border-b border-line hover:bg-soft data-dragging:relative data-dragging:z-10 data-dragging:bg-bg data-dragging:shadow-md data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)] ${focusRing}`,
+    });
+    const cells = (t: WorkItem) => (
+        <>
+            <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
+            <td className="pr-4 max-md:py-1">
+                <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
+                <Details schema={schema} item={t} columns={columns} />
+            </td>
+            {columns.map((n) => (
+                <td key={n} className="pr-4 text-mute max-md:hidden">
+                    {attribute(schema, t, n)}
+                </td>
+            ))}
+        </>
+    );
+    const empty = items.length === 0 && (
+        <tr>
+            <td colSpan={columns.length + 2} className="px-4 py-8 text-mute">
+                No items match this view.
+            </td>
+        </tr>
+    );
+
     return (
         <table className="w-full border-collapse">
             <thead>
@@ -32,36 +85,45 @@ export function ListView({
                     ))}
                 </tr>
             </thead>
-            <WorkItemNav aria-label="Work Items" render={<tbody />}>
-                {items.length === 0 && (
-                    <tr>
-                        <td colSpan={columns.length + 2} className="px-4 py-8 text-mute">
-                            No items match this view.
-                        </td>
-                    </tr>
-                )}
-                {items.map((t) => (
-                    <WorkItemNavItem
-                        key={t.id}
-                        value={String(t.id)}
-                        render={<tr />}
-                        onClick={(e) => openRow(e, `${base}/items/${t.key}`)}
-                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
-                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
-                    >
-                        <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-                        <td className="pr-4 max-md:py-1">
-                            <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
-                            <Details schema={schema} item={t} columns={columns} />
-                        </td>
-                        {columns.map((n) => (
-                            <td key={n} className="pr-4 text-mute max-md:hidden">
-                                {attribute(schema, t, n)}
-                            </td>
-                        ))}
-                    </WorkItemNavItem>
-                ))}
-            </WorkItemNav>
+            {onMove ? (
+                <WorkItemOrder aria-label="Work Items" render={<tbody />} value={order} onValueChange={reorder}>
+                    {(state) => (
+                        <>
+                            {empty}
+                            {state.order.flatMap((id) => {
+                                const t = byId.get(id);
+                                if (!t) return [];
+                                const { key, ...props } = rowProps(t);
+                                return [
+                                    <WorkItemOrderItem key={key} {...props}>
+                                        {cells(t)}
+                                    </WorkItemOrderItem>,
+                                ];
+                            })}
+                        </>
+                    )}
+                </WorkItemOrder>
+            ) : (
+                <WorkItemNav aria-label="Work Items" render={<tbody />}>
+                    {empty}
+                    {items.map((t) => {
+                        const { key, ...props } = rowProps(t);
+                        return (
+                            <WorkItemNavItem key={key} {...props}>
+                                {cells(t)}
+                            </WorkItemNavItem>
+                        );
+                    })}
+                </WorkItemNav>
+            )}
         </table>
     );
+}
+
+// movedIn is the one key that moved between two orders of the same keys, or null if none did.
+function movedIn(before: string[], after: string[]): string | null {
+    const i = before.findIndex((k, j) => k !== after[j]);
+    if (i < 0) return null;
+    const without = (list: string[], k: string) => list.filter((x) => x !== k).join(',');
+    return without(before, after[i]) === without(after, after[i]) ? after[i] : before[i];
 }
