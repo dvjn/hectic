@@ -158,6 +158,9 @@ type View struct {
 	Line   int
 }
 
+// Ordered says the view's work items are in the order people give them.
+func (v *View) Ordered() bool { return v.Layout == BacklogLayout }
+
 // Filter is a quick filter: a named narrowing every view of the project offers
 // as a toggle in its filter bar.
 type Filter struct {
