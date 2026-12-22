@@ -25,6 +25,11 @@ import {
     groupPage,
     justDragged,
     AddButton,
+    landing,
+    landingLine,
+    stepKey,
+    type Landing,
+    type Place,
 } from './shared';
 
 // Which sections the viewer has collapsed, kept in this browser.
@@ -61,8 +66,10 @@ export function SectionsView({
     headings,
     waysInto,
     onDrop,
+    onPlace,
     create,
     onCreate,
+    ordered,
 }: {
     schema: Schema;
     items: WorkItem[];
@@ -73,8 +80,12 @@ export function SectionsView({
     headings: string[];
     waysInto: (item: WorkItem, statuses: string[]) => Way[];
     onDrop: (item: WorkItem, plan: Plan) => void;
+    /** Moves a work item a place within its group, from the keyboard; set where people order them. */
+    onPlace?: (item: WorkItem, place: Place) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
+    /** Rows are in an order people give them, so a drop lands where it's dropped. */
+    ordered: boolean;
 }) {
     const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
@@ -109,11 +120,13 @@ export function SectionsView({
     };
     const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
     const [over, setOver] = useState<number | null>(null);
+    const [land, setLand] = useState<Landing | null>(null);
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
     const span = columns.length + 2;
     const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
     const target = (to: number): Plan | null => {
-        if (!dragging || to === dragging.from) return null;
+        if (!dragging) return null;
+        if (to === dragging.from) return ordered ? { edit: {}, ways: [], keep: true } : null;
         const { item } = dragging;
         const s = sections[to];
         if (!s.drop && !s.statuses) return null;
@@ -151,19 +164,25 @@ export function SectionsView({
                     <tbody
                         key={s.label}
                         onDragOver={(e) => {
-                            if (!plan) return;
+                            if (!plan || !dragging) return;
                             e.preventDefault();
                             setOver(i);
+                            if (ordered) setLand(landing(e, dragging.item.id));
                         }}
                         onDragLeave={(e) => {
-                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                            setOver(null);
+                            setLand(null);
                         }}
                         onDrop={(e) => {
                             e.preventDefault();
+                            const at = ordered ? (landing(e, dragging?.item.id ?? 0)?.place ?? null) : null;
                             setOver(null);
-                            if (dragging && plan) onDrop(dragging.item, plan);
+                            setLand(null);
+                            if (!dragging || !plan) return;
+                            if (dragging.from !== i || at) onDrop(dragging.item, { ...plan, place: at });
                         }}
-                        className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
+                        className={`transition-opacity ${over === i && dragging?.from !== i ? 'bg-accent-soft' : ''} ${dragging && !plan ? 'opacity-40' : ''}`}
                     >
                         <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
@@ -236,11 +255,17 @@ export function SectionsView({
                                         onDragStart={() => setDragging({ item: t, from: i })}
                                         onDragEnd={() => {
                                             setDragging(null);
+                                            setLand(null);
                                             endDrag();
                                         }}
+                                        data-place={t.id}
                                         onClick={(e) => justDragged() || openRow(e, `${base}/items/${t.key}`)}
-                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
-                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') router.visit(`${base}/items/${t.key}`);
+                                            const at = onPlace && stepKey(e, rows, t.id);
+                                            if (at) onPlace(t, at);
+                                        }}
+                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${landingLine(over === i ? land : null, t.id)} ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
                                         <td className="pr-4 max-md:py-1">

@@ -7,10 +7,7 @@ import { WorkItemNav, WorkItemNavItem, WorkItemOrder, WorkItemOrderItem } from '
 
 import type { Schema, WorkItem } from '@/types';
 
-import { attribute, Details, labelOf, RowLink, openRow } from './shared';
-
-/** Where a moved work item went: after a work item, or, at the top, before one. */
-export type Place = { after: number } | { before: number };
+import { attribute, Details, labelOf, RowLink, openRow, type Place } from './shared';
 
 export function ListView({
     schema,

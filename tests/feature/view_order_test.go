@@ -17,8 +17,8 @@ import (
 	"app/tests"
 )
 
-// newOrdered is a project with two backlogs of open stories, one of them in
-// sections by area, and a list.
+// newOrdered is a project with a backlog of open stories, a backlog in
+// sections by area, a list and a board by status.
 func newOrdered(t *testing.T) paged {
 	t.Helper()
 	client := tests.New(t)
@@ -49,6 +49,7 @@ return h.project {
     plan = h.view { label = "Plan", layout = "backlog", query = { status = "todo" } },
     areas = h.view { label = "Areas", layout = "backlog", sections = "area" },
     list = h.view { label = "List", layout = "list" },
+    board = h.view { label = "Board", layout = "board", columns = "status" },
   },
 }`)
 	if err != nil {
@@ -206,6 +207,71 @@ func TestViewersCantMoveWorkItemsInABacklog(t *testing.T) {
 		PutJSON(fmt.Sprintf("%s/items/%d/position", p.base, s[1].Number), map[string]any{"view": "plan", "before": s[0].ID}).
 		AssertForbidden()
 	if got := p.ordered(t, "/views/plan"); got != "[Story 000 Story 001]" {
+		t.Fatalf("plan = %s", got)
+	}
+}
+
+// cell is the titles in a board's cell, in order.
+func (p paged) cell(t *testing.T, column int) string {
+	t.Helper()
+	res := p.client.ActingAs(p.user).Get(p.base + "/views/board").AssertOK()
+	titles := map[float64]string{}
+	for _, it := range res.Prop[[]any]("items") {
+		m := it.(map[string]any)
+		titles[m["id"].(float64)] = m["title"].(string)
+	}
+	var out []string
+	for _, id := range res.Prop[[]any](fmt.Sprintf("board.cells.0.%d.items", column)) {
+		out = append(out, titles[id.(float64)])
+	}
+	return fmt.Sprint(out)
+}
+
+func TestABoardKeepsTheOrderCardsAreMovedIntoInEachColumn(t *testing.T) {
+	p := newOrdered(t)
+	s := p.stories(t, 3, nil)
+	p.place(t, "board", s[2], nil, s[0]).AssertValid()
+	if got := p.cell(t, 0); got != "[Story 002 Story 000 Story 001]" {
+		t.Fatalf("to do = %s", got)
+	}
+}
+
+func TestADropInAnotherColumnLandsWhereItWasDropped(t *testing.T) {
+	p := newOrdered(t)
+	s := p.stories(t, 4, nil)
+	client := p.client.ActingAs(p.user)
+	for _, item := range s[:2] {
+		client.PostJSON(fmt.Sprintf("%s/items/%d/moves", p.base, item.Number), map[string]any{"to": "done", "view": "board"}).AssertValid()
+	}
+	if got := p.cell(t, 1); got != "[Story 000 Story 001]" {
+		t.Fatalf("done = %s", got)
+	}
+
+	client.PostJSON(fmt.Sprintf("%s/items/%d/moves", p.base, s[3].Number),
+		map[string]any{"to": "done", "view": "board", "before": s[0].ID}).AssertValid()
+	client.PostJSON(fmt.Sprintf("%s/items/%d/moves", p.base, s[2].Number),
+		map[string]any{"to": "done", "view": "board", "after": s[3].ID}).AssertValid()
+	if got := p.cell(t, 1); got != "[Story 003 Story 002 Story 000 Story 001]" {
+		t.Fatalf("done = %s", got)
+	}
+}
+
+func TestADropInAnotherSectionLandsWhereItWasDropped(t *testing.T) {
+	p := newOrdered(t)
+	s := p.stories(t, 3, func(i int) map[string]any { return map[string]any{"area": []string{"api", "web", "web"}[i]} })
+	p.client.ActingAs(p.user).PatchJSON(fmt.Sprintf("%s/items/%d", p.base, s[0].Number),
+		map[string]any{"fields": map[string]any{"area": "web"}, "view": "areas", "after": s[1].ID}).AssertValid()
+	if got := p.ordered(t, "/views/areas"); got != "[Story 001 Story 000 Story 002]" {
+		t.Fatalf("areas = %s", got)
+	}
+}
+
+func TestADropThatLeavesTheViewStillSaves(t *testing.T) {
+	p := newOrdered(t)
+	s := p.stories(t, 2, nil)
+	p.client.ActingAs(p.user).PostJSON(fmt.Sprintf("%s/items/%d/moves", p.base, s[1].Number),
+		map[string]any{"to": "done", "view": "plan", "before": s[0].ID}).AssertValid()
+	if got := p.ordered(t, "/views/plan"); got != "[Story 000]" {
 		t.Fatalf("plan = %s", got)
 	}
 }

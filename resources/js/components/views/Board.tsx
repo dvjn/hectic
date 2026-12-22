@@ -26,6 +26,11 @@ import {
     justDragged,
     AddButton,
     groupPage,
+    landing,
+    landingLine,
+    stepKey,
+    type Landing,
+    type Place,
 } from './shared';
 
 export function BoardView({
@@ -36,6 +41,7 @@ export function BoardView({
     base,
     waysInto,
     onDrop,
+    onPlace,
     create,
     onCreate,
 }: {
@@ -46,6 +52,8 @@ export function BoardView({
     base: string;
     waysInto: (item: WorkItem, statuses: string[]) => Way[];
     onDrop: (item: WorkItem, plan: Plan) => void;
+    /** Moves a work item a place within its group, from the keyboard; set where people order them. */
+    onPlace?: (item: WorkItem, place: Place) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
@@ -53,6 +61,7 @@ export function BoardView({
     const byId = new Map(items.map((t) => [t.id, t]));
     const [dragging, setDragging] = useState<{ item: WorkItem; lane: number; column: number } | null>(null);
     const [over, setOver] = useState<string | null>(null);
+    const [land, setLand] = useState<Landing | null>(null);
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const toggle = (label: string) =>
         setCollapsed((prev) => {
@@ -100,6 +109,7 @@ export function BoardView({
     const target = (lane: number, column: number): Plan | null => {
         if (!dragging) return null;
         const { item } = dragging;
+        if (lane === dragging.lane && column === dragging.column) return { edit: {}, ways: [], keep: true };
         const col = board.columns[column];
         const row = board.lanes[lane];
         const edit: Drop = {};
@@ -191,19 +201,26 @@ export function BoardView({
                                 <section
                                     key={j}
                                     onDragOver={(e) => {
-                                        if (!d) return;
+                                        if (!d || !dragging) return;
                                         e.preventDefault();
                                         setOver(id);
+                                        setLand(landing(e, dragging.item.id));
                                     }}
                                     onDragLeave={(e) => {
-                                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                                        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                                        setOver(null);
+                                        setLand(null);
                                     }}
                                     onDrop={(e) => {
                                         e.preventDefault();
+                                        const at = landing(e, dragging?.item.id ?? 0)?.place ?? null;
                                         setOver(null);
-                                        if (dragging && d) onDrop(dragging.item, d);
+                                        setLand(null);
+                                        if (!dragging || !d) return;
+                                        const home = dragging.lane === i && dragging.column === j;
+                                        if (!home || at) onDrop(dragging.item, { ...d, place: at });
                                     }}
-                                    className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${over === id ? 'bg-accent-soft' : ''} ${dragging && !d ? 'opacity-40' : ''}`}
+                                    className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${over === id && !(dragging?.lane === i && dragging.column === j) ? 'bg-accent-soft' : ''} ${dragging && !d ? 'opacity-40' : ''}`}
                                 >
                                     {cards.map((workItemId) => {
                                         const t = byId.get(workItemId);
@@ -215,12 +232,18 @@ export function BoardView({
                                                 render={<Link href={`${base}/items/${t.key}`} />}
                                                 draggable={canEdit}
                                                 onClick={(e) => justDragged() && e.preventDefault()}
+                                                onKeyDown={(e) => {
+                                                    const at = onPlace && stepKey(e, cards, t.id);
+                                                    if (at) onPlace(t, at);
+                                                }}
                                                 onDragStart={() => setDragging({ item: t, lane: i, column: j })}
                                                 onDragEnd={() => {
                                                     setDragging(null);
+                                                    setLand(null);
                                                     endDrag();
                                                 }}
-                                                className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${focusRing}`}
+                                                data-place={t.id}
+                                                className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${landingLine(over === id ? land : null, t.id)} ${focusRing}`}
                                             >
                                                 <span className="flex items-center gap-2 text-meta text-mute">
                                                     <span>{t.key}</span>

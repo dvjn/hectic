@@ -169,6 +169,8 @@ export interface PendingMove {
     to: string;
     options: Transition[];
     names: string[];
+    // Where the work item goes in the view's order, when it was dropped there.
+    place?: { after: number } | { before: number } | null;
 }
 
 export function MoveDialog({
@@ -213,7 +215,7 @@ export function MoveDialog({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!move || form.processing) return;
-        form.transform((d) => ({ ...d, via: transition?.name ?? '', fields }));
+        form.transform((d) => ({ ...d, via: transition?.name ?? '', fields, ...move.place }));
         form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });
     };
 
