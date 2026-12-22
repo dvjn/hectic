@@ -19,6 +19,9 @@ type Move struct {
 	Tags        *[]string      `json:"tags"`
 	Fields      map[string]any `json:"fields"`
 	View        string         `json:"view"`
+	// After and Before place a work item dropped in a view ordered by hand.
+	After  int64 `json:"after"`
+	Before int64 `json:"before"`
 }
 
 func Store(r *web.Request) *web.Response {
@@ -45,6 +48,9 @@ func Store(r *web.Request) *web.Response {
 	err = actions.TransitionWorkItem(ctx, s.Project, models.CurrentUser(r), item, actions.Move{
 		To: in.To, Via: in.Via, Comment: in.Comment, Description: in.Description, Tags: in.Tags, Fields: in.Fields,
 	})
+	if err == nil {
+		err = s.PlaceDropped(r, item, in.View, actions.Place{After: in.After, Before: in.Before})
+	}
 	if err != nil {
 		return scope.Fail(err)
 	}
