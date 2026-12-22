@@ -8,7 +8,7 @@ import { AppShell } from '@/layouts/AppShell';
 import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/components/schema';
 import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove } from '@/components/WorkItemDialogs';
 
-import { useKeys } from '@/components/keys';
+import { alt, useKeys } from '@/components/keys';
 import { rememberView } from '@/components/lastView';
 import { Button, IconButton } from '@/components/ui/button';
 
@@ -26,7 +26,7 @@ import {
 } from '@/components/views/shared';
 import { BoardView, DropDialog } from '@/components/views/Board';
 import { addMonths, CalendarView, monthLabel, type Calendar } from '@/components/views/Calendar';
-import { ListView } from '@/components/views/List';
+import { ListView, type Place } from '@/components/views/List';
 import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
 import { type Bar, barKey, barParams, FilterBar, queryString } from '@/components/views/FilterBar';
@@ -176,6 +176,14 @@ export default function Show({ view, schema, items, board, sections, paging, cal
             { preserveScroll: true, onError: fail(`move ${item.key}`) },
         );
 
+    const place = (item: WorkItem, at: Place) =>
+        router.put(
+            `${base}/items/${item.key}/position`,
+            { view: view.name, ...at },
+            { preserveScroll: true, onError: fail(`move ${item.key}`) },
+        );
+    const ordered = canEdit && view.layout === 'backlog' && !sections;
+
     const drop = (item: WorkItem, plan: Plan) => {
         const options = choices(plan);
         if (options.length === 1) run(item, plan, options[0]);
@@ -234,6 +242,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                 barKey,
                 ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
                 ...(calendar ? [['T', 'today'] as [string, string]] : []),
+                ...(ordered ? [[`${alt} ↑↓`, 'move'] as [string, string]] : []),
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >
@@ -281,7 +290,13 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         onCreate={(at) => start(at)}
                     />
                 ) : (
-                    <ListView schema={schema} items={items} show={view.show} base={base} />
+                    <ListView
+                        schema={schema}
+                        items={items}
+                        show={view.show}
+                        base={base}
+                        onMove={ordered ? place : undefined}
+                    />
                 )}
                 {paging && !calendar && <MoreRows paging={paging} only={['items', 'paging']} />}
             </div>
