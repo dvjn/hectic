@@ -4,8 +4,8 @@
 lockfile_mode = "merge"
 
 [tools]
-air = "1.67.4"
-"github:laravel/cli-releases" = "0.3.0"
+air = "1.68.0"
+"github:laravel/cli-releases" = "v0.5.5"
 go = "1.27.5"
 node = "24.23.0"
 zig = "0.17.1"
