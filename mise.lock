@@ -3,96 +3,97 @@
 lockfile_version = 3
 
 [[tools.air]]
-version = "1.67.4"
+version = "1.68.0"
 backend = "aqua:air-verse/air"
-specifiers = ["1.67.4"]
+specifiers = ["1.68.0"]
 
 [tools.air."platforms.linux-arm64"]
-checksum = "sha256:3b138e3cc01c6f1f077f555baa1db45215c02f1aa57db8ab0b5b082a76a45743"
+checksum = "sha256:e80e0b8ae990d9ecc99b257f5f1d114b69b7f0544e0e453ba077259f81a0aa70"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980607"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105669"
 
 [tools.air."platforms.linux-arm64-musl"]
-checksum = "sha256:3b138e3cc01c6f1f077f555baa1db45215c02f1aa57db8ab0b5b082a76a45743"
+checksum = "sha256:e80e0b8ae990d9ecc99b257f5f1d114b69b7f0544e0e453ba077259f81a0aa70"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980607"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105669"
 
 [tools.air."platforms.linux-x64"]
-checksum = "sha256:c8cc405210e557e2681275688ce700441eac53db9fb42bb58764874ee9aa783d"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980662"
+checksum = "sha256:48e08ed1e485a28d0769c4711e2d9db48c2bc64fea9fff4be8c2b6ef99112e31"
+checksum_source = "mise-versions"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105667"
 
 [tools.air."platforms.linux-x64-musl"]
-checksum = "sha256:c8cc405210e557e2681275688ce700441eac53db9fb42bb58764874ee9aa783d"
+checksum = "sha256:48e08ed1e485a28d0769c4711e2d9db48c2bc64fea9fff4be8c2b6ef99112e31"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980662"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105667"
 
 [tools.air."platforms.macos-arm64"]
-checksum = "sha256:377e3f6ad87dc27a1fe665a78229c619188cf70d05ddc24d62ba065ee0824934"
+checksum = "sha256:1570469e8b5ec9f9b5a3540f793bae2689f819d3f6c6780c3578fee34a688560"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980659"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105916"
 
 [tools.air."platforms.macos-x64"]
-checksum = "sha256:a6eccc0afea79497d74edb2f0fc603fd518ac9825a83e487d9e419ee5786035c"
+checksum = "sha256:b4f183db9db17038c4ac7b83c5205e283b4c8ee6048edbd3d07df7dbd12e3855"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980660"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105939"
 
 [tools.air."platforms.windows-x64"]
-checksum = "sha256:c35dbd568cff98055cc382d003bfda06bcdae82389568fb5e60ce5da278fa79d"
+checksum = "sha256:f5b4a645b9c5a7656474fa7455dde62964861583616485f74cd00a4f2417eb19"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980604"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105668"
 
 [[tools."github:laravel/cli-releases"]]
-version = "0.3.0"
+version = "0.5.5"
 backend = "github:laravel/cli-releases"
-specifiers = ["0.3.0"]
+specifiers = ["v0.5.5"]
 
 [tools."github:laravel/cli-releases"."platforms.linux-arm64"]
-checksum = "sha256:005faf367ee41acd30b39bf7e86654fa37474c67ad662ec86392e48932840525"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-aarch64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222209"
+checksum = "sha256:9702339a0ba6d5548e7a4b19db1e29a75d27da703932ba3359dc85dcbc9cf6aa"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870679997"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.linux-arm64-musl"]
-checksum = "sha256:005faf367ee41acd30b39bf7e86654fa37474c67ad662ec86392e48932840525"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-aarch64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222209"
+checksum = "sha256:9702339a0ba6d5548e7a4b19db1e29a75d27da703932ba3359dc85dcbc9cf6aa"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870679997"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.linux-x64"]
-checksum = "sha256:b9271c4f929a24875c915681fe0d004139e004d4d4ade95c743569066b98ce69"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-x86_64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222299"
+checksum = "sha256:d0c3a526a409e2e078c12a26f1d8df258bd4a59d35dba0bd09b63119b80d1e60"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870680045"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.linux-x64-musl"]
-checksum = "sha256:6abf1302207c3dfecab6f2c9d22beb142792c2ced6d85f69659b4305a37ded31"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-x86_64-unknown-linux-musl.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222344"
+checksum = "sha256:96d6113022347353a102fea8f9e5956b684f622db369e70a107095da75784088"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-unknown-linux-musl.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870680064"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.macos-arm64"]
-checksum = "sha256:5611cc5afbf8270480443ca2820927b683d0f2e656bd87774e8ee987a1dfd24d"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-aarch64-apple-darwin.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222177"
+checksum = "sha256:684a6b83950a8806856b842f44c868ce6c011918049f7c037e2a87289659488a"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870679956"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.macos-x64"]
-checksum = "sha256:25bbb13d242587d14ba32525305dd1b5ddf9f8804a6a0605f51676c3a27a6d61"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-x86_64-apple-darwin.tar.xz"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222231"
+checksum = "sha256:ac671c447b397fe6f16e66a59d94ce5bf4d7f613a11a512fbe16c9e31081a20e"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870680031"
 provenance = "github-attestations"
 
 [tools."github:laravel/cli-releases"."platforms.windows-x64"]
-checksum = "sha256:701de5305a3f633240cedd51cc59b201abba891e51d7e4aae10f41c49dc44034"
-url = "https://github.com/laravel/cli-releases/releases/download/v0.3.0/laravel-cli-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/817222295"
+checksum = "sha256:36c0f9080e85780baac1eafa9236b942c7b9691e458d212af054eea7f1b81097"
+url = "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/laravel/cli-releases/releases/assets/870680036"
 provenance = "github-attestations"
 
 [[tools.go]]
