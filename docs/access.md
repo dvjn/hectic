@@ -16,6 +16,8 @@ An install with no SSO at all shows one form, email and password.
 
 The first account is an instance admin. On an install without its own provider, the first visit creates it; with one, the first person the provider signs in gets it.
 
+Each account has a handle, which project configs use to name people (in queries, defaults and functions). Changing it under **Account** leaves configs naming the old one, which then finds no one; the page lists the projects you can open whose configs still do.
+
 ## Instance Admins
 
 Instance admins manage the install's accounts under **Admin → Users**: create one, which shows a generated password once, reset a password, suspend or restore an account, and make others admins. Only instance admins create accounts. From a shell, the same is:

@@ -1,13 +1,16 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"app/actions"
 	"app/database/factories"
 	"app/models"
 	"app/tests"
@@ -97,4 +100,30 @@ func TestPeopleEditTheirProfileAndPassword(t *testing.T) {
 
 	client.Post("/logout", nil)
 	client.Post("/login", url.Values{"email": {user.Email}, "password": {"battery staple"}}).AssertAuthenticated()
+}
+
+func TestChangingAHandleListsTheProjectsWhoseConfigsStillNameIt(t *testing.T) {
+	tm := newTeam(t)
+	c := tm.client
+	ctx := c.Context()
+	naming := func(key string) string {
+		return strings.Replace(actions.StarterConfig(key, key), `label = "Task"`, fmt.Sprintf(`label = %q`, tm.member.Handle), 1)
+	}
+	for _, key := range []string{"OPEN", "HID"} {
+		if _, err := actions.CreateProject(ctx, tm.workspace, &tm.creator, naming(key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.ActingAs(&tm.creator).Patch(tm.base+"/HID/access", url.Values{"restricted": {"true"}}).AssertValid()
+
+	c.ActingAs(&tm.member).From("/account").Patch("/account", url.Values{"name": {"M"}, "handle": {tm.member.Handle}}).
+		AssertValid().AssertDontSee(`"renamed"`)
+
+	c.ActingAs(&tm.member).From("/account").Patch("/account", url.Values{"name": {"M"}, "handle": {"renamed"}}).AssertFlash(
+		"renamed", map[string]any{
+			"old": tm.member.Handle,
+			"projects": []map[string]any{
+				{"workspace": "Team", "slug": tm.workspace.Slug, "key": "OPEN", "name": "OPEN", "maintains": false},
+			},
+		})
 }

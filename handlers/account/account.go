@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/scope"
 	"app/models"
 )
@@ -39,9 +40,20 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)
+	old := user.Handle
 	user.Name, user.Handle = form.Name, form.Handle
 	if err := model.Save(r, user); err != nil {
 		return web.Fail(err)
+	}
+	if old != user.Handle {
+		// Configs name people by handle, so the old one now finds no one.
+		naming, err := actions.ProjectsNaming(r, user, old)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if len(naming) > 0 {
+			inertia.Flash(r, "renamed", map[string]any{"old": old, "projects": naming})
+		}
 	}
 	return web.Back()
 }
