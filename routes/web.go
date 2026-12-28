@@ -36,6 +36,7 @@ import (
 	"app/handlers/workitemcommands"
 	"app/handlers/workitemdates"
 	"app/handlers/workitemmoves"
+	"app/handlers/workitempositions"
 	"app/handlers/workitems"
 	"app/handlers/workspacemembers"
 	"app/handlers/workspacememberships"
@@ -127,6 +128,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/w/{workspace}/{project}/items/{item}", workitems.Destroy)
 		route.Post("/w/{workspace}/{project}/items/{item}/moves", workitemmoves.Store)
 		route.Put("/w/{workspace}/{project}/items/{item}/date", workitemdates.Update)
+		route.Put("/w/{workspace}/{project}/items/{item}/position", workitempositions.Update)
 		route.Post("/w/{workspace}/{project}/items/{item}/commands", workitemcommands.Store)
 	})
 
