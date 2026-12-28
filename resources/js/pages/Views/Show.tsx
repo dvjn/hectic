@@ -161,7 +161,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const move = (item: WorkItem, d: Drop, { t, to }: Way, at?: Place | null) => {
         const names = moveForm(t, item);
         if (names.length > 0) {
-            setPending({ item, to, options: [t], names, place: at });
+            setPending({ item, to, options: [t], names, place: at, fields: d.fields });
             return;
         }
         router.post(
@@ -274,7 +274,6 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         base={base}
                         waysInto={waysInto}
                         onDrop={drop}
-                        onPlace={ordered ? place : undefined}
                         create={create}
                         onCreate={(at) => start(at)}
                     />
@@ -289,7 +288,6 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         headings={view.sectionShow ?? []}
                         waysInto={waysInto}
                         onDrop={drop}
-                        onPlace={ordered ? place : undefined}
                         create={create}
                         onCreate={(at) => start(at)}
                         ordered={view.layout === 'backlog'}

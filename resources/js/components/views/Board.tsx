@@ -26,12 +26,21 @@ import {
     justDragged,
     AddButton,
     groupPage,
+    dropTarget,
     landing,
     landingLine,
-    stepKey,
+    usePickUp,
     type Landing,
     type Place,
 } from './shared';
+
+// A card on the move, and the cell it's from, as `lane:column`.
+interface Moving {
+    item: WorkItem;
+    cell: string;
+}
+
+const cellOf = (cell: string) => cell.split(':').map(Number);
 
 export function BoardView({
     schema,
@@ -41,7 +50,6 @@ export function BoardView({
     base,
     waysInto,
     onDrop,
-    onPlace,
     create,
     onCreate,
 }: {
@@ -52,14 +60,12 @@ export function BoardView({
     base: string;
     waysInto: (item: WorkItem, statuses: string[]) => Way[];
     onDrop: (item: WorkItem, plan: Plan) => void;
-    /** Moves a work item a place within its group, from the keyboard; set where people order them. */
-    onPlace?: (item: WorkItem, place: Place) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
 }) {
     const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
-    const [dragging, setDragging] = useState<{ item: WorkItem; lane: number; column: number } | null>(null);
+    const [dragging, setDragging] = useState<Moving | null>(null);
     const [over, setOver] = useState<string | null>(null);
     const [land, setLand] = useState<Landing | null>(null);
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -105,23 +111,24 @@ export function BoardView({
     const gridClass =
         'grid grid-cols-[repeat(var(--columns),minmax(14rem,24rem))] max-md:grid-cols-[repeat(var(--columns),17rem)]';
 
-    // What dropping the dragged card in a cell can do, or null if it can't go there.
-    const target = (lane: number, column: number): Plan | null => {
-        if (!dragging) return null;
-        const { item } = dragging;
-        if (lane === dragging.lane && column === dragging.column) return { edit: {}, ways: [], keep: true };
+    // What dropping a moving card in a cell can do, or null if it can't go there.
+    const target = (cell: string, moving: Moving | null): Plan | null => {
+        if (!moving) return null;
+        const { item } = moving;
+        const [lane, column] = cellOf(cell);
+        const [fromLane, fromColumn] = cellOf(moving.cell);
         const col = board.columns[column];
         const row = board.lanes[lane];
         const edit: Drop = {};
-        if (column !== dragging.column && col.drop) Object.assign(edit, col.drop);
-        if (lane !== dragging.lane && row.drop) {
+        if (column !== fromColumn && col.drop) Object.assign(edit, col.drop);
+        if (lane !== fromLane && row.drop) {
             edit.fields = { ...edit.fields, ...row.drop.fields };
             if (row.drop.parent_id !== undefined) edit.parent_id = row.drop.parent_id;
         }
         // The statuses the card may end in: the column's, narrowed by the lane's
         // when the card changes lane.
         let statuses = col.statuses;
-        if (lane !== dragging.lane && row.statuses) {
+        if (lane !== fromLane && row.statuses) {
             statuses = statuses ? statuses.filter((st) => row.statuses!.includes(st)) : row.statuses;
         }
         const keep = !statuses || statuses.includes(item.status);
@@ -134,6 +141,35 @@ export function BoardView({
         if (!keep && ways.length === 0) return null;
         return { edit, ways, keep };
     };
+    const dropIn = (moving: Moving, cell: string, at: Place | null) => {
+        const plan = target(cell, moving);
+        // In its own cell it may only change place, or take another of the column's statuses.
+        if (!plan || (cell === moving.cell && !at && !plan.ways.length)) return false;
+        onDrop(moving.item, { ...plan, place: at });
+        return true;
+    };
+    const pick = usePickUp<string>({
+        enabled: canEdit,
+        ordered: true,
+        items,
+        rows: (cell) => {
+            const [i, j] = cellOf(cell);
+            return collapsed.has(board.lanes[i].label) ? [] : cardsIn(i, j);
+        },
+        label: (cell) => {
+            const [i, j] = cellOf(cell);
+            return board.swimlanes ? `${board.columns[j].label}, ${board.lanes[i].label}` : board.columns[j].label;
+        },
+        accepts: (item, home, cell) => target(cell, { item, cell: home }) !== null,
+        beside: (cell, step, axis) => {
+            const [i, j] = cellOf(cell);
+            return axis === 'x' && board.columns[j + step] ? `${i}:${j + step}` : null;
+        },
+        drop: (item, home, cell, at) => dropIn({ item, cell: home }, cell, at),
+    });
+    const moving = dragging ?? (pick.held && { item: pick.held.item, cell: pick.held.home });
+    const overCell = pick.held ? pick.held.group : over;
+    const landed = pick.held ? pick.land : land;
 
     const creatable = (i: number, j: number) =>
         !!create && holds(board.columns[j].statuses, create.initial) && holds(board.lanes[i].statuses, create.initial);
@@ -194,7 +230,7 @@ export function BoardView({
                     <div className={`-mb-px ${gridClass}`} style={grid} hidden={collapsed.has(lane.label)}>
                         {board.columns.map((_, j) => {
                             const id = `${i}:${j}`;
-                            const d = target(i, j);
+                            const d = target(id, moving);
                             const cards = cardsIn(i, j);
                             const left = board.cells[i][j].count - cards.length;
                             return (
@@ -216,11 +252,9 @@ export function BoardView({
                                         const at = landing(e, dragging?.item.id ?? 0)?.place ?? null;
                                         setOver(null);
                                         setLand(null);
-                                        if (!dragging || !d) return;
-                                        const home = dragging.lane === i && dragging.column === j;
-                                        if (!home || at) onDrop(dragging.item, { ...d, place: at });
+                                        if (dragging) dropIn(dragging, id, at);
                                     }}
-                                    className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${over === id && !(dragging?.lane === i && dragging.column === j) ? 'bg-accent-soft' : ''} ${dragging && !d ? 'opacity-40' : ''}`}
+                                    className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${overCell === id && moving?.cell !== id ? dropTarget : ''} ${moving && !d ? 'opacity-40' : ''}`}
                                 >
                                     {cards.map((workItemId) => {
                                         const t = byId.get(workItemId);
@@ -232,18 +266,20 @@ export function BoardView({
                                                 render={<Link href={`${base}/items/${t.key}`} />}
                                                 draggable={canEdit}
                                                 onClick={(e) => justDragged() && e.preventDefault()}
-                                                onKeyDown={(e) => {
-                                                    const at = onPlace && stepKey(e, cards, t.id);
-                                                    if (at) onPlace(t, at);
+                                                onKeyDown={(e) => pick.keyDown(e, t, id)}
+                                                onBlur={pick.cancel}
+                                                onDragStart={() => {
+                                                    pick.cancel();
+                                                    setDragging({ item: t, cell: id });
                                                 }}
-                                                onDragStart={() => setDragging({ item: t, lane: i, column: j })}
                                                 onDragEnd={() => {
                                                     setDragging(null);
                                                     setLand(null);
                                                     endDrag();
                                                 }}
                                                 data-place={t.id}
-                                                className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft ${landingLine(over === id ? land : null, t.id)} ${focusRing}`}
+                                                data-moving={pick.held?.item.id === t.id ? '' : undefined}
+                                                className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft data-moving:bg-accent-soft ${landingLine(overCell === id ? landed : null, t.id)} ${focusRing}`}
                                             >
                                                 <span className="flex items-center gap-2 text-meta text-mute">
                                                     <span>{t.key}</span>
