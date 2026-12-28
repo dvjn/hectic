@@ -13,6 +13,9 @@ import (
 )
 
 func Edit(r *web.Request) *web.Response {
+	if off := scope.WithoutPasswords(r); off != nil {
+		return off
+	}
 	if err := scope.Outside(r); err != nil {
 		return web.Fail(err)
 	}
@@ -41,6 +44,9 @@ func (f *NewPassword) Rules(r *web.Request) (validation.Rules, error) {
 // Update changes the signed-in account's password, which signs it out on
 // its other devices.
 func Update(r *web.Request) *web.Response {
+	if off := scope.WithoutPasswords(r); off != nil {
+		return off
+	}
 	form, err := r.Validate[NewPassword]()
 	if err != nil {
 		return web.Fail(err)

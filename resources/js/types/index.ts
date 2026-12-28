@@ -115,6 +115,8 @@ export interface SharedProps {
     /** The first workspaces the user belongs to, for the switcher; `more` says the list goes on. */
     workspaces?: { items: { name: string; slug: string }[]; more: boolean };
     errors: Record<string, string>;
+    /** Whether the install has passwords on, for a signed-in user. */
+    passwords?: boolean;
     [key: string]: unknown;
 }
 
