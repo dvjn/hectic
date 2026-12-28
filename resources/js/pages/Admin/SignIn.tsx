@@ -50,11 +50,7 @@ export default function SignIn({ passwords, mailer }: Props) {
                         {mailer === 'log' && (
                             <p className="flex gap-2 text-danger">
                                 <TriangleAlert size={14} aria-hidden="true" className="mt-1 flex-none" />
-                                <span>
-                                    Email isn’t set up (<code className="font-mono">MAIL_MAILER=log</code>), so codes
-                                    are only written to the log.{' '}
-                                    <code className="font-mono">hectic users:code EMAIL</code> prints one.
-                                </span>
+                                <span>Email hasn’t been set up, so codes will only be logged.</span>
                             </p>
                         )}
                         <div>
