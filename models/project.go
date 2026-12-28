@@ -15,11 +15,10 @@ type Project struct {
 	Key           string `json:"key"`
 	Name          string `json:"name"`
 	ConfigVersion int    `json:"config_version"`
-	// NextWorkItemNumber is the number the project's next work item gets.
-	NextWorkItemNumber int `json:"next_work_item_number" db:",default"`
-	// NextTypeNumbers is the number the next work item of each type with a key of
-	// its own gets, by that key.
-	NextTypeNumbers db.JSON[map[string]int] `json:"next_type_numbers" db:",default"`
+	// NextNumbers is the number the next work item numbered under each key
+	// gets, for every key the project has numbered under. A key keeps its
+	// counter after it goes out of use, so its numbers are never given twice.
+	NextNumbers db.JSON[map[string]int] `json:"next_numbers" db:",default"`
 	// Restricted projects are open only to their members and the workspace's
 	// admins.
 	Restricted bool      `json:"restricted"`

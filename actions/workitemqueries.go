@@ -256,7 +256,7 @@ func condition(ctx context.Context, project *models.Project, resolve func(string
 	if c.Op == "contains" {
 		text, _ := c.Values[0].(string)
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
-		return "(title ilike ? or coalesce(nullif(prefix, ''), ?) || '-' || number ilike ?)", []any{like, project.Key, like}, nil
+		return "(title ilike ? or prefix || '-' || number ilike ?)", []any{like, like}, nil
 	}
 	col, err := resolve(c.Key)
 	if err != nil {
@@ -323,7 +323,7 @@ func (col column) equals(v any) (string, []any) {
 func columnFor(p *engine.Project, key string) (column, error) {
 	switch key {
 	case "key":
-		return column{expr: "(case when prefix = '' then ? else prefix end) || '-' || number", args: []any{p.Key}, kind: "text"}, nil
+		return column{expr: "prefix || '-' || number", kind: "text"}, nil
 	case "title", "type", "status":
 		return column{expr: key, kind: "text"}, nil
 	case "tags":
@@ -391,7 +391,7 @@ func sqlValue(ctx context.Context, project *models.Project, col column, v any, v
 		case "user":
 			return idOf(ctx, model.Query[models.User]().WhereEq("handle", x))
 		case "work_item":
-			prefix, number, ok := ParseKey(project, x)
+			prefix, number, ok := ParseKey(x)
 			if !ok {
 				return int64(0), nil
 			}
@@ -413,9 +413,8 @@ func idOf[T any](ctx context.Context, q *model.Builder[T]) (any, error) {
 	return ids[0], nil
 }
 
-// ParseKey reads one of the project's work item keys: its prefix as work items store
-// it (empty for the project's own) and its number.
-func ParseKey(project *models.Project, key string) (string, int, bool) {
+// ParseKey reads a work item key: its prefix and its number.
+func ParseKey(key string) (string, int, bool) {
 	i := strings.LastIndex(key, "-")
 	if i <= 0 {
 		return "", 0, false
@@ -424,16 +423,12 @@ func ParseKey(project *models.Project, key string) (string, int, bool) {
 	if err != nil || n < 1 {
 		return "", 0, false
 	}
-	prefix := key[:i]
-	if prefix == project.Key {
-		prefix = ""
-	}
-	return prefix, n, true
+	return key[:i], n, true
 }
 
 // FindWorkItemByKey is the project's work item with this key, or sql.ErrNoRows.
 func FindWorkItemByKey(ctx context.Context, project *models.Project, key string) (models.WorkItem, error) {
-	prefix, n, ok := ParseKey(project, key)
+	prefix, n, ok := ParseKey(key)
 	if !ok {
 		return models.WorkItem{}, sql.ErrNoRows
 	}
