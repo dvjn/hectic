@@ -94,8 +94,8 @@ export function CommandPalette({
                     <CommandStatus className="sr-only">
                         {(state) => (state.loading ? 'Searching…' : null)}
                     </CommandStatus>
-                    <CommandEmpty className="px-4 py-3 text-mute">
-                        {(state) => (state.loading ? 'Searching…' : `Nothing matches “${state.query}”.`)}
+                    <CommandEmpty className="text-mute not-empty:px-4 not-empty:py-3">
+                        {(state) => (state.empty && !state.loading ? `Nothing matches “${state.query}”.` : null)}
                     </CommandEmpty>
                     <CommandList className="min-h-0 overflow-y-auto p-1">
                         {groups.map((g, i) => (
