@@ -5,6 +5,7 @@ import { IconButton } from '@/components/ui/button';
 import { Menu } from '@/components/ui/menu';
 import { focusRing } from '@/components/ui/styles';
 import type { SharedProps, Shell } from '@/types';
+import { openPalette } from './CommandPalette';
 import { NameDialog, NewWorkspaceDialog } from './NameDialog';
 import type { Section } from './sections';
 
@@ -74,6 +75,13 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                     className="h-control border-b border-line px-4"
                 />
             )}
+            <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(openPalette))}
+                className={`flex h-control w-full flex-none cursor-pointer items-center border-b border-line px-4 text-left text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+            >
+                Search
+            </button>
             <nav className="flex flex-1 flex-col overflow-y-auto py-2">
                 {workspace && (
                     <div className={heading}>

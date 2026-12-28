@@ -1,9 +1,11 @@
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer';
-import { ChevronDown, Menu as MenuIcon, Settings } from 'lucide-react';
+import { Box, ChevronDown, LayoutList, Menu as MenuIcon, Server, Settings, User } from 'lucide-react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { CommandPalette, openPalette, type PaletteGroup } from '@/components/shell/CommandPalette';
 import type { Section } from '@/components/shell/sections';
 import { Sidebar } from '@/components/shell/Sidebar';
+import { mod } from '@/components/keys';
 import { Kbd } from '@/components/ui/button';
 import { Menu, type MenuAction } from '@/components/ui/menu';
 import { buttonRing, focusRing } from '@/components/ui/styles';
@@ -17,7 +19,9 @@ import type { SharedProps, Shell } from '@/types';
  * `titleMenu`. A page of a `section`, one level of settings, takes the level
  * as its title, and gets the level's pages as tabs under the header. Below
  * `md` the sidebar is a drawer, opened from the header, and the header wraps
- * its actions under the breadcrumb.
+ * its actions under the breadcrumb. Ctrl+K (⌘K) opens the command palette:
+ * the page's `commands`, then the project's views, the workspace's projects
+ * and the settings levels the person can open.
  */
 export function AppShell({
     section,
@@ -28,6 +32,7 @@ export function AppShell({
     notice,
     actions,
     keys = [],
+    commands = [],
     children,
 }: {
     section?: Section;
@@ -40,6 +45,8 @@ export function AppShell({
     notice?: ReactNode;
     actions?: ReactNode;
     keys?: [string, string][];
+    /** What the page can do, first in the command palette. */
+    commands?: PaletteGroup[];
     children: ReactNode;
 }) {
     const page = usePage<SharedProps & Partial<Shell>>();
@@ -50,7 +57,59 @@ export function AppShell({
     const project = projects.find((p) => p.key === current);
     const at = `${base}/${current}`;
     const viewLink = views.find((v) => v.name === view);
-    const footer: [string, string][] = project ? [...keys, ['P', 'projects']] : keys;
+    const footer: [string, string][] = [
+        ...keys,
+        ...(project ? [['P', 'projects'] as [string, string]] : []),
+        [`${mod} K`, 'commands'],
+    ];
+    const [palette, setPalette] = useState(false);
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+            e.preventDefault();
+            setPalette((open) => !open);
+        };
+        const onOpen = () => setPalette(true);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener(openPalette, onOpen);
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener(openPalette, onOpen);
+        };
+    }, []);
+    const { user } = page.props;
+    const goTo = [
+        ...(workspace && workspace.role !== 'member'
+            ? [{ label: 'Workspace Settings', icon: Settings, onSelect: () => router.visit(`${base}/settings`) }]
+            : []),
+        ...(project && role === 'maintainer'
+            ? [{ label: 'Project Settings', icon: Settings, onSelect: () => router.visit(`${at}/config`) }]
+            : []),
+        ...(user ? [{ label: 'Account', icon: User, onSelect: () => router.visit('/account') }] : []),
+        ...(user?.admin ? [{ label: 'Admin', icon: Server, onSelect: () => router.visit('/admin/users') }] : []),
+    ];
+    const paletteGroups: PaletteGroup[] = [
+        ...commands,
+        {
+            label: 'Views',
+            items: views.map((v) => ({
+                label: v.label,
+                icon: LayoutList,
+                keywords: [v.name],
+                onSelect: () => router.visit(`${at}/views/${v.name}`),
+            })),
+        },
+        {
+            label: 'Projects',
+            items: projects.map((p) => ({
+                label: p.name,
+                icon: Box,
+                keywords: [p.key],
+                onSelect: () => router.visit(`${base}/${p.key}`),
+            })),
+        },
+        { label: 'Go To', items: goTo },
+    ].filter((g) => g.items.length > 0);
     const crumb = `min-w-0 truncate px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`;
 
     return (
@@ -154,6 +213,12 @@ export function AppShell({
                     ))}
                 </footer>
             </main>
+            <CommandPalette
+                open={palette}
+                onOpenChange={setPalette}
+                groups={paletteGroups}
+                items={project ? `${at}/items` : undefined}
+            />
             <Toaster />
         </div>
     );

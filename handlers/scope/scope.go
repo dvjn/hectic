@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -232,6 +233,33 @@ func (s *Project) share(r *web.Request) {
 		}
 		return viewLinks(Views(config.Project)), nil
 	}))
+	inertia.Share(r, "found", found(r, s))
+}
+
+// found is what the command palette offers for ?find=: the project's work
+// items whose key or title holds it, newest first and an exact key before the
+// rest, loaded only when the palette asks for it in a partial reload.
+func found(r *web.Request, s *Project) *inertia.Prop {
+	return inertia.Optional(func(ctx context.Context) (map[string]any, error) {
+		find := strings.TrimSpace(r.URL.Query().Get("find"))
+		out := map[string]any{"find": find, "items": []map[string]any{}}
+		if find == "" {
+			return out, nil
+		}
+		items, err := actions.SearchWorkItems(ctx, s.Project, nil, find, models.CurrentUser(r), 0, 20)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(items, func(a, b models.WorkItem) int {
+			return cmp.Compare(B2i(!strings.EqualFold(a.Key(s.Project), find)), B2i(!strings.EqualFold(b.Key(s.Project), find)))
+		})
+		list := make([]map[string]any, len(items))
+		for i, t := range items {
+			list[i] = map[string]any{"id": t.ID, "key": t.Key(s.Project), "title": t.Title, "type": t.Type}
+		}
+		out["items"] = list
+		return out, nil
+	})
 }
 
 // Fail sends a change the project's rules refused back to its form, with
