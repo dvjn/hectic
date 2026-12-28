@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { fade, focusRing, popup } from '@/components/ui/styles';
+import { fade, focusRing, heading, popup } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 
 import type { Schema, WorkItem } from '@/types';
@@ -280,7 +280,7 @@ export function CalendarView({
 
     return (
         <WorkItemNav aria-label="Work Items" className="min-w-xl">
-            <div className="sticky top-0 z-20 grid h-control grid-cols-7 border-b border-line bg-bg text-mute">
+            <div className={`sticky top-0 z-20 grid h-control grid-cols-7 border-b border-line bg-bg ${heading}`}>
                 {weekdays.map((d) => (
                     <div key={d} className="flex items-center px-2">
                         {d}

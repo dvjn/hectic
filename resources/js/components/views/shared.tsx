@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
 
-import { focusRing } from '@/components/ui/styles';
+import { focusRing, heading } from '@/components/ui/styles';
 
 import type { Json, Schema, WorkItem, Transition, UserRef } from '@/types';
 
@@ -205,6 +205,10 @@ export function usePickUp<G extends string | number>({
 
     return { held, land: held && ordered ? landed(held) : null, keyDown, cancel };
 }
+
+// A column's name, in view while its rows scroll. The line is drawn here, since
+// a collapsed table's own borders scroll away.
+export const columnHead = `sticky top-0 z-20 bg-bg after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line ${heading}`;
 
 // A group a drag can drop in, while it's over it: an outline, so the group doesn't change size.
 export const dropTarget = 'outline-2 outline-solid outline-accent -outline-offset-2';

@@ -5,14 +5,15 @@ import { buttonRing } from './styles';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const looks: Record<Variant, string> = {
-    primary: 'border-accent bg-accent font-semibold text-on-accent hover:brightness-110',
-    secondary: 'border-line bg-bg text-fg hover:bg-soft',
-    ghost: 'border-transparent bg-transparent text-mute hover:bg-soft hover:text-fg',
-    danger: 'border-line bg-bg text-danger hover:bg-soft',
+    primary:
+        'border-accent bg-accent font-semibold text-on-accent hover:brightness-110 data-disabled:border-line data-disabled:bg-line data-disabled:text-mute data-disabled:hover:brightness-100',
+    secondary: 'border-line-strong bg-bg text-fg hover:bg-soft data-disabled:opacity-50',
+    ghost: 'border-transparent bg-transparent text-mute hover:bg-soft hover:text-fg data-disabled:opacity-50',
+    danger: 'border-line-strong bg-bg text-danger hover:bg-soft data-disabled:opacity-50',
 };
 
 export const buttonClass = (variant: Variant = 'secondary') =>
-    `inline-flex h-control cursor-pointer items-center gap-2 border px-3 whitespace-nowrap ${buttonRing} data-disabled:cursor-default data-disabled:opacity-50 data-pending:cursor-wait ${looks[variant]}`;
+    `inline-flex h-control cursor-pointer items-center gap-2 border px-3 whitespace-nowrap ${buttonRing} data-disabled:cursor-default data-pending:cursor-wait ${looks[variant]}`;
 
 type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className'> & {
     variant?: Variant;
@@ -54,7 +55,7 @@ export function IconButton({ label, active = false, className = '', children, ..
 export function Kbd({ children, onAccent = false }: { children: ReactNode; onAccent?: boolean }) {
     return (
         <kbd
-            className={`inline-flex h-5 min-w-5 items-center justify-center px-1 text-meta font-normal ${onAccent ? 'bg-on-accent/15 text-on-accent' : 'bg-line text-fg'}`}
+            className={`inline-flex h-5 min-w-5 items-center justify-center px-1 text-meta font-normal ${onAccent ? 'bg-on-accent/15 text-on-accent' : 'bg-line-strong text-fg'}`}
         >
             {children}
         </kbd>

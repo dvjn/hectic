@@ -7,7 +7,7 @@ import { WorkItemNav, WorkItemNavItem, WorkItemOrder, WorkItemOrderItem } from '
 
 import type { Schema, WorkItem } from '@/types';
 
-import { attribute, Details, labelOf, RowLink, openRow, type Place } from './shared';
+import { attribute, columnHead, Details, labelOf, RowLink, openRow, type Place } from './shared';
 
 export function ListView({
     schema,
@@ -46,7 +46,7 @@ export function ListView({
         onClick: (e: MouseEvent<HTMLElement>) => openRow(e, `${base}/items/${t.key}`),
         onKeyDown: (e: KeyboardEvent<HTMLElement>) =>
             e.key === 'Enter' && !e.defaultPrevented && router.visit(`${base}/items/${t.key}`),
-        className: `h-control cursor-pointer border-b border-line hover:bg-soft ${onMove ? 'select-none' : ''} data-dragging:relative data-dragging:z-10 data-dragging:bg-bg data-dragging:shadow-md data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)] data-moving:bg-accent-soft ${focusRing}`,
+        className: `h-control scroll-mt-control cursor-pointer border-b border-line hover:bg-soft ${onMove ? 'select-none' : ''} data-dragging:relative data-dragging:z-10 data-dragging:bg-bg data-dragging:shadow-md data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)] data-moving:bg-accent-soft ${focusRing}`,
     });
     const cells = (t: WorkItem) => (
         <>
@@ -73,11 +73,11 @@ export function ListView({
     return (
         <table className="w-full border-collapse">
             <thead>
-                <tr className="h-control border-b border-line text-left text-mute">
-                    <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
-                    <th className="pr-4 font-normal">Title</th>
+                <tr className="h-control text-left">
+                    <th className={`w-px pr-6 pl-4 whitespace-nowrap ${columnHead}`}>Key</th>
+                    <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
-                        <th key={n} className="pr-4 font-normal max-md:hidden">
+                        <th key={n} className={`pr-4 max-md:hidden ${columnHead}`}>
                             {labelOf(schema, n)}
                         </th>
                     ))}

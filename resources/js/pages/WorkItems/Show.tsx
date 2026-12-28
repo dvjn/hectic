@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { MultiPicker } from '@/components/ui/combobox';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Field as Row } from '@/components/ui/field';
-import { focusRing } from '@/components/ui/styles';
+import { focusRing, heading } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
 import { Tip } from '@/components/ui/tooltip';
@@ -294,7 +294,7 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                         />
                     </Row>
 
-                    <h2 className="mt-2 border-b border-line pb-1 font-semibold">Activity</h2>
+                    <h2 className={`mt-2 border-b border-line pb-1 ${heading}`}>Activity</h2>
                     <History schema={schema} item={item} history={history} />
                 </section>
 

@@ -34,13 +34,10 @@ export function Menu({
     empty,
     open,
     onOpenChange,
-    fit = false,
     shortcut,
 }: {
     /** A key that opens the menu from anywhere, focusing its first item. */
     shortcut?: string;
-    /** Inside the trigger's width, with a margin each side, such as in the sidebar. */
-    fit?: boolean;
     trigger?: ReactElement;
     /** Opens at this point when it mounts, focusing the first item, such as where a card was dropped. */
     anchor?: { x: number; y: number };
@@ -62,12 +59,7 @@ export function Menu({
             onOpenChange={onOpenChange && ((next) => onOpenChange(next))}
         >
             {trigger && <MenuTrigger render={trigger} shortcut={shortcut} />}
-            <MenuContent
-                collisionPadding={fit ? 8 : 16}
-                alignOffset={fit ? 8 : undefined}
-                sideOffset={fit ? 8 : undefined}
-                className={`${popup} ${fade} text-left ${fit ? 'w-anchor-inset' : 'min-w-(--anchor-width)'}`}
-            >
+            <MenuContent collisionPadding={16} className={`${popup} ${fade} min-w-(--anchor-width) text-left`}>
                 {actions.length === 0 && empty && <p className="px-2 py-1.5 text-mute">{empty}</p>}
                 {actions.map((a) => (
                     <Fragment key={a.label}>

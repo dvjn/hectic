@@ -15,7 +15,7 @@ import { FileText, Search, type LucideIcon } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useFoundSearch } from '@/components/useWorkItemSearch';
-import { fade, item } from '@/components/ui/styles';
+import { fade, item, heading } from '@/components/ui/styles';
 
 /** The window event that opens the palette, for a control outside the shell, such as the sidebar's Search row. */
 export const openPalette = 'hectic:palette';
@@ -70,7 +70,7 @@ export function CommandPalette({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogBackdrop className={`fixed inset-0 z-40 bg-black/45 ${fade}`} />
             <DialogContent
-                className={`fixed inset-x-4 top-1/8 z-50 mx-auto flex max-h-3/4 max-w-140 flex-col border border-line bg-bg text-fg shadow-dialog ${fade}`}
+                className={`fixed inset-x-4 top-1/8 z-50 mx-auto flex max-h-3/4 max-w-140 flex-col canvas border border-line text-fg shadow-dialog ${fade}`}
             >
                 <DialogTitle className="sr-only">Commands</DialogTitle>
                 <Command
@@ -100,7 +100,7 @@ export function CommandPalette({
                     <CommandList className="min-h-0 overflow-y-auto p-1">
                         {groups.map((g, i) => (
                             <CommandGroup key={g.label} className="mb-1">
-                                <CommandGroupLabel className="flex h-row items-center px-2 text-meta tracking-wider text-mute uppercase">
+                                <CommandGroupLabel className={`flex h-row items-center px-2 ${heading}`}>
                                     {g.label}
                                 </CommandGroupLabel>
                                 {g.items.map((it, j) => (
@@ -121,7 +121,7 @@ export function CommandPalette({
                         ))}
                         {items && search.items.length > 0 && (
                             <CommandGroup className="mb-1">
-                                <CommandGroupLabel className="flex h-row items-center px-2 text-meta tracking-wider text-mute uppercase">
+                                <CommandGroupLabel className={`flex h-row items-center px-2 ${heading}`}>
                                     Work Items
                                 </CommandGroupLabel>
                                 {search.items.map((w) => (

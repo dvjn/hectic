@@ -8,8 +8,8 @@
 @source not '../../storage';
 @source not '../../target';
 
-/* A1 · Console Mono: one monospace face, hairlines instead of cards, square
-   corners, amber as the only colour. */
+/* One monospace face, square corners, hairlines instead of cards, amber as the
+   only colour, and two surfaces: the frame around a page, and the page. */
 @theme {
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     --color-bg: var(--bg);
@@ -21,6 +21,7 @@
     --color-accent: var(--accent);
     --color-accent-soft: var(--accent-soft);
     --color-accent-text: var(--accent-text);
+    --color-ring: var(--ring);
     --color-on-accent: var(--on-accent);
     --color-danger: var(--danger);
     --color-added: var(--added);
@@ -37,19 +38,22 @@
     --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.18);
     --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.3);
     --shadow-edge: 1px 0 0 var(--line); /* a right border that takes no space */
+    --shadow-here: inset 2px 0 0 var(--accent); /* the bar on the sidebar's current row */
 }
 
 :root {
     --bg: #fbfaf7;
     --fg: #1d1c1a;
-    --mute: #78746c;
+    --mute: #66625a;
     --line: #e3e0d8;
-    --line-strong: #d5d1c7; /* hover on a --line fill */
+    --line-strong: #d3cec3; /* controls' borders, keycaps, hover on a --line fill */
     --soft: #f2f0ea;
-    --accent: #c46a00;
+    --active: #e3e0d8; /* hover and open in the frame, a step past --soft */
+    --accent: #d27800;
+    --ring: #c46a00; /* --accent is under 3:1 on --soft */
     --accent-soft: #fbecd6;
     /* Amber as text: --accent is under 4.5:1 on the light background. */
-    --accent-text: #9c5400;
+    --accent-text: #945000;
     --on-accent: #1d1c1a;
     --danger: #b42318;
     --added: #dcefcf;
@@ -65,9 +69,11 @@
         --fg: #ebe9e4;
         --mute: #8d8980;
         --line: #2a2825;
-        --line-strong: #383531;
-        --soft: #1b1a18;
+        --line-strong: #3a3732;
+        --soft: #171614;
+        --active: #201e1c;
         --accent: #f0a23a;
+        --ring: #f0a23a;
         --accent-soft: #2e2313;
         --accent-text: #f0a23a;
         --on-accent: #1a1206;
@@ -80,9 +86,26 @@
     }
 }
 
-/* A popup inside its trigger's width, 8px in from each side. */
-@utility w-anchor-inset {
-    width: calc(var(--anchor-width) - 1rem);
+/* The frame around a page: the sidebar, the header, the footer. It's a --soft
+   fill, so what is `soft` on a page, such as a hover, is a step stronger in it. */
+@utility chrome {
+    --color-soft: var(--active);
+    background-color: var(--soft);
+}
+
+/* What unfolds inside the frame: the fill of an active button, for the list and
+   the button that opened it. Muted text is a step stronger, to stay readable. */
+@utility raised {
+    --color-soft: var(--line-strong);
+    --color-line: var(--line-strong);
+    --color-mute: color-mix(in srgb, var(--mute) 80%, var(--fg));
+    background-color: var(--active);
+}
+
+/* A page's own surface, for what opens from the frame but isn't part of it. */
+@utility canvas {
+    --color-soft: var(--soft);
+    background-color: var(--bg);
 }
 
 html,
