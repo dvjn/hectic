@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -59,7 +60,8 @@ func TestAnOldKeyLeadsToTheKeyNow(t *testing.T) {
 	}
 
 	as := r.client.ActingAs(r.user)
-	as.Get(r.page + "APP/items/SPRINT-1?view=list").AssertRedirect(r.page + "APP/items/" + r.keyOf(t, kept) + "?view=list")
+	as.WithoutRedirects().Get(r.page+"APP/items/SPRINT-1?view=list").AssertStatus(http.StatusMovedPermanently).
+		AssertHeader("Location", r.page+"APP/items/"+r.keyOf(t, kept)+"?view=list").AssertHeader("Cache-Control", "no-store")
 	as.Patch(r.page+"APP/items/SPRINT-1", url.Values{"title": {"Late"}}).AssertNotFound()
 	as.Get(r.page+"APP/items/SPRINT-2").AssertNotFound().AssertProp("missing", "SPRINT-2")
 }

@@ -206,17 +206,23 @@ func (s *Project) WorkItem(r *web.Request) (*models.WorkItem, error) {
 	return &item, nil
 }
 
-// movedTo sends a page at a work item's old key to its key now. Not for good:
-// a config can give the old key back.
+// movedTo sends a page at a work item's old key to its key now, for good.
+// Browsers don't keep it: a config can give the old key back, and the redirect
+// they kept would then loop with the one from the newer key.
 type movedTo string
 
 func (movedTo) Error() string { return "the work item's key changed" }
+
+// StatusCode keeps the redirect out of the log, as a failure of the client's.
+func (movedTo) StatusCode() int { return http.StatusNotFound }
 
 func (to movedTo) Respond(r *web.Request) *web.Response {
 	if r.URL.RawQuery != "" {
 		to += movedTo("?" + r.URL.RawQuery)
 	}
-	return web.Redirect(string(to))
+	return web.Redirect(string(to)).
+		WithStatus(http.StatusMovedPermanently).
+		WithHeader("Cache-Control", "no-store")
 }
 
 // Locate finds the project without loading its config, which may not load.
