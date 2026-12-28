@@ -265,7 +265,7 @@ function CodeStep({ methods, passwords, onChange }: { methods: Methods; password
             <ChosenEmail email={email} onChange={onChange} />
             <Field
                 label="Code"
-                hint="If this email has an account, a 6-digit code is on its way. It works for 10 minutes."
+                hint="A 6-digit code, emailed if you have an account."
                 error={errors.code ?? errors.email ?? required}
             >
                 <TextInput
