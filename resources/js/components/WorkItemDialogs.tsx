@@ -169,6 +169,10 @@ export interface PendingMove {
     to: string;
     options: Transition[];
     names: string[];
+    // Where the work item goes in the view's order, when it was dropped there.
+    place?: { after: number } | { before: number } | null;
+    // Fields the drop sets, like a board lane's assignee.
+    fields?: Record<string, Json>;
 }
 
 export function MoveDialog({
@@ -199,7 +203,10 @@ export function MoveDialog({
         const initial: Record<string, Json> = {};
         for (const f of schema.fields) {
             if (move.options.some((t) => moveForm(t, move.item).includes(f.name))) {
-                initial[f.name] = toInput(f, move.item.fields[f.name]) as Json;
+                initial[f.name] = toInput(
+                    f,
+                    move.fields && f.name in move.fields ? move.fields[f.name] : move.item.fields[f.name],
+                ) as Json;
             }
         }
         form.setData({ to: move.to, via: move.options[0]?.name ?? '', comment: '', view: view ?? '' });
@@ -213,7 +220,12 @@ export function MoveDialog({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!move || form.processing) return;
-        form.transform((d) => ({ ...d, via: transition?.name ?? '', fields }));
+        form.transform((d) => ({
+            ...d,
+            via: transition?.name ?? '',
+            fields: { ...move.fields, ...fields },
+            ...move.place,
+        }));
         form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });
     };
 

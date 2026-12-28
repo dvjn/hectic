@@ -25,7 +25,19 @@ import {
     groupPage,
     justDragged,
     AddButton,
+    dropTarget,
+    landing,
+    landingLine,
+    usePickUp,
+    type Landing,
+    type Place,
 } from './shared';
+
+// A row on the move, and the section it's from.
+interface Moving {
+    item: WorkItem;
+    from: number;
+}
 
 // Which sections the viewer has collapsed, kept in this browser.
 function useCollapsed(key: string) {
@@ -63,6 +75,7 @@ export function SectionsView({
     onDrop,
     create,
     onCreate,
+    ordered,
 }: {
     schema: Schema;
     items: WorkItem[];
@@ -75,6 +88,8 @@ export function SectionsView({
     onDrop: (item: WorkItem, plan: Plan) => void;
     create: Create | null;
     onCreate: (at: Drop | null) => void;
+    /** Rows are in an order people give them, so a drop lands where it's dropped. */
+    ordered: boolean;
 }) {
     const canEdit = useCan('editor');
     const byId = new Map(items.map((t) => [t.id, t]));
@@ -107,14 +122,16 @@ export function SectionsView({
             onFinish: () => setLoading(null),
         });
     };
-    const [dragging, setDragging] = useState<{ item: WorkItem; from: number } | null>(null);
+    const [dragging, setDragging] = useState<Moving | null>(null);
     const [over, setOver] = useState<number | null>(null);
+    const [land, setLand] = useState<Landing | null>(null);
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
     const span = columns.length + 2;
     const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
-    const target = (to: number): Plan | null => {
-        if (!dragging || to === dragging.from) return null;
-        const { item } = dragging;
+    const target = (to: number, moving: Moving | null): Plan | null => {
+        if (!moving) return null;
+        if (to === moving.from) return ordered ? { edit: {}, ways: [], keep: true } : null;
+        const { item } = moving;
         const s = sections[to];
         if (!s.drop && !s.statuses) return null;
         const keep = !s.statuses || s.statuses.includes(item.status);
@@ -127,6 +144,25 @@ export function SectionsView({
         if (!keep && ways.length === 0) return null;
         return { edit: s.drop ?? {}, ways, keep };
     };
+    const dropIn = (moving: Moving, to: number, at: Place | null) => {
+        const plan = target(to, moving);
+        if (!plan || (to === moving.from && !at)) return false;
+        onDrop(moving.item, { ...plan, place: at });
+        return true;
+    };
+    const pick = usePickUp<number>({
+        enabled: canEdit,
+        ordered,
+        items,
+        rows: (i) => (collapsed.has(sections[i].label) ? [] : rowsIn(i)),
+        label: (i) => sections[i].label,
+        accepts: (item, from, to) => target(to, { item, from }) !== null,
+        beside: (i, step, axis) => (axis === 'y' && sections[i + step] ? i + step : null),
+        drop: (item, from, to, at) => dropIn({ item, from }, to, at),
+    });
+    const moving = dragging ?? (pick.held && { item: pick.held.item, from: pick.held.home });
+    const overSection = pick.held ? pick.held.group : over;
+    const landed = pick.held ? pick.land : land;
 
     return (
         <WorkItemNav aria-label="Work Items" render={<table className="w-full border-collapse" />}>
@@ -143,7 +179,7 @@ export function SectionsView({
             </thead>
             {sections.map((s, i) => {
                 const sum = total ? (s.sum ?? 0) : null;
-                const plan = target(i);
+                const plan = target(i, moving);
                 const open = !collapsed.has(s.label);
                 const rows = rowsIn(i);
                 const left = s.count - rows.length;
@@ -151,19 +187,24 @@ export function SectionsView({
                     <tbody
                         key={s.label}
                         onDragOver={(e) => {
-                            if (!plan) return;
+                            if (!plan || !dragging) return;
                             e.preventDefault();
                             setOver(i);
+                            if (ordered) setLand(landing(e, dragging.item.id));
                         }}
                         onDragLeave={(e) => {
-                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                            setOver(null);
+                            setLand(null);
                         }}
                         onDrop={(e) => {
                             e.preventDefault();
+                            const at = ordered ? (landing(e, dragging?.item.id ?? 0)?.place ?? null) : null;
                             setOver(null);
-                            if (dragging && plan) onDrop(dragging.item, plan);
+                            setLand(null);
+                            if (dragging) dropIn(dragging, i, at);
                         }}
-                        className={`transition-opacity ${over === i ? 'bg-accent-soft' : ''} ${dragging && !plan && dragging.from !== i ? 'opacity-40' : ''}`}
+                        className={`transition-opacity ${overSection === i && moving?.from !== i ? dropTarget : ''} ${moving && !plan ? 'opacity-40' : ''}`}
                     >
                         <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
@@ -233,14 +274,25 @@ export function SectionsView({
                                         value={String(t.id)}
                                         render={<tr />}
                                         draggable={canEdit}
-                                        onDragStart={() => setDragging({ item: t, from: i })}
+                                        onDragStart={() => {
+                                            pick.cancel();
+                                            setDragging({ item: t, from: i });
+                                        }}
                                         onDragEnd={() => {
                                             setDragging(null);
+                                            setLand(null);
                                             endDrag();
                                         }}
+                                        data-place={t.id}
                                         onClick={(e) => justDragged() || openRow(e, `${base}/items/${t.key}`)}
-                                        onKeyDown={(e) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`)}
-                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft ${focusRing}`}
+                                        onKeyDown={(e) => {
+                                            pick.keyDown(e, t, i);
+                                            if (e.key === 'Enter' && !e.defaultPrevented)
+                                                router.visit(`${base}/items/${t.key}`);
+                                        }}
+                                        onBlur={pick.cancel}
+                                        data-moving={pick.held?.item.id === t.id ? '' : undefined}
+                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
                                         <td className="pr-4 max-md:py-1">

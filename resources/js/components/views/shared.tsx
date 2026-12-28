@@ -1,5 +1,7 @@
 import { Plus } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
+import { announce, keepFocus } from '@ui-sdk/core';
+import { useEffect, useRef, useState } from 'react';
 
 import { showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
@@ -28,11 +30,196 @@ export interface Way {
 }
 
 // What dropping a card in a cell can do: set `edit`, and move through one of
-// `ways`, or keep the card's status when `keep` is set.
+// `ways`, or keep the card's status when `keep` is set; then put it at `place`
+// in the view's order.
 export interface Plan {
     edit: Drop;
     ways: Way[];
     keep: boolean;
+    place?: Place | null;
+}
+
+/** Where a moved work item went: after a work item, or, at the top, before one. */
+export type Place = { after: number } | { before: number };
+
+/** Where a dragged work item would land among a group's rows, which carry `data-place` with their id. */
+export interface Landing {
+    // The row the line shows at, and on which edge of it.
+    row: number;
+    edge: 'top' | 'bottom';
+    // Null when it lands where it already is.
+    place: Place | null;
+}
+
+// landing reads where the pointer is among the rows of the group being dragged over.
+export function landing(e: React.DragEvent<HTMLElement>, dragged: number): Landing | null {
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-place]')].map((el) => ({
+        id: Number(el.dataset.place),
+        middle: el.getBoundingClientRect().top + el.offsetHeight / 2,
+    }));
+    let at = rows.findIndex((r) => r.middle > e.clientY);
+    if (at < 0) at = rows.length;
+    return landingAt(
+        rows.map((r) => r.id),
+        at,
+        dragged,
+    );
+}
+
+// landingAt is the landing in the gap before rows[at], or after the last row. The dragged
+// row stays in place while it moves: either edge of it means it doesn't move.
+function landingAt(rows: number[], at: number, dragged: number): Landing | null {
+    if (rows.length === 0) return null;
+    const line =
+        at < rows.length ? { row: rows[at], edge: 'top' as const } : { row: rows[at - 1], edge: 'bottom' as const };
+    const from = rows.indexOf(dragged);
+    if (from >= 0 && (at === from || at === from + 1)) return { ...line, place: null };
+    const others = rows.filter((r) => r !== dragged);
+    if (from >= 0 && at > from) at--;
+    return { ...line, place: at > 0 ? { after: others[at - 1] } : { before: others[0] } };
+}
+
+// A work item picked up from the keyboard: the group it's in, and the group and
+// position among that group's other work items where it would land.
+interface Held<G> {
+    item: WorkItem;
+    home: G;
+    group: G;
+    at: number;
+}
+
+// usePickUp moves a work item between groups (a board's cells, a list's sections) from the
+// keyboard: Space picks the focused one up, the arrows move where it would land, Space or
+// Enter drops it there as a drag would, and Esc, Tab or a click elsewhere puts it back.
+export function usePickUp<G extends string | number>({
+    enabled,
+    ordered,
+    items,
+    rows,
+    label,
+    accepts,
+    beside,
+    drop,
+}: {
+    enabled: boolean;
+    // Whether a work item lands where it's put in a group, rather than just in it.
+    ordered: boolean;
+    items: WorkItem[];
+    rows: (group: G) => number[];
+    label: (group: G) => string;
+    accepts: (item: WorkItem, home: G, group: G) => boolean;
+    // The group a step along an axis from another, or null past the edge.
+    beside: (group: G, step: -1 | 1, axis: 'x' | 'y') => G | null;
+    // Drops a work item as a drag would, and says whether that does anything.
+    drop: (item: WorkItem, home: G, group: G, place: Place | null) => boolean;
+}) {
+    const [held, setHeld] = useState<Held<G> | null>(null);
+    // Blur reads it too, and a drop's dialog can take focus before the next render.
+    const now = useRef<Held<G> | null>(null);
+    const hold = (h: Held<G> | null) => {
+        now.current = h;
+        setHeld(h);
+    };
+    // A dropped work item renders anew in its new group once the server answers.
+    const follow = useRef<number | null>(null);
+    useEffect(() => {
+        const id = follow.current;
+        if (id === null) return;
+        follow.current = null;
+        keepFocus(() => document.querySelector<HTMLElement>(`[data-place="${id}"]`) ?? undefined);
+    }, [items]);
+
+    const others = (h: Held<G>, group = h.group) => rows(group).filter((id) => id !== h.item.id);
+    const landed = (h: Held<G>) => {
+        const all = rows(h.group);
+        const from = all.indexOf(h.item.id);
+        return landingAt(all, from >= 0 && h.at > from ? h.at + 1 : h.at, h.item.id);
+    };
+    const where = (h: Held<G>) =>
+        ordered ? `${h.at + 1} of ${others(h).length + 1} in ${label(h.group)}` : `In ${label(h.group)}`;
+    const name = (item: WorkItem) => `${item.key} ${item.title}`;
+    const next = (h: Held<G>, step: -1 | 1, axis: 'x' | 'y') => {
+        let g = beside(h.group, step, axis);
+        while (g !== null && g !== h.home && !accepts(h.item, h.home, g)) g = beside(g, step, axis);
+        return g;
+    };
+    const cancel = () => {
+        const h = now.current;
+        if (!h) return;
+        hold(null);
+        announce(`Put back ${name(h.item)}.`);
+    };
+
+    const keyDown = (e: React.KeyboardEvent, item: WorkItem, home: G) => {
+        if (!enabled || e.altKey || e.ctrlKey || e.metaKey) return;
+        const h = now.current;
+        if (!h) {
+            if (e.key !== ' ') return;
+            e.preventDefault();
+            const picked = { item, home, group: home, at: Math.max(0, rows(home).indexOf(item.id)) };
+            hold(picked);
+            announce(`Picked up ${name(item)}. ${where(picked)}.`);
+            return;
+        }
+        let moved: Held<G> | null = null;
+        switch (e.key) {
+            case ' ':
+            case 'Enter': {
+                hold(null);
+                const done = drop(h.item, h.home, h.group, ordered ? (landed(h)?.place ?? null) : null);
+                if (done) follow.current = h.item.id;
+                announce(done ? `Dropped ${name(h.item)}. ${where(h)}.` : `Put back ${name(h.item)}.`);
+                break;
+            }
+            case 'Escape':
+                cancel();
+                break;
+            case 'ArrowUp':
+            case 'ArrowDown': {
+                const step = e.key === 'ArrowUp' ? -1 : 1;
+                const at = h.at + step;
+                if (ordered && at >= 0 && at <= others(h).length) moved = { ...h, at };
+                else {
+                    const g = next(h, step, 'y');
+                    if (g !== null) moved = { ...h, group: g, at: step < 0 ? others(h, g).length : 0 };
+                }
+                break;
+            }
+            case 'ArrowLeft':
+            case 'ArrowRight': {
+                const g = next(h, e.key === 'ArrowLeft' ? -1 : 1, 'x');
+                if (g !== null) moved = { ...h, group: g, at: Math.min(h.at, others(h, g).length) };
+                break;
+            }
+            default:
+                return;
+        }
+        // The view's own keys (single-letter shortcuts, focus moves) wait until it's dropped.
+        e.preventDefault();
+        e.stopPropagation();
+        if (moved) {
+            hold(moved);
+            announce(`${where(moved)}.`);
+        }
+    };
+
+    return { held, land: held && ordered ? landed(held) : null, keyDown, cancel };
+}
+
+// A group a drag can drop in, while it's over it: an outline, so the group doesn't change size.
+export const dropTarget = 'outline-2 outline-solid outline-accent -outline-offset-2';
+
+// The line a landing shows on its row. Firefox lays out a table row's ::before as one more
+// cell, so a table row draws it on each of its cells instead.
+export function landingLine(l: Landing | null, id: number, cells = false): string {
+    if (l?.row !== id) return '';
+    if (cells)
+        return l.edge === 'top'
+            ? '*:relative *:before:absolute *:before:inset-x-0 *:before:h-0.5 *:before:bg-accent *:before:-top-px'
+            : '*:relative *:before:absolute *:before:inset-x-0 *:before:h-0.5 *:before:bg-accent *:before:-bottom-px';
+    return l.edge === 'top'
+        ? 'relative before:absolute before:inset-x-0 before:h-0.5 before:bg-accent before:-top-px'
+        : 'relative before:absolute before:inset-x-0 before:h-0.5 before:bg-accent before:-bottom-px';
 }
 
 // A drop's choices, in order: keeping the status (null), then each way.
