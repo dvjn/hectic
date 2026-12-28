@@ -18,7 +18,7 @@ An install with no SSO at all shows one form, email and password, with **Email M
 
 **Email Me a Code** emails a 6-digit code to the address, if an account has it; the page reads the same either way. A code works once, for 10 minutes, and stops working after five wrong tries; a new one replaces it. An address gets at most three codes a minute from one client. A member whose workspace requires SSO is sent to it after a right code, as after a right password.
 
-Codes go out through the mailer `MAIL_MAILER` names: `resend` (with `RESEND_API_KEY`) or `ses`. The default, `log`, only writes them to the log. Without email, or as a way in when email fails, a shell prints one:
+A [queue worker](deployment/README.md#roles) sends codes, through the mailer `MAIL_MAILER` names: `resend` (with `RESEND_API_KEY`) or `ses`. The default, `log`, only writes them to the worker's log. Without email, or as a way in when email fails, a shell prints one:
 
 ```sh
 hectic users:code someone@example.com

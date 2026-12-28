@@ -68,7 +68,12 @@ func SendSignInCode(ctx context.Context, email string) error {
 // current sign-in code, which is then used up.
 func CheckSignInCode(ctx context.Context, email, code string) (*models.User, error) {
 	stored, ok, err := cache.Get[signInCode](ctx, codeKey(email))
-	if err != nil || !ok {
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		// Takes as long as checking a code, so the time doesn't tell whether one was sent.
+		_, err := hash.Make(ctx, code)
 		return nil, err
 	}
 	if !hash.Check(code, stored.Hash) {

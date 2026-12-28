@@ -8,12 +8,14 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/jobs"
 	"app/models"
 )
 
@@ -104,9 +106,9 @@ func UsePassword(r *web.Request) *web.Response {
 	return web.RedirectRoute("login")
 }
 
-// SendCode emails a sign-in code to the email given, and goes on to the step
-// that takes it. It answers the same whether or not an account has the
-// email, and sends at most three a minute for each address and client.
+// SendCode queues a sign-in code to the email given, and goes on to the step
+// that takes it. It answers the same, and as fast, whether or not an account
+// has the email, and sends at most three a minute for each address and client.
 func SendCode(r *web.Request) *web.Response {
 	form, err := r.Validate[Email]()
 	if err != nil {
@@ -126,7 +128,7 @@ func sendCode(r *web.Request, email string, provider *sso) *web.Response {
 		}
 		return web.Fail(err)
 	}
-	if err := actions.SendSignInCode(r, email); err != nil {
+	if _, err := queue.Dispatch(r, jobs.SendSignInCode{Email: email}); err != nil {
 		return web.Fail(err)
 	}
 	r.Session().Put(methodsKey, methods{Email: email, SSO: provider, Step: codeStep})

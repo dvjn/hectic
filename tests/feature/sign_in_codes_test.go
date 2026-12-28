@@ -8,9 +8,11 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/queuetest"
 
 	"app/actions"
 	"app/database/factories"
+	"app/jobs"
 	"app/mails"
 	"app/models"
 	"app/tests"
@@ -56,6 +58,19 @@ func TestACodeToNoAccountSendsNothingAndLooksTheSame(t *testing.T) {
 
 	client.Post("/login/code", url.Values{"email": {unknown}}).AssertRedirect("/login")
 	client.Get("/login").AssertProp("methods.step", "code")
+	emails.AssertNothingSent()
+}
+
+func TestACodeIsQueuedForAnyEmail(t *testing.T) {
+	client := tests.New(t, noSSO)
+	queued := queuetest.New(client)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User)
+
+	for _, email := range []string{user.Email, unknown} {
+		client.Post("/login/code", url.Values{"email": {email}}).AssertRedirect("/login")
+		queued.AssertPushed(func(job queuetest.Job[jobs.SendSignInCode]) bool { return job.Job.Email == email })
+	}
 	emails.AssertNothingSent()
 }
 
