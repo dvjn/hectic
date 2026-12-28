@@ -48,8 +48,9 @@ When a saved config changes the project's `key` or a type's, the work items unde
 - **Renamed** to a key the project has never used: they keep their numbers, `SPRINT-4` becomes `SP-4`, and new ones carry on from the old key's count.
 - **Split off**, a type given a key of its own that's never been used: its work items keep their numbers under it, gaps and all.
 - **Merged** into a key already in use, or from several keys into one: they take the next numbers of that key, in the order they were created.
+- **Changed back** to a key they had before: each gets its own number back, `SP-4` becomes `SPRINT-4` again. The others take the next numbers.
 
-A key's count never starts over, so a key used before, even one renamed away from, carries on from its last number. Each move is in the work item's history ("changed key from SPRINT-4 to SP-4"). Old keys don't lead to the work item any more. A config is never refused over keys.
+A key's count never starts over, so a key used before, even one renamed away from, carries on from its last number and never gives one work item's number to another. Each move is in the work item's history ("changed key from SPRINT-4 to SP-4"). Old keys don't lead to the work item any more. A config is never refused over keys.
 
 ### Hierarchy
 

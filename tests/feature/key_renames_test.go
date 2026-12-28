@@ -98,11 +98,29 @@ func TestARenamedTypeKeyKeepsNumbers(t *testing.T) {
 	if third := r.create(t, actions.NewWorkItem{Type: "sprint"}); third.Key() != "SP-3" {
 		t.Fatalf("next = %s", third.Key())
 	}
+}
 
-	// SPRINT was used, so going back numbers after its last.
+func TestAWorkItemGetsAnEarlierKeyBack(t *testing.T) {
+	r := newRekeyed(t, keyedConfig(`key = "SPRINT"`))
+	first := r.create(t, actions.NewWorkItem{Type: "sprint"})
+	gone := r.create(t, actions.NewWorkItem{Type: "sprint"})
+	r.save(t, keyedConfig(`key = "SP"`))
+	later := r.create(t, actions.NewWorkItem{Type: "sprint"})
+	if err := actions.DeleteWorkItem(r.client.Context(), r.project, r.user, gone); err != nil {
+		t.Fatal(err)
+	}
+
 	r.save(t, keyedConfig(`key = "SPRINT"`))
-	if got := r.keyOf(t, first, second); got != "SPRINT-3 SPRINT-4" {
+	if got := r.keyOf(t, first, later); got != "SPRINT-1 SPRINT-3" {
 		t.Fatalf("back = %s", got)
+	}
+	if next := r.create(t, actions.NewWorkItem{Type: "sprint"}); next.Key() != "SPRINT-4" {
+		t.Fatalf("next = %s", next.Key())
+	}
+
+	r.save(t, keyedConfig(`key = "SP"`))
+	if got := r.keyOf(t, first, later); got != "SP-1 SP-3" {
+		t.Fatalf("again = %s", got)
 	}
 }
 
@@ -118,6 +136,11 @@ func TestAKeyMergedIntoAnotherTakesFreshNumbers(t *testing.T) {
 	}
 	if next := r.create(t, actions.NewWorkItem{Type: "story", Title: "B"}); next.Key() != "APP-4" {
 		t.Fatalf("next = %s", next.Key())
+	}
+
+	r.save(t, keyedConfig(`key = "SPRINT"`))
+	if got := r.keyOf(t, story, first, second); got != "APP-1 SPRINT-1 SPRINT-2" {
+		t.Fatalf("split again = %s", got)
 	}
 }
 
@@ -148,5 +171,10 @@ func TestSwappedKeysTakeFreshNumbers(t *testing.T) {
 	r.save(t, keyedConfig(`key = "COOL"`, `key = "SPRINT"`))
 	if got := r.keyOf(t, sprint, cool); got != "COOL-2 SPRINT-2" {
 		t.Fatalf("keys = %s", got)
+	}
+
+	r.save(t, keyedConfig(`key = "SPRINT"`, `key = "COOL"`))
+	if got := r.keyOf(t, sprint, cool); got != "SPRINT-1 COOL-1" {
+		t.Fatalf("swapped back = %s", got)
 	}
 }

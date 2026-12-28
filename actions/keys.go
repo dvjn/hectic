@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -18,10 +19,11 @@ import (
 // rekey moves work items whose key no longer matches their type's, after a
 // config changes the project's key or a type's. Work items moving into a key
 // never used before keep their numbers, when they all come from one key: a
-// rename, or a type split off under a key of its own. Work items moving into a
-// key in use, or from several keys into one, take fresh numbers from its
-// counter, in the order they were created. Each move goes in the work item's
-// history; old keys don't lead to it any more.
+// rename, or a type split off under a key of its own. Otherwise a work
+// item that was under the key before gets its number back, which no other has
+// had since, and the rest take fresh numbers from its counter, in the order
+// they were created. Each move goes in the work item's history; old keys don't
+// lead to it any more.
 func rekey(ctx context.Context, project *models.Project, by *models.User, p *engine.Project) error {
 	from := map[string]map[string][]string{} // new key → old key → types
 	for _, t := range p.Types {
@@ -64,24 +66,24 @@ func rekey(ctx context.Context, project *models.Project, by *models.User, p *eng
 		}
 		_, used := counters.NextNumbers.V[to]
 		keep := !used && len(olds) == 1
-		next := 0
+		numbers := map[int64]int{}
 		if keep {
-			next = max(counters.NextNumbers.V[olds[0]], 1)
+			for _, item := range items {
+				numbers[item.ID] = item.Number
+			}
+			next := max(counters.NextNumbers.V[olds[0]], 1)
 			_, err = db.Table("projects").WhereEq("id", project.ID).Update(ctx, db.Values{
 				"next_numbers": db.Raw("jsonb_set(next_numbers, array[?], to_jsonb(?::int))", to, next),
 			})
 		} else {
-			next, err = takeNumbers(ctx, project, to, len(items))
+			numbers, err = numbersUnder(ctx, project, to, items)
 		}
 		if err != nil {
 			return err
 		}
-		for i, item := range items {
+		for _, item := range items {
 			old := item.Key()
-			number := item.Number
-			if !keep {
-				number = next + i
-			}
+			number := numbers[item.ID]
 			_, err := db.Table("work_items").WhereEq("id", item.ID).Update(ctx, db.Values{"prefix": to, "number": number})
 			if err != nil {
 				return err
@@ -105,4 +107,39 @@ func rekey(ctx context.Context, project *models.Project, by *models.User, p *eng
 		}
 	}
 	return nil
+}
+
+// numbersUnder numbers work items moving into a key used before, by id: the
+// last number each had under it, from its history, or the key's next ones.
+func numbersUnder(ctx context.Context, project *models.Project, key string, items []models.WorkItem) (map[int64]int, error) {
+	ids := make([]int64, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	changes, err := model.Query[models.WorkItemChange]().
+		WhereIn("work_item_id", ids).
+		WhereRaw("diff->'key'->>'old' like ?", key+"-%").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	numbers := map[int64]int{}
+	for _, c := range changes {
+		old, _ := c.Diff.V["key"].Old.(string)
+		if n, err := strconv.Atoi(strings.TrimPrefix(old, key+"-")); err == nil {
+			numbers[c.WorkItemID] = n
+		}
+	}
+	next, err := takeNumbers(ctx, project, key, len(items)-len(numbers))
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if _, ok := numbers[item.ID]; !ok {
+			numbers[item.ID] = next
+			next++
+		}
+	}
+	return numbers, nil
 }
