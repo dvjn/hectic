@@ -249,6 +249,10 @@ func TestViewsDecode(t *testing.T) {
     },
     backlog = h.view { label = "Backlog", layout = "backlog", query = { sprint = q.none } },
   },
+  filters = {
+    unowned = h.filter { label = "Unowned", where = { owner = q.none } },
+    mine = h.filter { label = "Mine", where = { owner = q.me(), status = q.ne("done") } },
+  },
   home = "board",`)
 	p := load(t, src).Project
 	if p.Home != "board" || len(p.Views) != 5 {
@@ -292,6 +296,12 @@ func TestViewsDecode(t *testing.T) {
 	}
 	if c := p.View("created"); c.Starts != "created_at" || c.Ends != "" {
 		t.Fatalf("calendar by a timestamp %+v", c)
+	}
+	if len(p.Filters) != 2 || p.Filters[0].Name != "mine" || p.Filters[1].Name != "unowned" {
+		t.Fatalf("filters, by name: %+v", p.Filters)
+	}
+	if f := p.Filter("mine"); f.Label != "Mine" || fmt.Sprintf("%v", f.Where) != "[{owner in [{}] []} {status ne [done] []}]" {
+		t.Fatalf("mine %+v", f)
 	}
 }
 

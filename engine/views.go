@@ -71,6 +71,19 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.New = append(view.New, name)
 		}
 	}
+	if v := o.get("filters"); v != nil {
+		view.Filters = []string{}
+		for i, name := range d.nameList(o.line, o.at("filters"), v) {
+			switch {
+			case p.Filter(name) == nil:
+				d.addf(o.line, index(o.at("filters"), i), "no filter named %q", name)
+			case slices.Contains(view.Filters, name):
+				d.addf(o.line, index(o.at("filters"), i), "%q is listed twice", name)
+			default:
+				view.Filters = append(view.Filters, name)
+			}
+		}
+	}
 	if g := o.get("sections"); g != nil {
 		switch view.Layout {
 		case BoardLayout:
@@ -137,6 +150,21 @@ func (d *decoder) calendar(p *Project, o *obj, view *View) {
 		return
 	}
 	view.Ends = ""
+}
+
+func (d *decoder) quickFilter(p *Project, path string, line int, name string, v any) *Filter {
+	o := d.decl(path, line, v, "filter")
+	if o == nil {
+		return nil
+	}
+	f := &Filter{Name: name, Line: o.line, Label: o.str("label", true)}
+	if w := o.get("where"); w != nil {
+		f.Where = d.query(p, o.at("where"), o.line, w, queryContext{view: true})
+	} else {
+		o.errf("where", "is required")
+	}
+	o.done()
+	return f
 }
 
 func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {

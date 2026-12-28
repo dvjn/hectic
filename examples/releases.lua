@@ -198,6 +198,7 @@ return h.project {
       new = { "release" },
       query = { type = "release" },
       show = { "status", "starts_on", "ships_on", "theme" },
+      filters = {}, -- releases have no assignee or priority
       sort = { "-starts_on" },
     },
 
@@ -209,7 +210,12 @@ return h.project {
       starts = "starts_on",
       ends = "ships_on",
       show = { "status" },
+      filters = {},
     },
+  },
+  filters = {
+    mine = h.filter { label = "Mine", where = { assignee = q.me() } },
+    critical = h.filter { label = "Critical", where = { priority = "critical" } },
   },
   home = "plan",
 

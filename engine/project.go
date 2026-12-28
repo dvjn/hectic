@@ -14,6 +14,7 @@ type Project struct {
 	Jobs      []*Job
 	Commands  []*Command
 	Views     []*View
+	Filters   []*Filter
 	Home      string
 	Line      int
 }
@@ -146,12 +147,22 @@ type View struct {
 	Swimlanes *Grouping
 	Sections  *Grouping
 	New       []string // the types it creates, the first by default
+	Filters   []string // the quick filters it offers; nil means every one
 	// Starts and Ends place a calendar's work items on days, at least one of
 	// them set: Starts a date field or a timestamp attribute, Ends a date
 	// field. A work item with one of the two is on that day alone.
 	Starts string
 	Ends   string
 	Line   int
+}
+
+// Filter is a quick filter: a named narrowing the project's views offer as a
+// toggle in their filter bar.
+type Filter struct {
+	Name  string
+	Label string
+	Where Query
+	Line  int
 }
 
 // Grouping is a board's columns or swimlanes, or a list's sections: by an
@@ -205,6 +216,28 @@ func (p *Project) Workflow(name string) *Workflow {
 		}
 	}
 	return nil
+}
+
+func (p *Project) Filter(name string) *Filter {
+	for _, f := range p.Filters {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+// FiltersOf are the quick filters a view offers: those it names, in its order,
+// or every one.
+func (p *Project) FiltersOf(v *View) []*Filter {
+	if v.Filters == nil {
+		return p.Filters
+	}
+	out := make([]*Filter, len(v.Filters))
+	for i, name := range v.Filters {
+		out[i] = p.Filter(name)
+	}
+	return out
 }
 
 func (p *Project) View(name string) *View {
