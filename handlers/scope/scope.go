@@ -111,6 +111,32 @@ func Outside(r *web.Request) error {
 	return nil
 }
 
+// Around shares the sidebar of an error page: that of the workspace and project
+// in its path, as far as the user can open them, or else that of a page
+// outside any workspace. A project they can't open looks like a missing one.
+func Around(r *web.Request) error {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if parts[0] != "w" || len(parts) < 2 {
+		return Outside(r)
+	}
+	r.SetPathValue("workspace", parts[1])
+	if _, err := Workspace(r); err != nil {
+		return Outside(r)
+	}
+	if len(parts) > 2 {
+		r.SetPathValue("project", parts[2])
+		if _, err := Locate(r); err != nil && web.StatusOf(err) != http.StatusNotFound {
+			return err
+		}
+	}
+	return nil
+}
+
+// Missing names what a not found page couldn't find.
+func Missing(r *web.Request, name string) {
+	inertia.Share(r, "missing", name)
+}
+
 // requireSSO sends someone who hasn't signed in through the workspace's
 // provider this session to it, when the workspace requires that and the
 // provider is on. Its admins and instance admins may come in either way, so a
@@ -164,10 +190,39 @@ func (s *Project) WorkItem(r *web.Request) (*models.WorkItem, error) {
 		key = s.Project.Key + "-" + key
 	}
 	item, err := actions.FindWorkItemByKey(r, s.Project, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		now, lookup := actions.KeyNow(r, s.Project, key)
+		if lookup != nil {
+			return nil, lookup
+		}
+		if now != "" && r.Method == http.MethodGet {
+			return nil, movedTo("/w/" + s.Workspace.Slug + "/" + s.Project.Key + "/items/" + now)
+		}
+		Missing(r, key)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return &item, nil
+}
+
+// movedTo sends a page at a work item's old key to its key now, for good.
+// Browsers don't keep it: a config can give the old key back, and the redirect
+// they kept would then loop with the one from the newer key.
+type movedTo string
+
+func (movedTo) Error() string { return "the work item's key changed" }
+
+// StatusCode keeps the redirect out of the log, as a failure of the client's.
+func (movedTo) StatusCode() int { return http.StatusNotFound }
+
+func (to movedTo) Respond(r *web.Request) *web.Response {
+	if r.URL.RawQuery != "" {
+		to += movedTo("?" + r.URL.RawQuery)
+	}
+	return web.Redirect(string(to)).
+		WithStatus(http.StatusMovedPermanently).
+		WithHeader("Cache-Control", "no-store")
 }
 
 // Locate finds the project without loading its config, which may not load.

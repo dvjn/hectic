@@ -60,6 +60,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	i := slices.IndexFunc(views, func(v *engine.View) bool { return v.Name == name })
 	if i < 0 {
+		scope.Missing(r, "View "+name)
 		return web.Abort(404)
 	}
 	view := views[i]

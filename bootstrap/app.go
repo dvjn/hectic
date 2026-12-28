@@ -20,6 +20,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	"app/handlers/scope"
 	"app/jobs"
 	"app/models"
 	"app/resources"
@@ -53,6 +54,7 @@ func Options() laravel.Options {
 				Share:     share,
 				ErrorPage: "Error",
 			})
+			m.Web.Append(web.MiddlewareFunc(keepSidebar))
 		},
 		Views: resources.Views,
 
@@ -103,6 +105,21 @@ func switcher(ctx context.Context, user *models.User) (map[string]any, error) {
 		list[i] = map[string]any{"name": workspaces[i].Name, "slug": workspaces[i].Slug}
 	}
 	return map[string]any{"items": list, "more": more}, nil
+}
+
+// keepSidebar gives a signed-in person's not found and forbidden pages the
+// sidebar of the workspace and project in the path, which may match no route.
+func keepSidebar(r *web.Request, next web.Next) *web.Response {
+	res := next(r)
+	if res.Cause() == nil || r.ExpectsJSON() || models.CurrentUser(r) == nil {
+		return res
+	}
+	if res.Status == http.StatusNotFound || res.Status == http.StatusForbidden {
+		if err := scope.Around(r); err != nil {
+			r.Report(err)
+		}
+	}
+	return res
 }
 
 // rememberVisits records Inertia page visits as the session's previous URL,
