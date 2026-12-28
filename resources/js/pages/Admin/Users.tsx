@@ -41,11 +41,7 @@ export default function Users({ users, q, me }: Props) {
             <PageBody>
                 <PageSection
                     title="Create Account"
-                    lead={
-                        passwords
-                            ? 'Gets a generated password, shown here once.'
-                            : 'Signs in with codes sent by email. Its owner is emailed that it’s there.'
-                    }
+                    lead={passwords ? 'Gets a generated password, shown here once.' : undefined}
                 >
                     <NewAccount />
                     {invited && (
