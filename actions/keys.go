@@ -23,7 +23,7 @@ import (
 // item that was under the key before gets its number back, which no other has
 // had since, and the rest take fresh numbers from its counter, in the order
 // they were created. Each move goes in the work item's history, which is how an
-// old key's page names the new one (KeyNow).
+// old key's page leads to the new one (KeyNow).
 func rekey(ctx context.Context, project *models.Project, by *models.User, p *engine.Project) error {
 	from := map[string]map[string][]string{} // new key → old key → types
 	for _, t := range p.Types {

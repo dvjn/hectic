@@ -75,7 +75,7 @@ func TestARenamedProjectKeyKeepsNumbers(t *testing.T) {
 		t.Fatalf("next = %s", c.Key())
 	}
 	r.client.ActingAs(r.user).Get(r.page+"APX/items/APX-2").AssertOK().AssertProp("item.title", "B")
-	r.client.ActingAs(r.user).Get(r.page + "APX/items/APP-2").AssertNotFound()
+	r.client.ActingAs(r.user).Get(r.page + "APX/items/APP-2").AssertRedirect(r.page + "APX/items/APX-2")
 
 	change, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", b.ID).OrderByDesc("id").First(r.client.Context())
 	if err != nil {

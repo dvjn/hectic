@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/url"
 	"testing"
 
 	"go.laravel.com/webtest"
@@ -18,8 +19,8 @@ func TestAMissingPageKeepsTheSidebarOfItsPath(t *testing.T) {
 		return res.AssertNotFound().AssertInertia("Error").
 			AssertProp("workspace.slug", tm.workspace.Slug).AssertProp("current", "APP").AssertProp("role", "editor")
 	}
-	inProject(as.Get(tm.at+"/items/APP-9")).AssertProp("missing.name", "APP-9").AssertProp("missing.now", "")
-	inProject(as.Get(tm.at+"/views/nope")).AssertProp("missing.name", "View nope")
+	inProject(as.Get(tm.at+"/items/APP-9")).AssertProp("missing", "APP-9")
+	inProject(as.Get(tm.at+"/views/nope")).AssertProp("missing", "View nope")
 	inProject(as.Get(tm.at + "/no/such/page")).AssertPropMissing("missing")
 
 	for _, path := range []string{tm.base + "/NOPE", tm.base + "/settings/nope", "/account/nope", "/nope"} {
@@ -48,7 +49,7 @@ func TestAMissingPageForAGuestHasNoSidebar(t *testing.T) {
 	client.Get("/nope").AssertNotFound().AssertInertia("Error").AssertPropMissing("workspace").AssertPropMissing("user")
 }
 
-func TestAnOldKeysPageNamesTheKeyNow(t *testing.T) {
+func TestAnOldKeyLeadsToTheKeyNow(t *testing.T) {
 	r := newRekeyed(t, keyedConfig(`key = "SPRINT"`))
 	kept := r.create(t, actions.NewWorkItem{Type: "sprint"})
 	gone := r.create(t, actions.NewWorkItem{Type: "sprint"})
@@ -58,7 +59,7 @@ func TestAnOldKeysPageNamesTheKeyNow(t *testing.T) {
 	}
 
 	as := r.client.ActingAs(r.user)
-	as.Get(r.page+"APP/items/SPRINT-1").AssertNotFound().
-		AssertProp("missing.name", "SPRINT-1").AssertProp("missing.now", r.keyOf(t, kept))
-	as.Get(r.page+"APP/items/SPRINT-2").AssertNotFound().AssertProp("missing.now", "")
+	as.Get(r.page + "APP/items/SPRINT-1?view=list").AssertRedirect(r.page + "APP/items/" + r.keyOf(t, kept) + "?view=list")
+	as.Patch(r.page+"APP/items/SPRINT-1", url.Values{"title": {"Late"}}).AssertNotFound()
+	as.Get(r.page+"APP/items/SPRINT-2").AssertNotFound().AssertProp("missing", "SPRINT-2")
 }

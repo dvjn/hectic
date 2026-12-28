@@ -132,10 +132,9 @@ func Around(r *web.Request) error {
 	return nil
 }
 
-// Missing names what a not found page couldn't find, and for a work item
-// whose key changed, the key it has now.
-func Missing(r *web.Request, name, now string) {
-	inertia.Share(r, "missing", map[string]any{"name": name, "now": now})
+// Missing names what a not found page couldn't find.
+func Missing(r *web.Request, name string) {
+	inertia.Share(r, "missing", name)
 }
 
 // requireSSO sends someone who hasn't signed in through the workspace's
@@ -196,12 +195,28 @@ func (s *Project) WorkItem(r *web.Request) (*models.WorkItem, error) {
 		if lookup != nil {
 			return nil, lookup
 		}
-		Missing(r, key, now)
+		if now != "" && r.Method == http.MethodGet {
+			return nil, movedTo("/w/" + s.Workspace.Slug + "/" + s.Project.Key + "/items/" + now)
+		}
+		Missing(r, key)
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &item, nil
+}
+
+// movedTo sends a page at a work item's old key to its key now. Not for good:
+// a config can give the old key back.
+type movedTo string
+
+func (movedTo) Error() string { return "the work item's key changed" }
+
+func (to movedTo) Respond(r *web.Request) *web.Response {
+	if r.URL.RawQuery != "" {
+		to += movedTo("?" + r.URL.RawQuery)
+	}
+	return web.Redirect(string(to))
 }
 
 // Locate finds the project without loading its config, which may not load.
