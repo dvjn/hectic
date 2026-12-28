@@ -66,7 +66,7 @@ func database(ctx context.Context) error {
 		if err := model.Create(ctx, &models.UserIdentity{UserID: person.ID, Issuer: issuer, Subject: p.Subject}); err != nil {
 			return err
 		}
-		if err := model.AttachWith(ctx, workspace, "users", map[int64]db.Values{person.ID: {"role": models.Member}}); err != nil {
+		if err := model.AttachWith(ctx, workspace, map[int64]db.Values{person.ID: {"role": models.Member}}, "users"); err != nil {
 			return err
 		}
 		people[p.Subject] = &person

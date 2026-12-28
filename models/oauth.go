@@ -4,12 +4,15 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 // OAuthClient is an app that connects to the MCP endpoint: one that
 // registered itself, or one whose ClientID is the https URL of its metadata
 // document, kept until MetadataExpiresAt.
 type OAuthClient struct {
+	model.Model
+
 	ID                int64             `json:"id"`
 	ClientID          string            `json:"client_id"`
 	Name              string            `json:"name"`
@@ -25,6 +28,8 @@ func (OAuthClient) TableName() string { return "oauth_clients" }
 // OAuthGrant is one person's consent for one client. Revoking it ends every
 // code and token issued under it.
 type OAuthGrant struct {
+	model.Model
+
 	ID            int64      `json:"id"`
 	UserID        int64      `json:"user_id"`
 	OAuthClientID int64      `json:"oauth_client_id" db:"oauth_client_id"`
@@ -39,6 +44,8 @@ func (OAuthGrant) TableName() string { return "oauth_grants" }
 
 // OAuthCode is an authorization code, until it's exchanged for tokens.
 type OAuthCode struct {
+	model.Model
+
 	ID            int64     `json:"id"`
 	OAuthGrantID  int64     `json:"oauth_grant_id" db:"oauth_grant_id"`
 	CodeHash      string    `json:"-"`
@@ -57,6 +64,8 @@ const (
 
 // OAuthToken is an access or refresh token of a grant.
 type OAuthToken struct {
+	model.Model
+
 	ID           int64     `json:"id"`
 	OAuthGrantID int64     `json:"oauth_grant_id" db:"oauth_grant_id"`
 	Kind         string    `json:"kind"`

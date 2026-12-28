@@ -19,7 +19,7 @@ var Project = factory.New(func(fake *factory.Faker) models.Project {
 		Name:          fake.Company(),
 		ConfigVersion: 1,
 	}
-}).For("workspace", Workspace).AfterCreating(func(ctx context.Context, project *models.Project) error {
+}).For(Workspace, "workspace").AfterCreating(func(ctx context.Context, project *models.Project) error {
 	return model.Create(ctx, &models.ProjectConfig{
 		ProjectID: project.ID,
 		Version:   project.ConfigVersion,

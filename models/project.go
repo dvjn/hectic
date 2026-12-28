@@ -4,12 +4,15 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 // Project is a project of a workspace. Key and Name are copied from its
 // config, whose versions are its ProjectConfigs; ConfigVersion is the one in
 // effect.
 type Project struct {
+	model.Model
+
 	ID            int64  `json:"id"`
 	WorkspaceID   int64  `json:"workspace_id"`
 	Key           string `json:"key"`
@@ -32,6 +35,8 @@ type Project struct {
 // ProjectConfig is one saved version of a project's Lua config. Only configs
 // that load are saved, and they are never changed.
 type ProjectConfig struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	ProjectID int64     `json:"project_id"`
 	Version   int       `json:"version"`

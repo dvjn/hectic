@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"uuid"
 )
 
@@ -13,6 +14,8 @@ import (
 // of strings, and user and work item ids (lists of them for multiple fields). A
 // field with no value has no key.
 type WorkItem struct {
+	model.Model
+
 	ID        int64 `json:"id"`
 	ProjectID int64 `json:"project_id"`
 	Number    int   `json:"number"`
@@ -50,6 +53,8 @@ const (
 // attributes and fields that changed, as "title" or "fields.due", each with
 // its old and new stored value.
 type WorkItemChange struct {
+	model.Model
+
 	ID         int64                    `json:"id"`
 	ProjectID  int64                    `json:"project_id"`
 	WorkItemID int64                    `json:"work_item_id"`

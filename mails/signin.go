@@ -1,6 +1,10 @@
 package mails
 
-import "go.laravel.com/mail"
+import (
+	"context"
+
+	"go.laravel.com/mail"
+)
 
 // SignInCode is the code that signs its recipient in, in place of a password.
 type SignInCode struct {
@@ -8,7 +12,7 @@ type SignInCode struct {
 	Code string
 }
 
-func (m SignInCode) Build() mail.Message {
+func (m SignInCode) Build(context.Context) mail.Message {
 	return mail.Message{
 		Subject: "Your sign-in code: " + m.Code,
 		View:    "mails.sign-in-code",
@@ -23,7 +27,7 @@ type Invite struct {
 	By   string
 }
 
-func (m Invite) Build() mail.Message {
+func (m Invite) Build(context.Context) mail.Message {
 	return mail.Message{
 		Subject: "You're invited to Hectic",
 		View:    "mails.invite",
