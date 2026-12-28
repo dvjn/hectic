@@ -85,7 +85,7 @@ func Show(r *web.Request) *web.Response {
 		return actions.ProjectTags(ctx, s.Project)
 	})
 	props["matches"] = scope.Matches(r, s, item.ID)
-	props["people"] = scope.People(r, s.Workspace)
+	props["people"] = scope.ProjectPeople(r, s)
 	return inertia.Render("WorkItems/Show", props)
 }
 

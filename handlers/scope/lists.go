@@ -51,10 +51,20 @@ func Page[T any](p *pagination.Paginator[T], search string) *pagination.Paginato
 // when the picker asks for it in a partial reload: the workspace's members
 // whose name or handle contains ?q=.
 func People(r *web.Request, workspace *models.Workspace) *inertia.Prop {
+	return people(r, "exists (select 1 from user_workspace w where w.user_id = u.id and w.workspace_id = ?)", workspace.ID)
+}
+
+// ProjectPeople is People for a picker in a project: only those who can open
+// it, so a restricted project offers no one it would hide from.
+func ProjectPeople(r *web.Request, s *Project) *inertia.Prop {
+	where, args := models.OpensProject("u.id", s.Project)
+	return people(r, where, args...)
+}
+
+func people(r *web.Request, where string, args ...any) *inertia.Prop {
 	return inertia.Optional(func(ctx context.Context) ([]map[string]any, error) {
 		people, err := Matching(db.Table("users as u"), Search(r), "u.name", "u.handle").
-			Join("user_workspace as w", "w.user_id", "=", "u.id").
-			WhereEq("w.workspace_id", workspace.ID).
+			WhereRaw(where, args...).
 			Select("u.id", "u.handle", "u.name").
 			OrderBy("u.name").
 			OrderBy("u.id").

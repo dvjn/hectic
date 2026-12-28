@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"app/actions"
 	"app/database/factories"
@@ -201,4 +202,42 @@ func TestAdminsChangeTheirOwnRow(t *testing.T) {
 	c.ActingAs(&tm.creator).Delete(members + id(tm.creator)).AssertRedirect("/workspaces")
 	c.AssertDatabaseMissing("user_workspace", db.Values{"workspace_id": tm.workspace.ID, "user_id": tm.creator.ID})
 	c.ActingAs(&tm.creator).Get(tm.base).AssertNotFound()
+}
+
+func TestARestrictedProjectOffersAndTakesOnlyPeopleWhoCanOpenIt(t *testing.T) {
+	k := newKanban(t)
+	c := k.client
+	ctx := c.Context()
+	workspace, err := model.Find[models.Workspace](ctx, k.project.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := c.Create(factories.User, named("Zed Member", "zmem"))
+	if err := actions.AddMember(ctx, &workspace, member.ID, models.Member); err != nil {
+		t.Fatal(err)
+	}
+	at := "/w/" + workspace.Slug + "/SHOP"
+	as := c.ActingAs(k.user)
+	assign := func(who models.User) error {
+		project, err := model.Find[models.Project](ctx, k.project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = actions.CreateWorkItem(ctx, &project, k.user,
+			actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"assignee": who.ID}})
+		return err
+	}
+
+	as.Get(at+"?q=zed").ReloadOnly("people").AssertProp("people.0.handle", "zmem")
+	as.Patch(at+"/access", url.Values{"restricted": {"true"}}).AssertValid()
+	as.Get(at + "?q=zed").ReloadOnly("people").AssertPropMissing("people.0")
+	if got := problems(t, assign(member))["fields.assignee"]; got != "must be people who can open this project" {
+		t.Fatalf("assigning someone without access: %q", got)
+	}
+
+	as.Put(at+"/members/"+id(member), url.Values{"role": {"viewer"}}).AssertValid()
+	as.Get(at+"?q=zed").ReloadOnly("people").AssertProp("people.0.handle", "zmem")
+	if err := assign(member); err != nil {
+		t.Fatalf("assigning a viewer: %v", err)
+	}
 }

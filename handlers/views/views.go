@@ -148,7 +148,7 @@ func Show(r *web.Request) *web.Response {
 		})
 	}
 	props["matches"] = scope.Matches(r, s)
-	props["people"] = scope.People(r, s.Workspace)
+	props["people"] = scope.ProjectPeople(r, s)
 	return inertia.Render("Views/Show", props)
 }
 

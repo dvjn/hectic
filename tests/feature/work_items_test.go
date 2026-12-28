@@ -126,7 +126,7 @@ func TestCreatingAWorkItemChecksTheProjectsRules(t *testing.T) {
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"area": "mobile"}}, "fields.area", `has no option "mobile"`},
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"estimate": "big"}}, "fields.estimate", "must be a number"},
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"due": "soon"}}, "fields.due", "must be a date such as 2026-12-31"},
-		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"assignee": outsider.ID}}, "fields.assignee", "must be people in this workspace"},
+		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"assignee": outsider.ID}}, "fields.assignee", "must be people who can open this project"},
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"severity": "low"}}, "fields.severity", "doesn't apply to story"},
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"progress": 1}}, "fields.progress", "is computed and can't be set"},
 		{actions.NewWorkItem{Type: "story", Title: "x", Fields: map[string]any{"colour": "red"}}, "fields.colour", "no field named colour"},

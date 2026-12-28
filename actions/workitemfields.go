@@ -191,15 +191,13 @@ func ids(v any, multiple bool) ([]int64, bool) {
 }
 
 func checkMembers(ctx context.Context, project *models.Project, ids []int64) error {
-	n, err := model.Query[models.User]().
-		WhereIn("id", ids).
-		WhereRaw("exists (select 1 from user_workspace w where w.user_id = users.id and w.workspace_id = ?)", project.WorkspaceID).
-		Count(ctx)
+	where, args := models.OpensProject("users.id", project)
+	n, err := model.Query[models.User]().WhereIn("id", ids).WhereRaw(where, args...).Count(ctx)
 	if err != nil {
 		return err
 	}
 	if int(n) != len(ids) {
-		return fmt.Errorf("must be people in this workspace")
+		return fmt.Errorf("must be people who can open this project")
 	}
 	return nil
 }
