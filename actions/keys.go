@@ -22,8 +22,8 @@ import (
 // rename, or a type split off under a key of its own. Otherwise a work
 // item that was under the key before gets its number back, which no other has
 // had since, and the rest take fresh numbers from its counter, in the order
-// they were created. Each move goes in the work item's history; old keys don't
-// lead to it any more.
+// they were created. Each move goes in the work item's history, which is how an
+// old key's page names the new one (KeyNow).
 func rekey(ctx context.Context, project *models.Project, by *models.User, p *engine.Project) error {
 	from := map[string]map[string][]string{} // new key → old key → types
 	for _, t := range p.Types {
@@ -142,4 +142,22 @@ func numbersUnder(ctx context.Context, project *models.Project, key string, item
 		}
 	}
 	return numbers, nil
+}
+
+// KeyNow is the key of the work item that had this one last, or "" when none
+// did or it was deleted.
+func KeyNow(ctx context.Context, project *models.Project, key string) (string, error) {
+	item, err := model.Query[models.WorkItem]().
+		WhereRaw(`id = (
+			select c.work_item_id from work_item_changes c
+			where c.project_id = ? and c.diff->'key'->>'old' = ?
+			order by c.id desc limit 1)`, project.ID, key).
+		First(ctx)
+	if db.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return item.Key(), nil
 }

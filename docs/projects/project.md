@@ -50,7 +50,7 @@ When a saved config changes the project's `key` or a type's, the work items unde
 - **Merged** into a key already in use, or from several keys into one: they take the next numbers of that key, in the order they were created.
 - **Changed back** to a key they had before: each gets its own number back, `SP-4` becomes `SPRINT-4` again. The others take the next numbers.
 
-A key's count never starts over, so a key used before, even one renamed away from, carries on from its last number and never gives one work item's number to another. Each move is in the work item's history ("changed key from SPRINT-4 to SP-4"). Old keys don't lead to the work item any more. A config is never refused over keys.
+A key's count never starts over, so a key used before, even one renamed away from, carries on from its last number and never gives one work item's number to another. Each move is in the work item's history ("changed key from SPRINT-4 to SP-4"). An old key's page is not found, and links the work item's key now. A config is never refused over keys.
 
 ### Hierarchy
 
