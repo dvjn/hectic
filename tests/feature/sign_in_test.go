@@ -66,13 +66,14 @@ func TestSigningInWithAPassword(t *testing.T) {
 
 func TestWrongPasswordsAreThrottled(t *testing.T) {
 	client := tests.New(t, noSSO)
+	client.Freeze()
 	user := withPassword(t, client, "correct horse")
 
 	for range 5 {
 		client.Post("/login", url.Values{"email": {user.Email}, "password": {"wrong"}}).AssertInvalid("password")
 	}
 	client.Post("/login", url.Values{"email": {user.Email}, "password": {"correct horse"}}).
-		AssertInvalid("password").AssertGuest()
+		AssertInvalidMessage("password", "Too many tries. Wait 12 seconds.").AssertGuest()
 }
 
 // unknown is an address no account has, to show that what the sign-in page

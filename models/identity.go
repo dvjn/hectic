@@ -4,11 +4,14 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/model"
 )
 
 // IdentityProvider is a workspace's own OpenID Connect provider. People whose
 // email is on one of the workspace's verified domains sign in through it.
 type IdentityProvider struct {
+	model.Model
+
 	ID           int64                   `json:"id"`
 	WorkspaceID  int64                   `json:"workspace_id"`
 	Issuer       string                  `json:"issuer"`
@@ -29,6 +32,8 @@ type IdentityProvider struct {
 
 // UserIdentity is an account as an OpenID Connect provider knows it.
 type UserIdentity struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	UserID    int64     `json:"user_id"`
 	Issuer    string    `json:"issuer"`

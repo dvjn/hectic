@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -108,7 +109,8 @@ func UsePassword(r *web.Request) *web.Response {
 
 // SendCode queues a sign-in code to the email given, and goes on to the step
 // that takes it. It answers the same, and as fast, whether or not an account
-// has the email, and sends at most three a minute for each address and client.
+// has the email, and sends at most three a minute for each address and client
+// network.
 func SendCode(r *web.Request) *web.Response {
 	form, err := r.Validate[Email]()
 	if err != nil {
@@ -122,7 +124,7 @@ func SendCode(r *web.Request) *web.Response {
 }
 
 func sendCode(r *web.Request, email string, provider *sso) *web.Response {
-	if _, err := rate.Attempt(r, "sign-in-code:"+email+"|"+r.IP(), rate.PerMinute(3)); err != nil {
+	if _, err := rate.Attempt(r, "sign-in-code:"+email+"|"+r.IPNetwork(), rate.PerMinute(3)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On("email", "Too many codes. Wait :seconds seconds."))
 		}
@@ -201,55 +203,56 @@ func (f *SignIn) Rules() validation.Rules {
 }
 
 // Store signs in with an email and its password or sign-in code, allowing
-// five wrong tries a minute for each address and client. Passwords work only
-// while they're on. Either still doesn't sign in a member whose workspace
-// requires single sign-on.
+// five wrong tries of each a minute for each address and client network;
+// auth.Validate counts the passwords. Passwords work only while they're on.
+// Either still doesn't sign in a member whose workspace requires single
+// sign-on.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[SignIn]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	field := "password"
-	if form.Code != "" {
-		field = "code"
-	}
-
-	limit := rate.PerMinute(5)
-	key := "sign-in:" + form.Email + "|" + r.IP()
-	if _, err := rate.Check(r, key, limit); err != nil {
-		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-			return web.Fail(tooMany.On(field, "Too many tries. Wait :seconds seconds."))
-		}
-		return web.Fail(err)
-	}
 
 	var user *models.User
-	wrong := "Wrong or expired code."
+	field, wrong := "password", "Wrong email or password."
 	if form.Code != "" {
-		user, err = actions.CheckSignInCode(r, form.Email, strings.TrimSpace(form.Code))
+		field, wrong = "code", "Wrong or expired code."
+		key := "sign-in:" + form.Email + "|" + r.IPNetwork()
+		if _, err := rate.Attempt(r, key, rate.PerMinute(5)); err != nil {
+			if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+				return web.Fail(tooMany.On(field, "Too many tries. Wait :seconds seconds."))
+			}
+			return web.Fail(err)
+		}
+		if user, err = actions.CheckSignInCode(r, form.Email, strings.TrimSpace(form.Code)); err != nil {
+			return web.Fail(err)
+		}
+		if user != nil {
+			if err := rate.Clear(r, key); err != nil {
+				return web.Fail(err)
+			}
+		}
 	} else {
-		var passwords actions.PasswordsSwitch
-		if passwords, err = actions.LoadPasswordsSwitch(r); err != nil {
+		passwords, err := actions.LoadPasswordsSwitch(r)
+		if err != nil {
 			return web.Fail(err)
 		}
 		if !passwords.On {
-			return web.Invalid("password", "Sign in with a code instead.")
+			return web.Invalid(field, "Sign in with a code instead.")
 		}
 		user, err = auth.Validate[models.User](r, form.Email, form.Password)
-		wrong = "Wrong email or password."
-	}
-	if err != nil {
-		return web.Fail(err)
-	}
-	if user == nil {
-		if err := rate.Hit(r, key, limit); err != nil {
+		// Its own message goes on the email, which the password step doesn't edit.
+		if tooMany, ok := errors.AsType[*web.Error](err); ok && tooMany.Status == http.StatusTooManyRequests {
+			return web.Invalid(field, "Too many tries. Wait "+tooMany.Header.Get("Retry-After")+" seconds.")
+		}
+		if err != nil {
 			return web.Fail(err)
 		}
+	}
+	if user == nil {
 		return web.Invalid(field, wrong)
 	}
-	if err := rate.Clear(r, key); err != nil {
-		return web.Fail(err)
-	}
+
 	required, err := requiredSSO(r, user)
 	if err != nil {
 		return web.Fail(err)

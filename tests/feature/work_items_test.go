@@ -258,7 +258,7 @@ func TestQueriesFindWorkItems(t *testing.T) {
 	k := newKanban(t)
 	ctx := k.client.Context()
 	other := k.client.Create(factories.User, func(u *models.User) { u.Handle = "ana" })
-	if err := model.AttachWith(ctx, &models.Workspace{ID: k.project.WorkspaceID}, "users", map[int64]db.Values{other.ID: {"role": models.Member}}); err != nil {
+	if err := model.AttachWith(ctx, &models.Workspace{ID: k.project.WorkspaceID}, map[int64]db.Values{other.ID: {"role": models.Member}}, "users"); err != nil {
 		t.Fatal(err)
 	}
 

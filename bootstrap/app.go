@@ -39,7 +39,7 @@ func Options() laravel.Options {
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// TRUSTED_PROXIES lists the addresses of a TLS proxy in front of the
 			// app, comma separated, so generated URLs keep https...
-			m.Proxies = strings.FieldsFunc(os.Getenv("TRUSTED_PROXIES"), func(r rune) bool { return r == ',' || r == ' ' })
+			m.TrustedProxies = strings.FieldsFunc(os.Getenv("TRUSTED_PROXIES"), func(r rune) bool { return r == ',' || r == ' ' })
 
 			m.Replace(middleware.HandleCORS{
 				Paths: []string{"api/*", ".well-known/oauth-*", "oauth/register", "oauth/token", "oauth/revoke", "mcp"},

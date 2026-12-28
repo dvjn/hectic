@@ -11,6 +11,8 @@ import (
 )
 
 type User struct {
+	model.Model
+
 	ID              int64      `json:"id"`
 	Name            string     `json:"name"`
 	Handle          string     `json:"handle"`
@@ -58,12 +60,12 @@ type Users struct {
 
 func (Users) Find(ctx context.Context, id string) (*User, error) {
 	user, err := model.Query[User]().WhereNull("suspended_at").Find(ctx, id)
-	return auth.Found(&user, err)
+	return &user, err
 }
 
 func (Users) FindForLogin(ctx context.Context, email string) (*User, error) {
 	user, err := model.Query[User]().WhereNull("suspended_at").Where("email", "=", email).First(ctx)
-	return auth.Found(&user, err)
+	return &user, err
 }
 
 // ManageAccounts lets instance admins create, reset and suspend accounts.

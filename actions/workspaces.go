@@ -24,7 +24,7 @@ func CreateWorkspace(ctx context.Context, creator *models.User, name string) (*m
 			return nil, err
 		}
 
-		err = model.AttachWith(ctx, &workspace, "users", map[int64]db.Values{creator.ID: {"role": models.Admin}})
+		err = model.AttachWith(ctx, &workspace, map[int64]db.Values{creator.ID: {"role": models.Admin}}, "users")
 		return &workspace, err
 	})
 }
