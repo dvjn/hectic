@@ -6,7 +6,7 @@ import {
     MenuTrigger,
     createMenuController,
 } from '@ui-sdk/react/menu';
-import { Check, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { Kbd } from './button';
 import { fade, item, popup } from './styles';
@@ -24,8 +24,8 @@ export interface MenuAction {
 }
 
 /**
- * A leading column, shared by every item, holds the current item's check or an
- * action's icon; a shortcut key trails. The current item is also amber text.
+ * A leading column, shared by every item, holds an action's icon; a shortcut key
+ * trails. The current item is amber.
  */
 export function Menu({
     trigger,
@@ -49,7 +49,7 @@ export function Menu({
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }) {
-    const lead = actions.some((a) => a.icon || a.current);
+    const lead = actions.some((a) => a.icon);
     // Opening from code leaves focus where it was; the controller can move it in.
     const [controller] = useState(() => createMenuController());
     useEffect(() => {
@@ -83,7 +83,7 @@ export function Menu({
                                     aria-hidden="true"
                                     className={`flex w-4 flex-none items-center ${a.current ? 'text-accent-text' : a.danger ? '' : 'text-mute'}`}
                                 >
-                                    {a.current ? <Check size={14} /> : a.icon && <a.icon size={14} />}
+                                    {a.icon && <a.icon size={14} />}
                                 </span>
                             )}
                             <span className="flex-1 truncate">{a.label}</span>
