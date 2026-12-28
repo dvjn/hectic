@@ -233,7 +233,7 @@ func Store(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		if !passwords.On {
-			return web.Invalid("password", "Passwords are off. Sign in with a code sent by email.")
+			return web.Invalid("password", "Sign in with a code instead.")
 		}
 		user, err = auth.Validate[models.User](r, form.Email, form.Password)
 		wrong = "Wrong email or password."

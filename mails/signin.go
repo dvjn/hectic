@@ -25,7 +25,7 @@ type Invite struct {
 
 func (m Invite) Build() mail.Message {
 	return mail.Message{
-		Subject: "Your Hectic account",
+		Subject: "You're invited to Hectic",
 		View:    "mails.invite",
 		Data:    m,
 	}

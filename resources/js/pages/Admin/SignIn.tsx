@@ -23,7 +23,7 @@ export default function SignIn({ passwords, mailer }: Props) {
     return (
         <AppShell section={adminSection} actions={locked && <ReadOnly why="Set by the environment" />}>
             <PageBody>
-                <PageSection lead="Accounts sign in with a code sent to their email, with SSO where it’s set up, and with a password while passwords are on.">
+                <PageSection>
                     <form
                         className="flex md:max-w-sm flex-col gap-3"
                         onSubmit={(e) => {
@@ -40,7 +40,7 @@ export default function SignIn({ passwords, mailer }: Props) {
                                         Set by <code className="font-mono">{passwords.locked}</code>
                                     </>
                                 ) : (
-                                    'Off hides every password field and button, and keeps passwords for when it’s back on.'
+                                    'When off, people sign in with an email code or SSO.'
                                 )
                             }
                             disabled={locked}

@@ -122,7 +122,7 @@ func TestWithPasswordsOffAnEmailGoesStraightToACode(t *testing.T) {
 	emails.AssertSent(func(m mails.SignInCode, email *mail.Email) bool { return email.HasTo(user.Email) })
 
 	client.Post("/login", url.Values{"email": {user.Email}, "password": {"correct horse"}}).
-		AssertInvalidMessage("password", "Passwords are off. Sign in with a code sent by email.").AssertGuest()
+		AssertInvalidMessage("password", "Sign in with a code instead.").AssertGuest()
 	client.Post("/login/methods/password", nil)
 	client.Get("/login").AssertProp("methods.step", "code")
 }
