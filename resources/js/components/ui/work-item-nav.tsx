@@ -11,6 +11,7 @@ import {
 } from '@ui-sdk/core';
 import { createParts } from '@ui-sdk/react/primitive';
 import { useEffect, useRef, type ComponentProps, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 type State = { focused: string | null };
 
@@ -81,8 +82,7 @@ type OrderOptions = {
 };
 
 // WorkItemNav for work items in an order people give them: a mouse or pen drags one into
-// place, and Alt with Up or Down moves the focused one a place. Enter still opens it, so
-// the keyboard never picks one up.
+// place, or Space picks the focused one up for the arrows to move.
 const workItemOrder = definePrimitive({
     name: 'work-item-order',
     options: { value: 'list', onValueChange: 'callback' },
@@ -96,6 +96,9 @@ const workItemOrder = definePrimitive({
             key: 'value',
             draft: 'moving',
             set: (value, details) => change('value', value, details),
+            // The new order renders in the same frame as the dragged item's new offset, or the
+            // item jumps a row for a frame at every swap.
+            step: (commit) => flushSync(commit),
         });
         return {
             roving: createRovingFocus<OrderState, { value: string }>(context, {
@@ -104,11 +107,8 @@ const workItemOrder = definePrimitive({
                 move: spatialMove(),
             }),
             reorder,
-            step(key: string, by: number) {
-                const order = context.store.get().value;
-                const to = order.indexOf(key) + by;
-                return to >= 0 && to < order.length && reorder.move(key, to);
-            },
+            // Whether a work item is picked up from the keyboard.
+            holding: () => context.store.get().moving !== null,
         };
     },
     slots: (slot) => ({
@@ -121,14 +121,16 @@ const workItemOrder = definePrimitive({
             selects: selects({ focused: ({ key }) => [key, null] }),
             attrs: (state, part) => ({
                 tabindex: part.api.roving.tabIndex(state, part),
+                'aria-roledescription': 'sortable item',
                 'data-dragging': part.api.reorder.dragging(state, part.key) ? '' : undefined,
+                'data-moving': part.api.reorder.moving(state, part.key) ? '' : undefined,
             }),
             on: {
+                // Space picks a work item up, the arrows move it and Space or Enter drops it;
+                // Enter on its own still opens it.
                 keydown: (event, { el, api, key }) => {
-                    if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-                        event.preventDefault();
-                        api.step(key, event.key === 'ArrowUp' ? -1 : 1);
-                    } else if (event.key === 'Escape') el!.blur();
+                    if ((event.key === ' ' || api.holding()) && api.reorder.keydown(event, key)) return;
+                    if (event.key === 'Escape') el!.blur();
                     else api.roving.keydown(event, el!);
                 },
                 // A finger scrolls the list instead.
@@ -145,7 +147,7 @@ const workItemOrder = definePrimitive({
 
 const order = createParts(workItemOrder, { root: 'div', item: 'button' });
 
-/** WorkItemNav over work items people put in order, by dragging or with Alt+Up and Alt+Down. */
+/** WorkItemNav over work items people put in order, by dragging or picking one up with Space. */
 export function WorkItemOrder(props: ComponentProps<typeof order.Root>) {
     const ref = useRef<HTMLDivElement>(null);
     useEnterFirst(ref);

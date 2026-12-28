@@ -47,8 +47,9 @@ export function ListView({
         value: String(t.id),
         render: <tr />,
         onClick: (e: MouseEvent<HTMLElement>) => openRow(e, `${base}/items/${t.key}`),
-        onKeyDown: (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' && router.visit(`${base}/items/${t.key}`),
-        className: `h-control cursor-pointer border-b border-line hover:bg-soft data-dragging:relative data-dragging:z-10 data-dragging:bg-bg data-dragging:shadow-md data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)] ${focusRing}`,
+        onKeyDown: (e: KeyboardEvent<HTMLElement>) =>
+            e.key === 'Enter' && !e.defaultPrevented && router.visit(`${base}/items/${t.key}`),
+        className: `h-control cursor-pointer border-b border-line hover:bg-soft ${onMove ? 'select-none' : ''} data-dragging:relative data-dragging:z-10 data-dragging:bg-bg data-dragging:shadow-md data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)] data-moving:bg-accent-soft ${focusRing}`,
     });
     const cells = (t: WorkItem) => (
         <>

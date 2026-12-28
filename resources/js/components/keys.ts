@@ -1,10 +1,7 @@
 import { useEffect } from 'react';
 
 /** The platform's modifier key, as shortcut hints show it. */
-const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
-export const mod = mac ? '⌘' : 'Ctrl';
-/** The platform's Alt key, as shortcut hints show it. */
-export const alt = mac ? '⌥' : 'Alt';
+export const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
 
 /** Single-key shortcuts that don't fire while typing or inside a popup. */
 export function useKeys(keys: Record<string, () => void>) {

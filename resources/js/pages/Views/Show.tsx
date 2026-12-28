@@ -8,7 +8,7 @@ import { AppShell } from '@/layouts/AppShell';
 import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/components/schema';
 import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove } from '@/components/WorkItemDialogs';
 
-import { alt, useKeys } from '@/components/keys';
+import { useKeys } from '@/components/keys';
 import { rememberView } from '@/components/lastView';
 import { Button, IconButton } from '@/components/ui/button';
 
@@ -242,7 +242,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                 barKey,
                 ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
                 ...(calendar ? [['T', 'today'] as [string, string]] : []),
-                ...(ordered ? [[`${alt} ↑↓`, 'move'] as [string, string]] : []),
+                ...(ordered ? [['Space', 'move'] as [string, string]] : []),
                 [`1–${Math.min(shell.views.length, 9)}`, 'views'],
             ]}
         >

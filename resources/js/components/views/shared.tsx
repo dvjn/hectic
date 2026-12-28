@@ -134,10 +134,10 @@ export function labelOf(schema: Schema, name: string): string {
 }
 
 // A row opens its work item on a click anywhere; its title is also a link, for a
-// new tab or a middle click, which opens it on its own.
+// new tab or a middle click, which opens it on its own. Dragging it drags the row.
 export function RowLink({ href, children }: { href: string; children: React.ReactNode }) {
     return (
-        <Link href={href} tabIndex={-1}>
+        <Link href={href} tabIndex={-1} draggable={false}>
             {children}
         </Link>
     );
