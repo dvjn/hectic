@@ -24,8 +24,8 @@ export interface MenuAction {
 }
 
 /**
- * A leading column, shared by every item, holds the current item's check or an
- * action's icon; a shortcut key trails. The current item is also amber text.
+ * A leading column, shared by every item, holds an action's icon, or a check on
+ * a current item without one; a shortcut key trails. The current item is amber.
  */
 export function Menu({
     trigger,
@@ -83,7 +83,7 @@ export function Menu({
                                     aria-hidden="true"
                                     className={`flex w-4 flex-none items-center ${a.current ? 'text-accent-text' : a.danger ? '' : 'text-mute'}`}
                                 >
-                                    {a.current ? <Check size={14} /> : a.icon && <a.icon size={14} />}
+                                    {a.icon ? <a.icon size={14} /> : a.current && <Check size={14} />}
                                 </span>
                             )}
                             <span className="flex-1 truncate">{a.label}</span>
