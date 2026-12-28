@@ -84,3 +84,13 @@ func VisibleProjects(workspaceID, userID int64) *model.Builder[Project] {
 			or exists (select 1 from user_workspace w where w.workspace_id = projects.workspace_id and w.user_id = ? and w.role = 'admin')
 			or exists (select 1 from project_user p where p.project_id = projects.id and p.user_id = ?))`, userID, userID)
 }
+
+// OpensProject is a condition on a column of user ids: the user can open the
+// project, as one of its workspace's admins, as someone it gives a role, or,
+// when it isn't restricted, as any member of its workspace.
+func OpensProject(column string, project *Project) (string, []any) {
+	return `exists (select 1 from user_workspace w where w.user_id = ` + column + ` and w.workspace_id = ?
+		and (not ? or w.role = 'admin'
+			or exists (select 1 from project_user p where p.project_id = ? and p.user_id = w.user_id)))`,
+		[]any{project.WorkspaceID, project.Restricted, project.ID}
+}

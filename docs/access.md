@@ -61,7 +61,7 @@ Admins add people under **Workspace Settings → Members** by the email of their
 A project is open or restricted:
 
 - **Open**: every workspace member works in it as an editor.
-- **Restricted**: only the members given a role on it, and the workspace's admins, can open it. Others don't see it at all.
+- **Restricted**: only the members given a role on it, and the workspace's admins, can open it. Others don't see it at all. Its user fields, such as an assignee, offer and take only the people who can open it.
 
 On either kind, **Project Access** gives a member a role of their own:
 
