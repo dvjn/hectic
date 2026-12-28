@@ -16,6 +16,25 @@ func TestQuickFiltersAreInTheBar(t *testing.T) {
 		AssertProp("bar.on", []any{})
 }
 
+func TestAViewOffersOnlyTheQuickFiltersItNames(t *testing.T) {
+	b := newBarred(t)
+	b.create(t, actions.NewWorkItem{Type: "story", Title: "Ana urgent", Fields: map[string]any{"priority": "high", "owner": b.ana.ID}})
+	b.create(t, actions.NewWorkItem{Type: "story", Title: "Low", Fields: map[string]any{"priority": "low"}})
+
+	res := b.client.ActingAs(b.user).Get(b.base+"/views/urgent?filters=mine,urgent").AssertOK().
+		AssertProp("bar.filters", []any{map[string]any{"name": "urgent", "label": "Urgent"}}).
+		AssertProp("bar.on", []any{"urgent"})
+	if got := len(res.Prop[[]any]("items")); got != 1 {
+		t.Fatalf("urgent, with mine ignored = %d", got)
+	}
+	res = b.client.ActingAs(b.user).Get(b.base+"/views/bare?filters=urgent").AssertOK().
+		AssertProp("bar.filters", []any{}).
+		AssertProp("bar.on", []any{})
+	if got := len(res.Prop[[]any]("items")); got != 2 {
+		t.Fatalf("a view with none = %d", got)
+	}
+}
+
 func TestQuickFiltersThatAreOnAllMatch(t *testing.T) {
 	b := newBarred(t)
 	b.create(t, actions.NewWorkItem{Type: "story", Title: "Mine urgent", Fields: map[string]any{"priority": "high", "owner": b.user.ID}})

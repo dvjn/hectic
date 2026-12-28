@@ -71,6 +71,19 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			view.New = append(view.New, name)
 		}
 	}
+	if v := o.get("filters"); v != nil {
+		view.Filters = []string{}
+		for i, name := range d.nameList(o.line, o.at("filters"), v) {
+			switch {
+			case p.Filter(name) == nil:
+				d.addf(o.line, index(o.at("filters"), i), "no filter named %q", name)
+			case slices.Contains(view.Filters, name):
+				d.addf(o.line, index(o.at("filters"), i), "%q is listed twice", name)
+			default:
+				view.Filters = append(view.Filters, name)
+			}
+		}
+	}
 	if g := o.get("sections"); g != nil {
 		switch view.Layout {
 		case BoardLayout:

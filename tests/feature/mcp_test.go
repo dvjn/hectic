@@ -227,6 +227,7 @@ func TestAnAgentSearchesByQuickFilters(t *testing.T) {
     mine = h.filter { label = "Mine", where = { owner = q.me() } },
     large = h.filter { label = "Large", where = { size = "large" } },
   },
+  views = { all = h.view { label = "All", layout = "list", filters = { "mine" } } },
   automations = {`},
 	}})
 	handle := tm.user.Handle
@@ -236,6 +237,9 @@ func TestAnAgentSearchesByQuickFilters(t *testing.T) {
 
 	if got := fmt.Sprint(tm.ok(t, "get_project", nil)["filters"]); got != "[map[label:Large name:large] map[label:Mine name:mine]]" {
 		t.Fatalf("filters = %s", got)
+	}
+	if got := fmt.Sprint(tm.ok(t, "get_project", nil)["views"]); got != "[map[filters:[mine] label:All layout:list name:all]]" {
+		t.Fatalf("views = %s", got)
 	}
 	var titles []any
 	for _, it := range tm.ok(t, "search_work_items", map[string]any{"filters": []string{"mine", "large"}})["work_items"].([]any) {

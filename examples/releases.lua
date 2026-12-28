@@ -198,6 +198,7 @@ return h.project {
       new = { "release" },
       query = { type = "release" },
       show = { "status", "starts_on", "ships_on", "theme" },
+      filters = {}, -- releases have no assignee or priority
       sort = { "-starts_on" },
     },
 
@@ -209,6 +210,7 @@ return h.project {
       starts = "starts_on",
       ends = "ships_on",
       show = { "status" },
+      filters = {},
     },
   },
   filters = {

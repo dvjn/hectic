@@ -41,6 +41,7 @@ home = "board",
 | `swimlanes` | name or list | none | `board` only. Rows across the columns, given like `columns`. |
 | `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
 | `new` | list of types | every type | The types the view creates, the first by default. See [Creating Work Items](#creating-work-items). |
+| `filters` | list of names | every filter | The quick filters the view offers, in this order; `{}` for none. See [Quick Filters](#quick-filters). |
 
 ## Creating Work Items
 
@@ -203,14 +204,23 @@ filters = {
 },
 ```
 
-`filters`, beside `views` in the project, declares narrowings every view offers as toggles in its filter bar, in order of name. Each takes:
+`filters`, beside `views` in the project, declares narrowings the views offer as toggles in their filter bar. Each takes:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `label` | string | required. The toggle's text. |
 | `where` | query | required. Which work items the filter keeps, in the same language as a view's `query`, `q.me()` included. |
 
-A view keeps the work items its own query, the bar's fields and text, and every filter that's on all match. The filters that are on are in the address, `?filters=mine,overdue`, so a narrowed view can be linked to. Agents pass them to `search_work_items` by name.
+Every view offers all of them, in order of name, unless it names its own:
+
+```lua
+views = {
+  board = h.view { label = "Board", ..., filters = { "overdue", "mine" } }, -- these two, in this order
+  archive = h.view { label = "Archive", ..., filters = {} }, -- none
+},
+```
+
+A view keeps the work items its own query, the bar's fields and text, and every filter that's on all match. The filters that are on are in the address, `?filters=mine,overdue`, so a narrowed view can be linked to; a filter the view doesn't offer is ignored there. Agents pass any of the project's to `search_work_items` by name.
 
 ## Sections
 

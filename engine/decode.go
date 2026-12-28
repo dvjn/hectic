@@ -414,14 +414,14 @@ func (d *decoder) project(v any) *Project {
 	for i, a := range o.list("automations", false) {
 		d.automation(p, index(o.at("automations"), i), o.line, a)
 	}
-	o.byName("views", false, "views", func(name, path string, v any) {
-		if view := d.view(p, path, o.line, name, v); view != nil {
-			p.Views = append(p.Views, view)
-		}
-	})
 	o.byName("filters", false, "filters", func(name, path string, v any) {
 		if f := d.quickFilter(p, path, o.line, name, v); f != nil {
 			p.Filters = append(p.Filters, f)
+		}
+	})
+	o.byName("views", false, "views", func(name, path string, v any) {
+		if view := d.view(p, path, o.line, name, v); view != nil {
+			p.Views = append(p.Views, view)
 		}
 	})
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {

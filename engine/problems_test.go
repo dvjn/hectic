@@ -532,6 +532,10 @@ func TestViewProblems(t *testing.T) {
 			`v = h.view { label = "V", layout = "list", new = { "story", "epic" } },`,
 			[]want{{"v = h.view", "views.v.new[2]", `no type named "epic"`}},
 		},
+		"filter unknown": {
+			`v = h.view { label = "V", layout = "list", filters = { "mine" } },`,
+			[]want{{"v = h.view", "views.v.filters[1]", `no filter named "mine"`}},
+		},
 		"sort on a board": {
 			`v = h.view { label = "V", layout = "board", columns = "status", sort = { "title" } },`,
 			[]want{{"v = h.view", "views.v.sort", "only list views are sorted"}},
@@ -695,6 +699,12 @@ func TestFilterProblems(t *testing.T) {
 			[]want{{"Mine = h.filter", "filters.Mine", "name must be lowercase snake_case"}},
 		},
 	}
+	t.Run("listed twice in a view", func(t *testing.T) {
+		expectProblems(t, config(fields+`  filters = { mine = h.filter { label = "Mine", where = { owner = q.me() } } },
+  views = {
+    v = h.view { label = "V", layout = "list", filters = { "mine", "mine" } },
+  },`), want{"v = h.view", "views.v.filters[2]", `"mine" is listed twice`})
+	})
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			expectProblems(t, config(fields+"  filters = {\n    "+tt.filter+"\n  },"), tt.wants...)

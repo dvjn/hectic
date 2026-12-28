@@ -98,6 +98,9 @@ func views(project *engine.Project) []result {
 		if v.Ends != "" {
 			view["ends"] = v.Ends
 		}
+		if v.Filters != nil {
+			view["filters"] = v.Filters
+		}
 		out = append(out, view)
 	}
 	return out

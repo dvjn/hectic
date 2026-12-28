@@ -63,7 +63,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(404)
 	}
 	view := views[i]
-	b := barOf(r, p)
+	b := barOf(r, p, view)
 	query := slices.Concat(view.Query, b.query(p))
 
 	var days *actions.Days

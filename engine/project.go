@@ -147,6 +147,7 @@ type View struct {
 	Swimlanes *Grouping
 	Sections  *Grouping
 	New       []string // the types it creates, the first by default
+	Filters   []string // the quick filters it offers; nil means every one
 	// Starts and Ends place a calendar's work items on days, at least one of
 	// them set: Starts a date field or a timestamp attribute, Ends a date
 	// field. A work item with one of the two is on that day alone.
@@ -155,8 +156,8 @@ type View struct {
 	Line   int
 }
 
-// Filter is a quick filter: a named narrowing every view of the project offers
-// as a toggle in its filter bar.
+// Filter is a quick filter: a named narrowing the project's views offer as a
+// toggle in their filter bar.
 type Filter struct {
 	Name  string
 	Label string
@@ -224,6 +225,19 @@ func (p *Project) Filter(name string) *Filter {
 		}
 	}
 	return nil
+}
+
+// FiltersOf are the quick filters a view offers: those it names, in its order,
+// or every one.
+func (p *Project) FiltersOf(v *View) []*Filter {
+	if v.Filters == nil {
+		return p.Filters
+	}
+	out := make([]*Filter, len(v.Filters))
+	for i, name := range v.Filters {
+		out[i] = p.Filter(name)
+	}
+	return out
 }
 
 func (p *Project) View(name string) *View {

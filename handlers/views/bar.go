@@ -18,7 +18,7 @@ var reserved = []string{"rows", "after", "lane", "column", "section", "month", "
 
 // A bar is what the filter bar narrows a view by: for each field it names,
 // the values any of which a work item matches, text its title or key
-// contains, and the project's quick filters that are on, all of which it
+// contains, and the view's quick filters that are on, all of which it
 // matches. Its params are the field's name with comma-separated values, `me`
 // and `none` standing for the viewer and no value, ?q= for the text and
 // ?filters= for the quick filters.
@@ -26,7 +26,10 @@ type bar struct {
 	fields []string
 	values map[string][]string
 	text   string
-	on     []string
+	// filters are the quick filters the view offers, and on the names of
+	// those that are on.
+	filters []*engine.Filter
+	on      []string
 }
 
 // barFields are the fields the bar narrows by: status, type when the
@@ -46,12 +49,13 @@ func barFields(p *engine.Project) []string {
 
 // barOf reads the bar from the request, keeping only the fields and values
 // the project has; a user is taken by handle as given.
-func barOf(r *web.Request, p *engine.Project) bar {
+func barOf(r *web.Request, p *engine.Project, view *engine.View) bar {
 	q := r.URL.Query()
-	b := bar{fields: barFields(p), values: map[string][]string{}, text: strings.TrimSpace(q.Get("q")), on: []string{}}
+	b := bar{fields: barFields(p), values: map[string][]string{}, text: strings.TrimSpace(q.Get("q")), filters: p.FiltersOf(view), on: []string{}}
 	for name := range strings.SplitSeq(q.Get("filters"), ",") {
 		name = strings.TrimSpace(name)
-		if p.Filter(name) != nil && !slices.Contains(b.on, name) {
+		offered := slices.ContainsFunc(b.filters, func(f *engine.Filter) bool { return f.Name == name })
+		if offered && !slices.Contains(b.on, name) {
 			b.on = append(b.on, name)
 		}
 	}
@@ -138,7 +142,7 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 			return nil, err
 		}
 		filters := []map[string]string{}
-		for _, f := range s.Config.Project.Filters {
+		for _, f := range b.filters {
 			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label})
 		}
 		return map[string]any{

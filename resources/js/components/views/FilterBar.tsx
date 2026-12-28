@@ -16,7 +16,7 @@ export interface Bar {
     values: Record<string, string[]>;
     q: string;
     people: UserRef[];
-    /** The project's quick filters, and the names of those that are on. */
+    /** The quick filters the view offers, and the names of those that are on. */
     filters: { name: string; label: string }[];
     on: string[];
 }
@@ -57,7 +57,7 @@ function visit(bar: Bar, values: Record<string, string[]>, q: string, on: string
 
 /**
  * Narrows a view by its fields' values, by text in the title or key, and by
- * the project's quick filters, on top of its query. The URL holds it, so
+ * the view's quick filters, on top of its query. The URL holds it, so
  * links, back and forward work.
  */
 export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {

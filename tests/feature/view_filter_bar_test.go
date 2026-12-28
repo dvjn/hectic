@@ -55,6 +55,8 @@ return h.project {
     list = h.view { label = "List", layout = "list", sort = { "title" } },
     plan = h.view { label = "Plan", layout = "backlog", sections = "priority", show = { "points" } },
     board = h.view { label = "Board", layout = "board", columns = "status" },
+    urgent = h.view { label = "Urgent", layout = "list", sort = { "title" }, filters = { "urgent" } },
+    bare = h.view { label = "Bare", layout = "list", filters = {} },
   },
   filters = {
     mine = h.filter { label = "Mine", where = { owner = q.me() } },
