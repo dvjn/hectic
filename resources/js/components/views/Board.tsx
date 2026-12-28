@@ -69,6 +69,7 @@ export function BoardView({
     const [over, setOver] = useState<string | null>(null);
     const [land, setLand] = useState<Landing | null>(null);
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+    const isOpen = (i: number) => !collapsed.has(board.lanes[i].label);
     const toggle = (label: string) =>
         setCollapsed((prev) => {
             const next = new Set(prev);
@@ -103,13 +104,10 @@ export function BoardView({
         });
     };
     const counts = board.columns.map((_, j) => board.cells.reduce((n, lane) => n + lane[j].count, 0));
-    // The last column closes with a line just outside it, which the board clips
-    // when the columns reach its edge, so it shows only beside spare space.
-    const edge = 'last:border-r-0 last:shadow-edge';
     // Below `md` a column is one fixed width, and the page snaps to it as it scrolls sideways.
     const grid = { '--columns': board.columns.length } as React.CSSProperties;
     const gridClass =
-        'grid grid-cols-[repeat(var(--columns),minmax(14rem,24rem))] max-md:grid-cols-[repeat(var(--columns),17rem)]';
+        'grid grid-cols-[repeat(var(--columns),minmax(14rem,1fr))] max-md:grid-cols-[repeat(var(--columns),17rem)]';
 
     // What dropping a moving card in a cell can do, or null if it can't go there.
     const target = (cell: string, moving: Moving | null): Plan | null => {
@@ -154,7 +152,7 @@ export function BoardView({
         items,
         rows: (cell) => {
             const [i, j] = cellOf(cell);
-            return collapsed.has(board.lanes[i].label) ? [] : cardsIn(i, j);
+            return isOpen(i) ? cardsIn(i, j) : [];
         },
         label: (cell) => {
             const [i, j] = cellOf(cell);
@@ -170,6 +168,29 @@ export function BoardView({
     const moving = dragging ?? (pick.held && { item: pick.held.item, cell: pick.held.home });
     const overCell = pick.held ? pick.held.group : over;
     const landed = pick.held ? pick.land : land;
+
+    const dropZone = (id: string) => ({
+        onDragOver: (e: React.DragEvent<HTMLElement>) => {
+            if (!dragging || !target(id, dragging)) return;
+            e.preventDefault();
+            setOver(id);
+            setLand(landing(e, dragging.item.id));
+        },
+        onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setOver(null);
+            setLand(null);
+        },
+        onDrop: (e: React.DragEvent<HTMLElement>) => {
+            e.preventDefault();
+            const at = landing(e, dragging?.item.id ?? 0)?.place ?? null;
+            setOver(null);
+            setLand(null);
+            if (dragging) dropIn(dragging, id, at);
+        },
+    });
+    const zoneClass = (id: string) =>
+        `${overCell === id && moving?.cell !== id ? dropTarget : ''} ${moving && !target(id, moving) ? 'opacity-40' : ''}`;
 
     const creatable = (i: number, j: number) =>
         !!create && holds(board.columns[j].statuses, create.initial) && holds(board.lanes[i].statuses, create.initial);
@@ -191,7 +212,7 @@ export function BoardView({
                 {board.columns.map((c, j) => (
                     <header
                         key={c.label}
-                        className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-2.25 pl-4 ${edge}`}
+                        className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-2.25 pl-4 last:border-r-0`}
                     >
                         <span className="font-semibold">{c.label}</span>
                         <span className="flex-1 text-mute">{counts[j]}</span>
@@ -202,12 +223,15 @@ export function BoardView({
                 ))}
             </div>
             {board.lanes.map((lane, i) => (
-                <div key={`${lane.label}:${JSON.stringify(lane.drop)}`} className="border-b border-line">
+                <div
+                    key={`${lane.label}:${JSON.stringify(lane.drop)}`}
+                    className={isOpen(i) ? 'border-b border-line' : ''}
+                >
                     {board.swimlanes && (
                         <div className="group sticky left-0 flex h-control items-center border-b border-line bg-soft pr-1">
                             <button
                                 type="button"
-                                aria-expanded={!collapsed.has(lane.label)}
+                                aria-expanded={isOpen(i)}
                                 onClick={() => toggle(lane.label)}
                                 className={`flex h-control flex-1 cursor-pointer items-center gap-2 px-4 text-left ${focusRing}`}
                             >
@@ -216,7 +240,7 @@ export function BoardView({
                                 <ChevronRight
                                     size={14}
                                     aria-hidden="true"
-                                    className={`text-mute transition-transform ${collapsed.has(lane.label) ? '' : 'rotate-90'}`}
+                                    className={`text-mute transition-transform ${isOpen(i) ? 'rotate-90' : ''}`}
                                 />
                             </button>
                             {laneColumn(i) !== -1 && (
@@ -225,36 +249,30 @@ export function BoardView({
                                     onClick={() => createIn(i, laneColumn(i))}
                                 />
                             )}
+                            {/* A closed lane takes a card on its heading, under each column. */}
+                            {dragging && !isOpen(i) && (
+                                <div className={`absolute inset-0 ${gridClass}`} style={grid}>
+                                    {board.columns.map((c, j) => (
+                                        <div
+                                            key={c.label}
+                                            {...dropZone(`${i}:${j}`)}
+                                            className={zoneClass(`${i}:${j}`)}
+                                        />
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
-                    <div className={`-mb-px ${gridClass}`} style={grid} hidden={collapsed.has(lane.label)}>
+                    <div className={`-mb-px ${gridClass}`} style={grid} hidden={!isOpen(i)}>
                         {board.columns.map((_, j) => {
                             const id = `${i}:${j}`;
-                            const d = target(id, moving);
                             const cards = cardsIn(i, j);
                             const left = board.cells[i][j].count - cards.length;
                             return (
                                 <section
                                     key={j}
-                                    onDragOver={(e) => {
-                                        if (!d || !dragging) return;
-                                        e.preventDefault();
-                                        setOver(id);
-                                        setLand(landing(e, dragging.item.id));
-                                    }}
-                                    onDragLeave={(e) => {
-                                        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                                        setOver(null);
-                                        setLand(null);
-                                    }}
-                                    onDrop={(e) => {
-                                        e.preventDefault();
-                                        const at = landing(e, dragging?.item.id ?? 0)?.place ?? null;
-                                        setOver(null);
-                                        setLand(null);
-                                        if (dragging) dropIn(dragging, id, at);
-                                    }}
-                                    className={`relative min-h-16 border-r border-line transition-opacity ${edge} ${overCell === id && moving?.cell !== id ? dropTarget : ''} ${moving && !d ? 'opacity-40' : ''}`}
+                                    {...dropZone(id)}
+                                    className={`relative min-h-12 border-r border-line transition-opacity last:border-r-0 ${zoneClass(id)}`}
                                 >
                                     {cards.map((workItemId) => {
                                         const t = byId.get(workItemId);

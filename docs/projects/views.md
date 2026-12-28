@@ -59,7 +59,7 @@ plan = h.view {
 ## Layouts
 
 - `list`: rows, in `sort` order.
-- `board`: cards in columns, and in swimlanes if set. Cards keep the order people drag them into: a line shows where a card will land, in its own cell or another. From the keyboard, Space picks up the focused card, ↑ and ↓ move it within a cell, ← and → to another column, Space or Enter drops it, and Esc puts it back.
+- `board`: cards in columns, and in swimlanes if set. A card dropped on a closed swimlane's heading goes to the column it's dropped under. Cards keep the order people drag them into: a line shows where a card will land, in its own cell or another. From the keyboard, Space picks up the focused card, ↑ and ↓ move it within a cell, ← and → to another column, Space or Enter drops it, and Esc puts it back.
 - `backlog`: a single list ordered by hand, or in sections, each in that same order. Editors drag a row into place, or press Space to pick up the focused one, ↑ and ↓ to move it (past a section's first or last row, into the next section), and Space or Enter to drop it. New work items that match the query join at the bottom; work items that stop matching leave it, and come back to where they were. The order is the whole view's: a move while the filter bar narrows it puts the work item next to the rows it was dropped between.
 
 - `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
