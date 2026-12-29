@@ -8,6 +8,7 @@ On an install with SSO anywhere (its own provider, or any workspace's), the sign
 
 1. It asks for an email.
 2. When the email's domain has SSO (a workspace verified the domain, or else the install's provider signs in that domain), it offers **Continue with SSO**, named for the workspace, **Use Password** and **Email Me a Code**. Otherwise it goes straight to the password.
+   When SSO doesn't work out (the provider doesn't answer, the person cancels, or nobody here has that sign-in), they're back at this step, with the reason.
 3. The password step takes the password, and still offers **Email Me a Code**, and **Use SSO** when the domain has it. **Change** goes back to the email.
 
 What the page offers depends on the email's domain alone, never on whether an account exists or has a password; a wrong password and an unknown email both get "Wrong email or password."

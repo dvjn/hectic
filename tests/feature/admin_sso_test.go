@@ -170,7 +170,7 @@ func TestTheInstallsProviderSignsInOnlyItsDomains(t *testing.T) {
 	stepFor(client, "test@example.com", "password", nil)
 
 	callback := signInAtProvider(t, client, issuer, "priya")
-	client.Get(callback).AssertForbidden().AssertGuest()
+	client.Get(callback).AssertRedirect("/login").AssertGuest()
 	client.AssertDatabaseMissing("users", db.Values{"email": "priya@example.test"})
 }
 
