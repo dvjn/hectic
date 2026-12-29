@@ -117,7 +117,7 @@ export function AppShell({
             <Sidebar section={section} className="max-md:hidden" />
 
             <main className="flex min-w-0 flex-1 flex-col">
-                <header className="flex chrome min-h-bar flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-1.75 md:h-bar md:flex-nowrap md:py-0">
+                <header className="flex chrome min-h-bar flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-1.75 pr-2 pl-4 md:h-bar md:flex-nowrap md:py-0">
                     <SidebarDrawer section={section} />
                     <nav aria-label="Breadcrumb" className="-ml-1 flex min-w-0 flex-1 items-center gap-1">
                         {project && (
@@ -234,7 +234,7 @@ function SidebarDrawer({ section }: { section?: Section }) {
         <Drawer side="left" open={open} onOpenChange={(next) => setOpen(next)}>
             <DrawerTrigger
                 aria-label="Sidebar"
-                className={`-ml-1 inline-flex size-control flex-none cursor-pointer items-center justify-center text-mute hover:bg-soft hover:text-fg md:hidden ${buttonRing}`}
+                className={`-ml-2.25 inline-flex size-control flex-none cursor-pointer items-center justify-center text-mute hover:bg-soft hover:text-fg md:hidden ${buttonRing}`}
             >
                 <MenuIcon size={14} aria-hidden="true" />
             </DrawerTrigger>

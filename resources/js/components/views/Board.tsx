@@ -191,7 +191,7 @@ export function BoardView({
                 {board.columns.map((c, j) => (
                     <header
                         key={c.label}
-                        className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-1 pl-4 ${edge}`}
+                        className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-2.25 pl-4 ${edge}`}
                     >
                         <span className="font-semibold">{c.label}</span>
                         <span className="flex-1 text-mute">{counts[j]}</span>

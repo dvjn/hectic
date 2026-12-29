@@ -209,7 +209,7 @@ export function SectionsView({
                     >
                         <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
-                                <div className="flex min-h-control items-center gap-x-3 pr-1 pl-4">
+                                <div className="flex min-h-control items-center gap-x-3 pr-2.25 pl-4">
                                     {s.item && headings.includes('key') && (
                                         <span className="text-mute">{s.item.key}</span>
                                     )}

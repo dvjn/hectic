@@ -60,7 +60,7 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 ## UI Conventions
 
 - Sizes: `h-row` (28px) for nav, menu and list rows (36px in the phone's sidebar) and the footer; `h-control` (32px) for buttons, inputs and header strips; `h-bar` (48px) for the header, the sidebar's top row, and dialog headers. Otherwise standard Tailwind steps; no bracketed pixel values.
-- One 16px gutter (`px-4`).
+- One 16px gutter: text and icons start and end on it (`px-4`), in a box or not. So a box in a strip (Search, a filter bar's controls, the header's buttons) sits 8px from the strip's edges, the same as above and below it, and its own padding brings what's in it to the gutter.
 - Two surfaces: the frame around a page (the sidebar, the header, the footer) is `chrome`, and the page is `bg-bg`. What opens over the frame (a popup, a dialog) is `canvas`; the top row's lists are `raised`, in the fill of the button that opened them. Separators are one colour everywhere, `border-line`: a changed background needs no stronger line. In `chrome`, `bg-soft` is a step stronger, so the same hover classes work on both.
 - The sidebar lines up with the page: its top row with the header, Search with a view's filter bar, then Workspace Settings and the Projects heading with the rows under it. A line closes each of these and each side of the open project, so they run on into the page's.
 - Text has three roles: semibold is a name that heads something (the page, the workspace, the open project, a column of a board, a section), `heading` (`components/ui/styles.ts`: small, uppercase, muted) names a table's columns or a part of a page, and the rest is body. A table's column names stay in view while its rows scroll (`columnHead` in views).

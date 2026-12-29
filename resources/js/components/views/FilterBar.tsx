@@ -77,7 +77,7 @@ export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
     const anything = Object.keys(values).length > 0 || bar.q !== '' || on.length > 0;
 
     return (
-        <div className="flex flex-none items-center gap-2 overflow-x-auto border-b border-line px-4 py-2 [scrollbar-width:none]">
+        <div className="flex flex-none items-center gap-2 overflow-x-auto border-b border-line p-2 [scrollbar-width:none]">
             <TextFilter bar={bar} values={values} on={on} />
             {bar.fields.map((name) => (
                 <FieldFilter
@@ -162,7 +162,7 @@ function TextFilter({ bar, values, on }: { bar: Bar; values: Record<string, stri
                 }}
                 className="pr-8 pl-7 [&::-webkit-search-cancel-button]:hidden"
             />
-            <span className="pointer-events-none absolute top-1.5 right-1.5 max-md:hidden">
+            <span className="pointer-events-none absolute top-1.5 right-2 max-md:hidden">
                 <Kbd>/</Kbd>
             </span>
         </div>

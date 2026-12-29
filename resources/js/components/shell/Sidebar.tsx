@@ -31,11 +31,11 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
     return (
         <aside className={`chrome flex w-64 flex-none flex-col border-r border-line ${className}`}>
             <Switchers account={level === 'user'} onNewWorkspace={() => setDialog('workspace')} />
-            <div className="flex-none border-b border-line px-4 py-2">
+            <div className="flex-none border-b border-line p-2">
                 <button
                     type="button"
                     onClick={() => window.dispatchEvent(new Event(openPalette))}
-                    className={`flex h-control w-full cursor-pointer items-center gap-2 border border-line-strong bg-bg pr-1.5 pl-2 text-left text-mute hover:text-fg ${focusRing}`}
+                    className={`flex h-control w-full cursor-pointer items-center gap-2 border border-line-strong bg-bg px-1.75 text-left text-mute hover:text-fg ${focusRing}`}
                 >
                     <Search size={14} aria-hidden="true" className="flex-none" />
                     <span className="flex-1">Search</span>
