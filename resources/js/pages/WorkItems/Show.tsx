@@ -16,7 +16,7 @@ import {
     workflowFor,
 } from '@/components/schema';
 import { useKeys } from '@/components/keys';
-import { lastView } from '@/components/lastView';
+import { lastView, returnTo } from '@/components/lastView';
 import { MoveDialog, ParentInput, type PendingMove } from '@/components/WorkItemDialogs';
 import { Button } from '@/components/ui/button';
 import { MultiPicker } from '@/components/ui/combobox';
@@ -101,7 +101,10 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
     const remembered = lastView(base);
     const from = shell.views.find((v) => v.name === remembered?.view) ?? shell.views[0];
     const back = from ? `${base}/views/${from.name}${from.name === remembered?.view ? remembered.search : ''}` : base;
-    const keys = useMemo(() => ({ Escape: () => router.visit(back) }), [back]);
+    const keys = useMemo(
+        () => ({ Escape: () => (from ? returnTo(base, from.name, back, item.id) : router.visit(back)) }),
+        [base, from, back, item.id],
+    );
     useKeys(keys);
     const [deleting, setDeleting] = useState(false);
     const canEdit = useCan('editor');
@@ -139,6 +142,7 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                     : []
             }
             title={item.key}
+            tab={`${item.key} ${item.title}`}
             commands={[
                 {
                     label: item.key,

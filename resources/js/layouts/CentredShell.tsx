@@ -1,3 +1,4 @@
+import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toast';
 
@@ -13,6 +14,7 @@ export function CentredShell({ title, lead, children }: { title: string; lead?: 
     return (
         // Phone browsers' bars and keyboard change the height there is, so below `md` it's as tall as what's in it.
         <main className={`flex flex-col md:min-h-dvh md:items-center md:justify-center md:p-4 ${phone}`}>
+            <Head title={`${title} · Hectic`} />
             <div className="chrome flex h-bar flex-none items-center border-b border-line px-4 font-semibold md:hidden">
                 Hectic
             </div>

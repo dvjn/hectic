@@ -42,6 +42,7 @@ export function ListView({
     const rowProps = (t: WorkItem) => ({
         key: t.id,
         value: String(t.id),
+        'data-place': t.id,
         render: <tr />,
         onClick: (e: MouseEvent<HTMLElement>) => openRow(e, `${base}/items/${t.key}`),
         onKeyDown: (e: KeyboardEvent<HTMLElement>) =>
