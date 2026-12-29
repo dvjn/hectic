@@ -350,6 +350,8 @@ type Capacity struct {
 	used     int
 	projects map[*Workers]struct{}
 	waiters  []chan struct{}
+	// takers are projects making room for a worker: a slot freed meanwhile is theirs.
+	takers int
 
 	standbyTarget int
 	standby       []*luau.VM
@@ -397,7 +399,7 @@ func (c *Capacity) refill() {
 	go func() {
 		for {
 			c.mu.Lock()
-			if c.closed || len(c.standby) >= c.standbyTarget || c.used >= c.max || len(c.waiters) > 0 {
+			if c.closed || len(c.standby) >= c.standbyTarget || c.used >= c.max || c.takers > 0 {
 				c.refilling = false
 				c.mu.Unlock()
 				return
@@ -463,6 +465,18 @@ func (c *Capacity) tryTake() bool {
 // least recently used idle worker of any project when evict is set, or one
 // that comes free before ctx is done.
 func (c *Capacity) take(ctx context.Context, evict bool) error {
+	if c.tryTake() {
+		return nil
+	}
+	c.mu.Lock()
+	c.takers++
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.takers--
+		c.mu.Unlock()
+		c.refill()
+	}()
 	for {
 		if c.tryTake() {
 			return nil
