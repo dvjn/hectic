@@ -8,13 +8,13 @@ import type { SharedProps, Shell } from '@/types';
 import { here } from './styles';
 
 const trigger = `row-start-1 flex h-bar min-w-0 cursor-pointer items-center border-b border-line text-left ${focusRing}`;
-const panel = 'raised col-span-2 row-start-2 max-h-80 overflow-y-auto border-b border-line';
+const panel = 'raised absolute inset-x-0 top-full max-h-80 overflow-y-auto border-b border-line shadow-popup';
 const row = `flex h-row w-full cursor-pointer items-center gap-2 px-4 text-left hover:bg-soft ${focusRing}`;
 
 /**
  * The sidebar's top row: the person, then the workspace. Each opens its list
- * under the row, one at a time, pushing the sidebar down. Going somewhere, a
- * click elsewhere or Esc closes it.
+ * under the row, one at a time, over the rest of the sidebar. Going somewhere,
+ * a click elsewhere or Esc closes it.
  */
 export function Switchers({ account, onNewWorkspace }: { account: boolean; onNewWorkspace: () => void }) {
     const page = usePage<SharedProps & Partial<Shell>>();
@@ -26,7 +26,6 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
     useEffect(() => router.on('navigate', () => setOpen(null)), []);
     useEffect(() => {
         if (!open) return;
-        // On click, not on pointer down: closing moves the rows below, and the click would land on another one.
         const onClick = (e: MouseEvent) => {
             if (!root.current?.contains(e.target as Node)) setOpen(null);
         };
@@ -42,7 +41,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
     return (
         <div
             ref={root}
-            className="grid flex-none grid-cols-[auto_minmax(0,1fr)]"
+            className="relative z-30 grid flex-none grid-cols-[auto_minmax(0,1fr)]"
             onKeyDown={(e) => {
                 if (e.key !== 'Escape' || !open) return;
                 e.preventDefault();
