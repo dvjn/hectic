@@ -56,9 +56,13 @@ export function FieldEditor({
             }}
         >
             {saved && (
-                <span role="status" className="absolute right-0 -top-6 flex items-center gap-1 text-meta text-mute">
-                    <Check size={12} aria-hidden="true" />
-                    Saved
+                // In the control's right end, over its arrow or icon, inside the focus ring.
+                <span
+                    role="status"
+                    className="pointer-events-none absolute top-0.5 right-0.5 flex h-7 items-center bg-bg px-1.75 text-accent-text"
+                >
+                    <Check size={14} aria-hidden="true" />
+                    <span className="sr-only">Saved</span>
                 </span>
             )}
             <FieldInput
