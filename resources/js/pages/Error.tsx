@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { buttonClass } from '@/components/ui/button';
 import { PageBody } from '@/components/PageBody';
 import {
     accountSection,
@@ -8,23 +9,37 @@ import {
     type Section,
 } from '@/components/shell/sections';
 import { AppShell } from '@/layouts/AppShell';
+import { CentredShell } from '@/layouts/CentredShell';
 import type { SharedProps, Shell } from '@/types';
 
 interface Props {
     error: { status: number; message: string };
     /** What wasn't found, when the page can say. */
     missing?: string;
+    /** Where to try again what failed, when the message says how. */
+    retry?: string;
 }
 
-export default function Error({ error, missing }: Props) {
+/** What a status means to someone who can't do anything about it but try again. */
+const reasons: Record<number, [title: string, text: string]> = {
+    403: ['No Access', 'You don’t have access to this page.'],
+    404: ['Page Not Found', 'Check the address.'],
+    419: ['Page Expired', 'Go back, reload the page and try again.'],
+    429: ['Too Many Tries', 'Wait a minute, then try again.'],
+};
+const failed: [string, string] = ['Something Went Wrong', 'Try again in a minute.'];
+
+export default function Error({ error, missing, retry }: Props) {
     const page = usePage<SharedProps & Partial<Shell>>();
     const { user } = page.props;
     if (!user || (error.status !== 404 && error.status !== 403)) {
+        const [title, text] = reasons[error.status] ?? failed;
         return (
-            <main className="flex min-h-screen items-center justify-center gap-4 p-6">
-                <span className="border-r border-current/15 pr-4 text-lg font-medium">{error.status}</span>
-                <p className="text-sm opacity-70">{error.message}</p>
-            </main>
+            <CentredShell title={retry ? failed[0] : title} lead={retry ? error.message : text}>
+                <a href={retry ?? '/'} className={buttonClass('primary')}>
+                    {retry ? 'Try Again' : 'Go to Hectic'}
+                </a>
+            </CentredShell>
         );
     }
     return (

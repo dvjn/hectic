@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
 	"app/actions"
@@ -144,7 +146,7 @@ func TestTheWorkspacesSSOSpeaksOnlyForVerifiedDomains(t *testing.T) {
 	s := newSSOWorkspace(t, false)
 
 	callback := signInThrough(t, s.client, "/auth/oidc/w/"+s.workspace.Slug, s.issuer, "priya")
-	s.client.Get(callback).AssertForbidden().AssertGuest()
+	s.client.Get(callback).AssertRedirect("/login").AssertGuest()
 	s.client.AssertDatabaseMissing("users", db.Values{"email": "priya@example.test"})
 }
 
@@ -161,6 +163,15 @@ func TestWorkspacesThatRequireSSOSendPasswordSessionsToIt(t *testing.T) {
 	s.client.WithoutRedirects().Get(base).AssertRedirectContains("/auth/oidc/w/" + s.workspace.Slug)
 
 	s.client.ActingAs(&s.creator).Get(base).AssertOK()
+
+	// The sign-in page would send someone signed in straight back here.
+	if _, err := model.Query[models.IdentityProvider]().WhereEq("workspace_id", s.workspace.ID).
+		Update(s.client.Context(), db.Values{"issuer": "http://127.0.0.1:1"}); err != nil {
+		t.Fatal(err)
+	}
+	s.client.ActingAs(&member).Get(base).AssertStatus(http.StatusBadGateway).AssertInertia("Error").
+		AssertProp("error.message", "SSO isn't responding. Try again in a minute.").
+		AssertProp("retry", "/auth/oidc/w/"+s.workspace.Slug+"?login_hint="+url.QueryEscape(member.Email))
 }
 
 func TestWorkspacesThatRequireSSORefuseTheirMembersPasswords(t *testing.T) {

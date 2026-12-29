@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Field, TextInput } from '@/components/ui/field';
@@ -24,6 +24,8 @@ interface SSO {
 }
 
 export default function SignIn({ setup, steps, methods, passwords }: Props) {
+    // Why a sign-in through SSO stopped, once it sent the person back here.
+    const { sso_failed: stopped } = usePage().props.errors as Record<string, string | undefined>;
     const [email, setEmail] = useState('');
     const changeEmail = (from: string) => {
         setEmail(from);
@@ -34,6 +36,11 @@ export default function SignIn({ setup, steps, methods, passwords }: Props) {
             title={setup ? 'Create First Account' : 'Sign In'}
             lead={setup ? 'This account is the instance admin.' : undefined}
         >
+            {stopped && (
+                <p role="alert" className="text-danger">
+                    {stopped}
+                </p>
+            )}
             {setup ? (
                 <FirstAccount passwords={passwords} />
             ) : methods?.step === 'code' ? (

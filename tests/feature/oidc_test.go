@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
+	"app/database/factories"
 	"app/dev/mocksso"
 	"app/tests"
 )
@@ -28,7 +29,31 @@ func TestTheCallbackRequiresALoginStartedInTheSameSession(t *testing.T) {
 	issuer := startMockSSO(t)
 	client := tests.New(t, oidcEnv(issuer, "true"))
 
-	client.Get("/auth/oidc/callback?code=unused&state=unknown").AssertBadRequest()
+	client.Get("/auth/oidc/callback?code=unused&state=unknown").AssertRedirect("/login").
+		AssertProp("errors.sso_failed", "SSO didn't finish. Try again.")
+}
+
+func TestAProviderThatDoesntAnswerSendsPeopleBackToSignIn(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	client := tests.New(t, oidcEnv(server.URL, "true"))
+	client.Create(factories.User)
+
+	client.Get("/auth/oidc").AssertRedirect("/login").AssertInertia("SignIn").
+		AssertProp("errors.sso_failed", "SSO isn't responding. Try again in a minute.")
+	client.Get("/login").AssertPropMissing("errors.sso_failed")
+}
+
+func TestCancellingAtTheProviderSendsPeopleBackToSignIn(t *testing.T) {
+	issuer := startMockSSO(t)
+	client := tests.New(t, oidcEnv(issuer, "true"))
+
+	authorize, err := url.Parse(client.WithoutRedirects().Get("/auth/oidc").Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/auth/oidc/callback?error=access_denied&state="+url.QueryEscape(authorize.Query().Get("state"))).
+		AssertRedirect("/login").AssertProp("errors.sso_failed", "SSO didn't finish. Try again.").AssertGuest()
 }
 
 func TestSigningInProvisionsAnAccount(t *testing.T) {
@@ -53,7 +78,8 @@ func TestUnknownIdentitiesAreRefusedWithoutAutoProvisioning(t *testing.T) {
 
 	callback := signInAtProvider(t, client, issuer, "alex")
 
-	client.Get(callback).AssertForbidden().AssertGuest()
+	client.Get(callback).AssertRedirect("/login").AssertGuest().
+		AssertProp("errors.sso_failed", "No account here uses this SSO sign-in. Ask an admin.")
 	client.AssertDatabaseEmpty("users")
 }
 
@@ -64,7 +90,7 @@ func TestACodeCannotBeUsedTwice(t *testing.T) {
 	callback := signInAtProvider(t, client, issuer, "jordan")
 	client.Get(callback).AssertRedirect("/")
 
-	client.NewBrowser().Get(callback).AssertBadRequest()
+	client.NewBrowser().Get(callback).AssertRedirect("/login").AssertGuest()
 }
 
 func startMockSSO(t *testing.T) string {

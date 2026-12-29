@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
@@ -120,7 +122,7 @@ func start(r *web.Request, p *provider, workspaceID int64) *web.Response {
 	ctx := withHTTPClient(r)
 	_, client, err := discover(ctx, p)
 	if err != nil {
-		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
+		return unreachable(r, workspaceID, err)
 	}
 
 	login := pendingLogin{
@@ -150,19 +152,19 @@ func Store(r *web.Request) *web.Response {
 	}
 	query := r.URL.Query()
 	if !ok || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(pending.State)) != 1 {
-		return web.Abort(http.StatusBadRequest)
+		return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
 	}
 	r.Session().Forget(pendingLoginKey)
 
 	age := date.Now(r).Sub(pending.StartedAt)
 	if age < 0 || age >= loginLifetime || query.Has("error") || query.Get("code") == "" {
-		return web.Abort(http.StatusBadRequest)
+		return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
 	}
 
 	p := install
 	if pending.Workspace != 0 {
 		if p, err = workspaceProvider(r, pending.Workspace); err != nil {
-			return web.Abort(http.StatusBadRequest)
+			return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
 		}
 	} else if p == nil {
 		return web.Abort(http.StatusNotFound)
@@ -171,29 +173,32 @@ func Store(r *web.Request) *web.Response {
 	ctx := withHTTPClient(r)
 	oidcProvider, client, err := discover(ctx, p)
 	if err != nil {
-		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
+		return unreachable(r, pending.Workspace, err)
 	}
 	token, err := client.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(pending.Verifier))
 	if err != nil {
-		return web.Fail(&web.Error{Status: http.StatusBadGateway, Err: err})
+		return unreachable(r, pending.Workspace, err)
 	}
 
 	rawIDToken, _ := token.Extra("id_token").(string)
 	idToken, err := oidcProvider.Verifier(&oidc.Config{ClientID: p.clientID, Now: func() time.Time { return date.Now(r) }}).Verify(ctx, rawIDToken)
 	if err != nil || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(pending.Nonce)) != 1 {
-		return web.Abort(http.StatusUnauthorized)
+		return failed(r, pending.Workspace, http.StatusUnauthorized, unfinished)
 	}
 	var profile claims
 	if err := idToken.Claims(&profile); err != nil {
-		return web.Abort(http.StatusUnauthorized)
+		return failed(r, pending.Workspace, http.StatusUnauthorized, unfinished)
 	}
 
 	user, err := findOrProvision(r, p, idToken.Issuer, idToken.Subject, profile)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if user == nil || user.SuspendedAt != nil {
-		return web.Abort(http.StatusForbidden)
+	if user == nil {
+		return failed(r, pending.Workspace, http.StatusForbidden, "No account here uses this SSO sign-in. Ask an admin.")
+	}
+	if user.SuspendedAt != nil {
+		return failed(r, pending.Workspace, http.StatusForbidden, "Your account is suspended. Ask an admin.")
 	}
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
@@ -209,6 +214,37 @@ func Store(r *web.Request) *web.Response {
 		return auth.RedirectIntended("/w/" + p.workspace.Slug)
 	}
 	return auth.RedirectIntended("/")
+}
+
+const unfinished = "SSO didn't finish. Try again."
+
+// unreachable reports a provider that didn't answer, or answered wrongly, and
+// tells the person to try again.
+func unreachable(r *web.Request, workspaceID int64, err error) *web.Response {
+	r.Report(&web.Error{Status: http.StatusBadGateway, Err: err})
+	return failed(r, workspaceID, http.StatusBadGateway, "SSO isn't responding. Try again in a minute.")
+}
+
+// failed says why a sign-in through a provider stopped: on the sign-in page,
+// or, for someone signed in whose workspace sent them to its provider, on an
+// error page, since the sign-in page would send them back.
+func failed(r *web.Request, workspaceID int64, status int, message string) *web.Response {
+	user := models.CurrentUser(r)
+	if user == nil {
+		return web.RedirectRoute("login").WithError("sso_failed", message)
+	}
+	retry := "/auth/oidc"
+	if workspaceID != 0 {
+		workspace, err := model.Find[models.Workspace](r, workspaceID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		retry += "/w/" + workspace.Slug
+	}
+	return inertia.Render("Error", inertia.Props{
+		"error": map[string]any{"status": status, "message": message},
+		"retry": retry + "?login_hint=" + url.QueryEscape(user.Email),
+	}).WithStatus(status)
 }
 
 func discover(ctx context.Context, p *provider) (*oidc.Provider, *oauth2.Config, error) {
