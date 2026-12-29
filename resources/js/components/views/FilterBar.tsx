@@ -55,12 +55,17 @@ function visit(bar: Bar, values: Record<string, string[]>, q: string, on: string
     );
 }
 
+/** Whether the bar narrows the view at all. */
+export const narrowed = (bar: Bar) => barParams(bar).size > 0;
+
+export const clearBar = (bar: Bar) => visit(bar, {}, '', []);
+
 /**
  * Narrows a view by its fields' values, by text in the title or key, and by
  * the view's quick filters, on top of its query. The URL holds it, so
- * links, back and forward work.
+ * links, back and forward work. `total` is how many work items a list has left.
  */
-export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
+export function FilterBar({ bar, schema, total }: { bar: Bar; schema: Schema; total?: number }) {
     const [values, setValues] = useState(bar.values);
     const [on, setOn] = useState(bar.on);
     const held = JSON.stringify([bar.values, bar.on]);
@@ -118,12 +123,17 @@ export function FilterBar({ bar, schema }: { bar: Bar; schema: Schema }) {
                     onClick={() => {
                         setValues({});
                         setOn([]);
-                        visit(bar, {}, '', []);
+                        clearBar(bar);
                     }}
                 >
                     <X size={14} aria-hidden="true" />
                     Clear
                 </Button>
+            )}
+            {total !== undefined && (
+                <span className="ml-auto flex-none px-2 text-mute">
+                    {total} {total === 1 ? 'item' : 'items'}
+                </span>
             )}
         </div>
     );

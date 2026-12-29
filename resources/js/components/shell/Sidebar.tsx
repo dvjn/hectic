@@ -6,7 +6,7 @@ import { IconButton, Kbd } from '@/components/ui/button';
 import { focusRing, heading } from '@/components/ui/styles';
 import type { SharedProps, Shell } from '@/types';
 import { openPalette } from './CommandPalette';
-import { NameDialog, NewWorkspaceDialog } from './NameDialog';
+import { NewProjectDialog, NewWorkspaceDialog } from './NameDialog';
 import type { Section } from './sections';
 import { edge, here } from './styles';
 import { Switchers } from './Switchers';
@@ -115,16 +115,10 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
             </nav>
             <NewWorkspaceDialog open={dialog === 'workspace'} onClose={() => setDialog(null)} />
             {workspace && (
-                <NameDialog
+                <NewProjectDialog
                     open={dialog === 'project'}
                     onClose={() => setDialog(null)}
-                    title="New Project"
-                    action={`${base}/projects`}
-                    fields={[
-                        ['name', 'Name'],
-                        ['key', 'Key, 2–10 letters'],
-                    ]}
-                    note="Starts with a simple config you can edit."
+                    workspace={workspace.slug}
                 />
             )}
         </aside>

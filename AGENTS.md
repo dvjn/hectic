@@ -84,6 +84,8 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 - Amber fill is for the primary button only. Danger is red text with its icon.
 - Breadcrumbs show containment only: project, parent work item, work item; or project, settings level. Views and a level's tabs aren't containers.
 - Wording is terse and specific. Buttons are Title Case verbs ("Add Member", "Use SSO"); a page that is one edit form just says "Save". Labels and hints are sentence case. It's "SSO", never "single sign-on". A status is one or two words ("Verified", "Record missing"). An error says what's wrong, then what to do, and shows at its field or row.
+- A page or view with nothing in it is `Empty` (`components/Empty.tsx`): what's missing in a few words, and the button for the next step (create the first one, or Clear Filters). A list says how many work items it has at the end of its filter bar.
+- A list's columns are as narrow as their values, cut off past `max-w-56` (`max-w-32` below `lg`); the title takes the rest.
 - A table row's actions are a "…" menu (`Ellipsis` `IconButton`, `Menu`) in its last cell; a row with none shows no button. What opens the row's thing is the link on its name. An action that needs input or a confirmation opens inline, in or under the row, with Cancel.
 - Someone whose role can't change a page sees `ReadOnly` in the header's actions, and disabled controls.
 - A value to take elsewhere (a redirect URI, a DNS record, a one-time password) is a `CopyValue`.
