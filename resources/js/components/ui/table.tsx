@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import { heading } from './styles';
 
 /**
- * Rows under hairlines, with muted column names; `empty` shows when there are no
+ * Rows under hairlines and small column names; `empty` shows when there are no
  * rows. A table wider than its section scrolls sideways inside it.
  */
 export function Table({ head, empty, children }: { head: string[]; empty?: string; children: ReactNode }) {
@@ -9,9 +10,9 @@ export function Table({ head, empty, children }: { head: string[]; empty?: strin
         <div className="overflow-x-auto">
             <table className="w-full border-collapse">
                 <thead>
-                    <tr className="h-control border-b border-line text-left text-mute">
+                    <tr className="h-control border-b border-line text-left">
                         {head.map((h, i) => (
-                            <th key={h || i} scope="col" className="pr-4 font-normal">
+                            <th key={h || i} scope="col" className={`pr-4 ${heading}`}>
                                 {h}
                             </th>
                         ))}

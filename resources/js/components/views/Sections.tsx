@@ -25,6 +25,7 @@ import {
     groupPage,
     justDragged,
     AddButton,
+    columnHead,
     dropTarget,
     landing,
     landingLine,
@@ -167,11 +168,11 @@ export function SectionsView({
     return (
         <WorkItemNav aria-label="Work Items" render={<table className="w-full border-collapse" />}>
             <thead>
-                <tr className="h-control border-b border-line text-left text-mute">
-                    <th className="w-px pr-6 pl-4 font-normal whitespace-nowrap">Key</th>
-                    <th className="pr-4 font-normal">Title</th>
+                <tr className="h-control text-left">
+                    <th className={`w-px pr-6 pl-4 whitespace-nowrap ${columnHead}`}>Key</th>
+                    <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
-                        <th key={n} className="pr-4 font-normal max-md:hidden">
+                        <th key={n} className={`pr-4 max-md:hidden ${columnHead}`}>
                             {labelOf(schema, n)}
                         </th>
                     ))}
@@ -208,7 +209,7 @@ export function SectionsView({
                     >
                         <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
-                                <div className="flex min-h-control items-center gap-x-3 pr-1 pl-4">
+                                <div className="flex min-h-control items-center gap-x-3 pr-2.25 pl-4">
                                     {s.item && headings.includes('key') && (
                                         <span className="text-mute">{s.item.key}</span>
                                     )}
@@ -292,7 +293,7 @@ export function SectionsView({
                                         }}
                                         onBlur={pick.cancel}
                                         data-moving={pick.held?.item.id === t.id ? '' : undefined}
-                                        className={`h-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
+                                        className={`h-control scroll-mt-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
                                         <td className="pr-4 max-md:py-1">

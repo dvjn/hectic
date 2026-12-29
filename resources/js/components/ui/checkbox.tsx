@@ -23,7 +23,7 @@ export function Checkbox({
                 checked={checked}
                 disabled={disabled}
                 onCheckedChange={(next) => onChange(next === true)}
-                className={`mt-0.5 flex h-4 w-4 flex-none cursor-pointer items-center data-disabled:cursor-not-allowed data-disabled:opacity-50 justify-center border border-line bg-bg data-checked:border-accent data-checked:bg-accent data-checked:text-on-accent ${buttonRing}`}
+                className={`mt-0.5 flex h-4 w-4 flex-none cursor-pointer items-center data-disabled:cursor-not-allowed data-disabled:opacity-50 justify-center border border-line-strong bg-bg data-checked:border-accent data-checked:bg-accent data-checked:text-on-accent ${buttonRing}`}
             >
                 <CheckboxIndicator>
                     <Check size={12} aria-hidden="true" />

@@ -22,7 +22,7 @@ export function Switch({
                 checked={checked}
                 disabled={disabled}
                 onCheckedChange={(next) => onChange(next)}
-                className={`mt-0.5 flex h-4 w-7 flex-none cursor-pointer items-center border border-line bg-bg px-0.5 data-checked:border-accent data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:opacity-50 ${buttonRing}`}
+                className={`mt-0.5 flex h-4 w-7 flex-none cursor-pointer items-center border border-line-strong bg-bg px-0.5 data-checked:border-accent data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:opacity-50 ${buttonRing}`}
             >
                 <SwitchThumb className="size-2.5 bg-mute transition-transform motion-reduce:transition-none data-checked:translate-x-3 data-checked:bg-on-accent rtl:data-checked:-translate-x-3" />
             </BaseSwitch>

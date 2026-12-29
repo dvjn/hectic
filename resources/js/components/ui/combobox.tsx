@@ -174,7 +174,7 @@ export function MultiPicker({
             itemToLabel={labelOf}
             {...searching(search)}
         >
-            <ComboboxChips className="flex min-h-control flex-wrap items-center gap-1 border border-line bg-bg px-1 py-0.5 focus-within:outline-2 focus-within:outline-solid focus-within:-outline-offset-2 focus-within:outline-accent">
+            <ComboboxChips className="flex min-h-control flex-wrap items-center gap-1 border border-line-strong bg-bg px-1 py-0.5 focus-within:outline-2 focus-within:outline-solid focus-within:-outline-offset-2 focus-within:outline-ring">
                 <ComboboxValue>
                     {(state) =>
                         (state.value as string[]).map((v, i) => (

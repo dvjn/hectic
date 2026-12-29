@@ -4,6 +4,7 @@ import { diffWordsWithSpace } from 'diff';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { initials } from '@/components/initials';
 import { showOne, showValue } from '@/components/FieldInput';
 import { statusLabel, workflowFor } from '@/components/schema';
 
@@ -98,11 +99,6 @@ export function HistoryEntry({ change, lines }: { change: Change; lines: Line[] 
     const at = { job: 'Scheduled job', hook: 'Hook', command: 'Command' }[source.kind];
     const who = change.actor ?? automation ?? 'Hectic';
     const Icon = change.actor ? null : source.kind === 'job' ? Clock : Zap;
-    const initials = who
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((w) => w[0]?.toUpperCase())
-        .join('');
     const render = (line: Line, l: number) =>
         line.map((part, i) =>
             typeof part === 'string' ? (
@@ -134,7 +130,7 @@ export function HistoryEntry({ change, lines }: { change: Change; lines: Line[] 
                 aria-hidden="true"
                 className="flex h-5 w-5 flex-none items-center justify-center bg-soft text-meta font-semibold text-mute"
             >
-                {Icon ? <Icon size={12} /> : initials}
+                {Icon ? <Icon size={12} /> : initials(who)}
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-mute">
                 <div className="flex items-baseline gap-3">

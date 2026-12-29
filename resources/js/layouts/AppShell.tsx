@@ -117,7 +117,7 @@ export function AppShell({
             <Sidebar section={section} className="max-md:hidden" />
 
             <main className="flex min-w-0 flex-1 flex-col">
-                <header className="flex min-h-bar flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-1.75 md:h-bar md:flex-nowrap md:py-0">
+                <header className="flex chrome min-h-bar flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-1.75 pr-2 pl-4 md:h-bar md:flex-nowrap md:py-0">
                     <SidebarDrawer section={section} />
                     <nav aria-label="Breadcrumb" className="-ml-1 flex min-w-0 flex-1 items-center gap-1">
                         {project && (
@@ -206,7 +206,7 @@ export function AppShell({
                 )}
                 {notice}
                 <Scroller>{children}</Scroller>
-                <footer className="flex h-row flex-none max-md:hidden items-center gap-4 border-t border-line px-4 text-meta text-mute">
+                <footer className="flex chrome h-row flex-none max-md:hidden items-center justify-center gap-4 border-t border-line px-4 text-meta text-mute">
                     {footer.map(([k, label]) => (
                         <span key={k} className="flex items-center gap-1.5">
                             <Kbd>{k}</Kbd>
@@ -234,12 +234,12 @@ function SidebarDrawer({ section }: { section?: Section }) {
         <Drawer side="left" open={open} onOpenChange={(next) => setOpen(next)}>
             <DrawerTrigger
                 aria-label="Sidebar"
-                className={`-ml-1 inline-flex size-control flex-none cursor-pointer items-center justify-center text-mute hover:bg-soft hover:text-fg md:hidden ${buttonRing}`}
+                className={`-ml-2.25 inline-flex size-control flex-none cursor-pointer items-center justify-center text-mute hover:bg-soft hover:text-fg md:hidden ${buttonRing}`}
             >
                 <MenuIcon size={14} aria-hidden="true" />
             </DrawerTrigger>
             <DrawerBackdrop className="bg-black/45" />
-            <DrawerContent className="h-full w-64 max-w-[calc(100vw-3rem)] bg-bg text-fg shadow-dialog">
+            <DrawerContent className="h-full w-80 max-w-[calc(100vw-3rem)] text-fg [--spacing-row:2.25rem] shadow-dialog">
                 <DrawerTitle className="sr-only">Sidebar</DrawerTitle>
                 <Sidebar section={section} className="h-full w-full" />
             </DrawerContent>

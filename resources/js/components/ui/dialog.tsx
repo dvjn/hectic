@@ -16,7 +16,7 @@ import { buttonRing, fade } from './styles';
 const firstField = 'input, textarea, [role=combobox], button';
 const head = 'flex h-bar flex-none items-center justify-between border-b border-line px-4';
 const backdrop = `fixed inset-0 z-40 bg-black/45 ${fade}`;
-const content = `fixed inset-x-4 top-1/8 z-50 mx-auto flex max-h-3/4 max-w-140 flex-col border border-line bg-bg text-fg shadow-dialog ${fade}`;
+const content = `fixed inset-x-4 top-1/8 z-50 mx-auto flex max-h-3/4 max-w-140 flex-col canvas border border-line text-fg shadow-dialog ${fade}`;
 
 /** A work item done over the page: creation forms and transition forms. */
 export function Modal({
