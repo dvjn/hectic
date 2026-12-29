@@ -64,3 +64,27 @@ export function NewWorkspaceDialog({ open, onClose }: { open: boolean; onClose: 
         />
     );
 }
+
+export function NewProjectDialog({
+    open,
+    onClose,
+    workspace,
+}: {
+    open: boolean;
+    onClose: () => void;
+    workspace: string;
+}) {
+    return (
+        <NameDialog
+            open={open}
+            onClose={onClose}
+            title="New Project"
+            action={`/w/${workspace}/projects`}
+            fields={[
+                ['name', 'Name'],
+                ['key', 'Key, 2–10 letters'],
+            ]}
+            note="Starts with a simple config you can edit."
+        />
+    );
+}

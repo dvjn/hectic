@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCan } from '@/components/access';
+import { Empty } from '@/components/Empty';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
 
@@ -30,7 +31,7 @@ import { addMonths, CalendarView, monthLabel, type Calendar } from '@/components
 import { ListView } from '@/components/views/List';
 import { MoreRows } from '@/components/views/MoreRows';
 import { SectionsView } from '@/components/views/Sections';
-import { type Bar, barKey, barParams, FilterBar, queryString } from '@/components/views/FilterBar';
+import { type Bar, barKey, barParams, clearBar, FilterBar, narrowed, queryString } from '@/components/views/FilterBar';
 
 interface Props extends Shell {
     view: {
@@ -239,7 +240,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                     )}
                 </>
             }
-            notice={<FilterBar bar={bar} schema={schema} />}
+            notice={<FilterBar bar={bar} schema={schema} total={calendar ? undefined : paging?.total} />}
             keys={[
                 barKey,
                 ...(canEdit ? [['C', newLabel.toLowerCase()] as [string, string]] : []),
@@ -265,6 +266,10 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         create={dateField ? create : null}
                         onCreate={(day) => start({ fields: { [dateField!]: day } })}
                     />
+                ) : items.length === 0 && narrowed(bar) ? (
+                    <Empty action={<Button onClick={() => clearBar(bar)}>Clear Filters</Button>}>
+                        Nothing matches.
+                    </Empty>
                 ) : board ? (
                     <BoardView
                         schema={schema}
@@ -292,6 +297,18 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         onCreate={(at) => start(at)}
                         ordered={view.layout === 'backlog'}
                     />
+                ) : items.length === 0 ? (
+                    <Empty
+                        action={
+                            canEdit && (
+                                <Button variant="primary" onClick={() => start()}>
+                                    {newLabel}
+                                </Button>
+                            )
+                        }
+                    >
+                        No work items here.
+                    </Empty>
                 ) : (
                     <ListView
                         schema={schema}

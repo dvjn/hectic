@@ -51,23 +51,16 @@ export function ListView({
     const cells = (t: WorkItem) => (
         <>
             <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-            <td className="pr-4 max-md:py-1">
+            <td className="pr-6 max-md:py-1 md:min-w-64">
                 <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
                 <Details schema={schema} item={t} columns={columns} />
             </td>
             {columns.map((n) => (
-                <td key={n} className="pr-4 text-mute max-md:hidden">
-                    {attribute(schema, t, n)}
+                <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
+                    <span className="block max-w-32 lg:max-w-56 truncate">{attribute(schema, t, n)}</span>
                 </td>
             ))}
         </>
-    );
-    const empty = items.length === 0 && (
-        <tr>
-            <td colSpan={columns.length + 2} className="px-4 py-8 text-mute">
-                No items match this view.
-            </td>
-        </tr>
     );
 
     return (
@@ -77,7 +70,7 @@ export function ListView({
                     <th className={`w-px pr-6 pl-4 whitespace-nowrap ${columnHead}`}>Key</th>
                     <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
-                        <th key={n} className={`pr-4 max-md:hidden ${columnHead}`}>
+                        <th key={n} className={`pr-6 whitespace-nowrap max-md:hidden ${columnHead}`}>
                             {labelOf(schema, n)}
                         </th>
                     ))}
@@ -87,7 +80,6 @@ export function ListView({
                 <WorkItemOrder aria-label="Work Items" render={<tbody />} value={order} onValueChange={reorder}>
                     {(state) => (
                         <>
-                            {empty}
                             {state.order.flatMap((id) => {
                                 const t = byId.get(id);
                                 if (!t) return [];
@@ -103,7 +95,6 @@ export function ListView({
                 </WorkItemOrder>
             ) : (
                 <WorkItemNav aria-label="Work Items" render={<tbody />}>
-                    {empty}
                     {items.map((t) => {
                         const { key, ...props } = rowProps(t);
                         return (

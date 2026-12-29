@@ -172,7 +172,7 @@ export function SectionsView({
                     <th className={`w-px pr-6 pl-4 whitespace-nowrap ${columnHead}`}>Key</th>
                     <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
-                        <th key={n} className={`pr-4 max-md:hidden ${columnHead}`}>
+                        <th key={n} className={`pr-6 whitespace-nowrap max-md:hidden ${columnHead}`}>
                             {labelOf(schema, n)}
                         </th>
                     ))}
@@ -296,13 +296,15 @@ export function SectionsView({
                                         className={`h-control scroll-mt-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
                                     >
                                         <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-                                        <td className="pr-4 max-md:py-1">
+                                        <td className="pr-6 max-md:py-1 md:min-w-64">
                                             <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
                                             <Details schema={schema} item={t} columns={columns} />
                                         </td>
                                         {columns.map((n) => (
-                                            <td key={n} className="pr-4 text-mute max-md:hidden">
-                                                {attribute(schema, t, n)}
+                                            <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
+                                                <span className="block max-w-32 lg:max-w-56 truncate">
+                                                    {attribute(schema, t, n)}
+                                                </span>
                                             </td>
                                         ))}
                                     </WorkItemNavItem>
