@@ -4,21 +4,22 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import type { ComponentProps, ReactNode } from 'react';
 import { box, control } from './styles';
 
-/** A label above its control, with a hint and a server error below. */
+/** A label above its control, or beside it in a `row`, with a hint and a server error below. */
 export function Field({
     label,
     hint,
     error,
+    row = false,
     children,
 }: {
     label: ReactNode;
     hint?: ReactNode;
     error?: string;
+    row?: boolean;
     children: ReactNode;
 }) {
-    return (
-        <BaseField invalid={error ? true : undefined} className="flex flex-col gap-1">
-            <FieldLabel className="text-mute">{label}</FieldLabel>
+    const body = (
+        <>
             {children}
             {hint && <FieldDescription className="text-meta text-mute">{hint}</FieldDescription>}
             {error && (
@@ -26,6 +27,14 @@ export function Field({
                     {error}
                 </FieldError>
             )}
+        </>
+    );
+    return (
+        <BaseField invalid={error ? true : undefined} className={row ? 'flex gap-4' : 'flex flex-col gap-1'}>
+            <FieldLabel className={`text-mute ${row ? 'w-24 flex-none py-1.5 wrap-break-word' : ''}`}>
+                {label}
+            </FieldLabel>
+            {row ? <div className="flex min-w-0 flex-1 flex-col gap-1">{body}</div> : body}
         </BaseField>
     );
 }

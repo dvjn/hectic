@@ -1,7 +1,7 @@
 import { ArrowRight, ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
 import { Link, router } from '@inertiajs/react';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
@@ -214,140 +214,138 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
             keys={[['Esc', `back to ${from?.label ?? 'the board'}`]]}
         >
             <CommandDialog command={running} onClose={() => setRunning(null)} action={`${url}/commands`} />
-            <fieldset disabled={!canEdit} className="flex min-h-full min-w-0 flex-col md:flex-row">
-                <section className="flex min-w-0 flex-1 flex-col gap-5 border-line p-4 max-md:border-b md:border-r">
-                    <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2 text-mute">
-                            <span>{typeLabel(schema, item.type)}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-fg">{statusLabel(schema, item.type, item.status)}</span>
+            <fieldset disabled={!canEdit} className="contents">
+                <div className="grid min-h-full min-w-0 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_auto] md:grid-rows-[auto_1fr]">
+                    <section className="flex w-full max-w-3xl min-w-0 flex-col gap-5 p-4">
+                        <div className="flex flex-col gap-1">
+                            <span className="text-mute">{typeLabel(schema, item.type)}</span>
+                            <Title
+                                key={`title-${item.title}`}
+                                title={item.title}
+                                onSave={(title, reset) =>
+                                    save({ title }, undefined, (err) => {
+                                        if (err.change) reset();
+                                    })
+                                }
+                            />
+                            {errors.title && <p className="text-danger">{errors.title}</p>}
                         </div>
-                        <input
-                            key={`title-${item.title}`}
-                            className={`w-full bg-transparent px-1 py-1 -mx-1 text-xl leading-tight font-semibold ${focusRing}`}
-                            defaultValue={item.title}
-                            onBlur={(e) => {
-                                const input = e.target;
-                                if (input.value === item.title) return;
-                                save({ title: input.value }, undefined, (err) => {
-                                    if (err.change) input.value = item.title;
-                                });
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Escape') e.currentTarget.value = item.title;
-                                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
-                            }}
-                        />
-                        {errors.title && <p className="text-danger">{errors.title}</p>}
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        {wf &&
-                            actionsFrom(wf, item.status).map(({ transition, to }) => (
-                                <Button key={`${transition.name}-${to}`} onClick={() => move(to, transition.name)}>
-                                    {transition.label}
-                                </Button>
-                            ))}
-                        {wf &&
-                            wf.statuses
-                                .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
-                                .map((st) => (
-                                    <Button key={st.name} onClick={() => move(st.name)}>
-                                        Move to {st.label}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex h-control items-center bg-line px-3 font-semibold">
+                                <span className="sr-only">Status: </span>
+                                {statusLabel(schema, item.type, item.status)}
+                            </span>
+                            {wf &&
+                                actionsFrom(wf, item.status).map(({ transition, to }) => (
+                                    <Button key={`${transition.name}-${to}`} onClick={() => move(to, transition.name)}>
+                                        {transition.label}
                                     </Button>
                                 ))}
-                        {commands.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />}
-                        {commands.map((c) => {
-                            const button = (
-                                <Button onClick={() => (c.input ? setRunning(c) : run(c.name))}>
-                                    <Play size={14} aria-hidden="true" className="text-mute" />
-                                    {c.input ? `${c.name}…` : c.name}
-                                </Button>
-                            );
-                            return c.description ? (
-                                <Tip key={c.name} content={c.description}>
-                                    {button}
-                                </Tip>
-                            ) : (
-                                <Fragment key={c.name}>{button}</Fragment>
-                            );
-                        })}
-                    </div>
-
-                    <Row label="Description" error={errors.description}>
-                        <LongText
-                            label="Description"
-                            value={item.description ?? ''}
-                            draftKey={`${url}/description`}
-                            placeholder="Add a description"
-                            onSave={(v, done, failed) => save({ description: v }, done, failed)}
-                        />
-                    </Row>
-                    <Row label="Tags" error={errors.tags}>
-                        <MultiPicker
-                            label="Tags"
-                            create
-                            placeholder="Add a tag…"
-                            options={[...new Set([...tags, ...item.tags])].map((t) => ({ value: t, label: t }))}
-                            value={item.tags}
-                            onChange={(next) => save({ tags: next })}
-                        />
-                    </Row>
-
-                    <h2 className={`mt-2 border-b border-line pb-1 ${heading}`}>Activity</h2>
-                    <History schema={schema} item={item} history={history} />
-                </section>
-
-                <aside className="flex flex-none flex-col gap-4 p-4 md:w-80">
-                    {hasParent && (
-                        <Row label="Parent" error={errors.parent}>
-                            <ParentInput
-                                type={item.type}
-                                known={item.parent ? [item.parent] : []}
-                                value={item.parent ? String(item.parent.id) : null}
-                                onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
-                            />
-                            {item.parent && (
-                                <Link
-                                    href={parentUrl}
-                                    className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
-                                >
-                                    Open {item.parent.key}
-                                    <ArrowUpRight size={12} aria-hidden="true" />
-                                </Link>
-                            )}
-                        </Row>
-                    )}
-                    {fields.map((f) =>
-                        f.kind === 'computed' ? (
-                            <Row key={f.name} label={f.label}>
-                                <span className={computed[f.name]?.error ? 'text-danger' : ''}>
-                                    {computed[f.name]?.error ?? (showValue(f, computed[f.name]?.value) || '—')}
-                                </span>
-                            </Row>
-                        ) : (
-                            <Row
-                                key={f.name}
-                                label={f.label + (f.required ? ' *' : '')}
-                                error={errors[`fields.${f.name}`]}
-                            >
-                                {f.kind === 'text' && f.multiline ? (
-                                    <LongText
-                                        label={f.label}
-                                        value={(item.fields[f.name] as string | null) ?? ''}
-                                        draftKey={`${url}/fields.${f.name}`}
-                                        placeholder={`Add ${f.label.toLowerCase()}`}
-                                        onSave={(v, done, failed) =>
-                                            save({ fields: { [f.name]: v || null } }, done, failed)
-                                        }
-                                    />
+                            {wf &&
+                                wf.statuses
+                                    .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
+                                    .map((st) => (
+                                        <Button key={st.name} onClick={() => move(st.name)}>
+                                            Move to {st.label}
+                                        </Button>
+                                    ))}
+                            {commands.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />}
+                            {commands.map((c) => {
+                                const button = (
+                                    <Button onClick={() => (c.input ? setRunning(c) : run(c.name))}>
+                                        <Play size={14} aria-hidden="true" className="text-mute" />
+                                        {c.input ? `${c.name}…` : c.name}
+                                    </Button>
+                                );
+                                return c.description ? (
+                                    <Tip key={c.name} content={c.description}>
+                                        {button}
+                                    </Tip>
                                 ) : (
-                                    <FieldEditor field={f} item={item} save={save} />
+                                    <Fragment key={c.name}>{button}</Fragment>
+                                );
+                            })}
+                        </div>
+
+                        <Row label="Description" error={errors.description}>
+                            <LongText
+                                label="Description"
+                                value={item.description ?? ''}
+                                draftKey={`${url}/description`}
+                                placeholder="Add a description"
+                                onSave={(v, done, failed) => save({ description: v }, done, failed)}
+                            />
+                        </Row>
+                    </section>
+
+                    <aside className="flex flex-col gap-3 border-line p-4 max-md:border-y md:row-span-2 md:w-80 md:border-l lg:w-96">
+                        {hasParent && (
+                            <Row row label="Parent" error={errors.parent}>
+                                <ParentInput
+                                    type={item.type}
+                                    known={item.parent ? [item.parent] : []}
+                                    value={item.parent ? String(item.parent.id) : null}
+                                    onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
+                                />
+                                {item.parent && (
+                                    <Link
+                                        href={parentUrl}
+                                        className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+                                    >
+                                        Open {item.parent.key}
+                                        <ArrowUpRight size={12} aria-hidden="true" />
+                                    </Link>
                                 )}
                             </Row>
-                        ),
-                    )}
-                </aside>
+                        )}
+                        {fields.map((f) =>
+                            f.kind === 'computed' ? (
+                                <Row row key={f.name} label={f.label}>
+                                    <span className={`py-1.5 ${computed[f.name]?.error ? 'text-danger' : ''}`}>
+                                        {computed[f.name]?.error ?? (showValue(f, computed[f.name]?.value) || '—')}
+                                    </span>
+                                </Row>
+                            ) : (
+                                <Row
+                                    key={f.name}
+                                    row={!(f.kind === 'text' && f.multiline)}
+                                    label={f.label + (f.required ? ' *' : '')}
+                                    error={errors[`fields.${f.name}`]}
+                                >
+                                    {f.kind === 'text' && f.multiline ? (
+                                        <LongText
+                                            label={f.label}
+                                            value={(item.fields[f.name] as string | null) ?? ''}
+                                            draftKey={`${url}/fields.${f.name}`}
+                                            placeholder={`Add ${f.label.toLowerCase()}`}
+                                            onSave={(v, done, failed) =>
+                                                save({ fields: { [f.name]: v || null } }, done, failed)
+                                            }
+                                        />
+                                    ) : (
+                                        <FieldEditor field={f} item={item} save={save} />
+                                    )}
+                                </Row>
+                            ),
+                        )}
+                        <Row row label="Tags" error={errors.tags}>
+                            <MultiPicker
+                                label="Tags"
+                                create
+                                placeholder="Add a tag…"
+                                options={[...new Set([...tags, ...item.tags])].map((t) => ({ value: t, label: t }))}
+                                value={item.tags}
+                                onChange={(next) => save({ tags: next })}
+                            />
+                        </Row>
+                    </aside>
+
+                    <section className="flex w-full max-w-3xl min-w-0 flex-col gap-5 p-4">
+                        <h2 className={`border-b border-line pb-1 ${heading}`}>Activity</h2>
+                        <History schema={schema} item={item} history={history} />
+                    </section>
+                </div>
             </fieldset>
 
             <MoveDialog
@@ -358,5 +356,38 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                 action={() => `${url}/moves`}
             />
         </AppShell>
+    );
+}
+
+/** The title, edited in place. It wraps: the text under the text area gives it its height. */
+function Title({ title, onSave }: { title: string; onSave: (title: string, reset: () => void) => void }) {
+    const [value, setValue] = useState(title);
+    const cancelled = useRef(false);
+    const text =
+        'col-start-1 row-start-1 px-1 py-1 text-xl leading-tight font-semibold whitespace-pre-wrap wrap-anywhere';
+    return (
+        <div className="-mx-1 grid">
+            <span aria-hidden="true" className={`invisible ${text}`}>
+                {value || ' '}
+            </span>
+            <textarea
+                aria-label="Title"
+                rows={1}
+                className={`w-full resize-none overflow-hidden bg-transparent ${text} ${focusRing}`}
+                value={value}
+                onChange={(e) => setValue(e.target.value.replace(/\s*\n\s*/g, ' '))}
+                onBlur={() => {
+                    if (cancelled.current) setValue(title);
+                    else if (value !== title) onSave(value, () => setValue(title));
+                    cancelled.current = false;
+                }}
+                onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+                    e.preventDefault();
+                    cancelled.current = e.key === 'Escape';
+                    e.currentTarget.blur();
+                }}
+            />
+        </div>
     );
 }

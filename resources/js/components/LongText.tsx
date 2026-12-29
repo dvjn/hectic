@@ -74,7 +74,7 @@ export function LongText({
                 type="button"
                 aria-label={`Edit ${label}`}
                 onClick={() => change(value)}
-                className={`-mx-2 flex min-h-24 cursor-text self-stretch items-start border border-transparent px-2 py-1.5 text-left whitespace-pre-wrap hover:bg-soft ${focusRing} ${value ? '' : 'text-mute'}`}
+                className={`-mx-2.25 flex min-h-16 cursor-text self-stretch items-start border border-transparent px-2 py-1.5 text-left whitespace-pre-wrap hover:bg-soft ${focusRing} ${value ? '' : 'text-mute'}`}
             >
                 <span>{value || placeholder}</span>
             </button>
