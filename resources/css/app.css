@@ -37,7 +37,6 @@
     --text-meta--line-height: 1rem;
     --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.18);
     --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.3);
-    --shadow-edge: 1px 0 0 var(--line); /* a right border that takes no space */
     --shadow-here: inset 2px 0 0 var(--accent); /* the bar on the sidebar's current row */
 }
 
