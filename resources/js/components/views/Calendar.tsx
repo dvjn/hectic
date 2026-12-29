@@ -378,6 +378,7 @@ export function CalendarView({
                                     <WorkItemNavItem
                                         key={t.id}
                                         value={`${t.id}:${week}`}
+                                        data-place={t.id}
                                         render={<Link href={`${base}/items/${t.key}`} />}
                                         {...drag(t, daysBetween(s.from, s.to) + 1, (e) => {
                                             const box = e.currentTarget.getBoundingClientRect();
@@ -576,6 +577,7 @@ function Agenda({
                         <WorkItemNavItem
                             key={t.id}
                             value={`${t.id}:${day}`}
+                            data-place={t.id}
                             render={<Link href={`${base}/items/${t.key}`} />}
                             className={`flex min-h-control cursor-pointer items-center gap-4 border-b border-line px-4 py-1 hover:bg-soft ${focusRing}`}
                         >
@@ -660,6 +662,7 @@ function NoDate({
                         <WorkItemNavItem
                             key={t.id}
                             value={String(t.id)}
+                            data-place={t.id}
                             render={<Link href={`${base}/items/${t.key}`} />}
                             {...drag?.(t)}
                             className={`flex h-control cursor-pointer items-center gap-4 border-b border-line px-4 hover:bg-soft ${focusRing} ${dragged === t.id ? 'opacity-40' : ''}`}

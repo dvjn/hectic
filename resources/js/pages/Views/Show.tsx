@@ -10,7 +10,7 @@ import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/
 import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove } from '@/components/WorkItemDialogs';
 
 import { useKeys } from '@/components/keys';
-import { rememberView } from '@/components/lastView';
+import { rememberView, savePlace } from '@/components/lastView';
 import { Button, IconButton } from '@/components/ui/button';
 
 import { toast } from '@/components/ui/toast';
@@ -120,8 +120,12 @@ export default function Show({ view, schema, items, board, sections, paging, cal
         [base, firstType, first, view.new, shell.views, calendar],
     );
     useKeys(keys);
-    const remembered = viewSearch();
+    // Coming back to the view also brings back its month, and the rows loaded so far.
+    const here = new URLSearchParams(viewSearch(calendar?.month));
+    if (paging && paging.rows > 100) here.set('rows', String(paging.rows));
+    const remembered = queryString(here);
     useEffect(() => rememberView(base, view.name, remembered), [base, view.name, remembered]);
+    useEffect(() => router.on('start', () => savePlace(base, view.name)), [base, view.name]);
 
     // A refusal names what was refused: the config's message gives only the reason.
     const fail = (what: string) => (e: Record<string, string>) =>

@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { mod } from '@/components/keys';
+import { lastView } from '@/components/lastView';
 import { IconButton, Kbd } from '@/components/ui/button';
 import { focusRing, heading } from '@/components/ui/styles';
 import type { SharedProps, Shell } from '@/types';
@@ -67,12 +68,20 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                     {projects.map((p) => {
                         const home = `${base}/${p.key}`;
                         const open = p.key === current;
+                        // A work item's page marks the view Esc goes back to.
+                        const inItem = open && path.startsWith(`${home}/items/`);
+                        const last = inItem ? lastView(home)?.view : undefined;
+                        const back = inItem ? (views.find((v) => v.name === last) ?? views[0])?.name : undefined;
                         const links = open
                             ? views.map((v, i) => ({
                                   href: `${home}/views/${v.name}`,
                                   label: v.label,
                                   hint: i < 9 ? String(i + 1) : '',
-                                  on: !section && (path === `${home}/views/${v.name}` || (i === 0 && path === home)),
+                                  on:
+                                      !section &&
+                                      (path === `${home}/views/${v.name}` ||
+                                          (i === 0 && path === home) ||
+                                          v.name === back),
                               }))
                             : [];
                         const on = open && !section && !links.some((l) => l.on);
@@ -93,7 +102,7 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                                     <Link
                                         key={l.href}
                                         href={l.href}
-                                        aria-current={l.on ? 'page' : undefined}
+                                        aria-current={l.on ? (inItem ? 'true' : 'page') : undefined}
                                         aria-keyshortcuts={l.hint || undefined}
                                         className={`flex h-row items-center pr-4 pl-8 hover:bg-soft ${focusRing} ${l.on ? here : away}`}
                                     >

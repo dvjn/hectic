@@ -1,6 +1,6 @@
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from '@ui-sdk/react/drawer';
 import { Box, ChevronDown, LayoutList, Menu as MenuIcon, Server, Settings, User } from 'lucide-react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CommandPalette, openPalette, type PaletteGroup } from '@/components/shell/CommandPalette';
 import type { Section } from '@/components/shell/sections';
@@ -28,6 +28,7 @@ export function AppShell({
     view,
     trail = [],
     title: pageTitle,
+    tab,
     titleMenu,
     notice,
     actions,
@@ -40,6 +41,8 @@ export function AppShell({
     /** Crumbs between the project and the title, such as a work item's parent. */
     trail?: { label: string; href: string; menu?: MenuAction[] }[];
     title?: string;
+    /** The browser tab's name for the page, when the title alone says too little. */
+    tab?: string;
     titleMenu?: MenuAction[];
     /** A strip under the header that stays put while the page scrolls. */
     notice?: ReactNode;
@@ -110,10 +113,17 @@ export function AppShell({
         },
         { label: 'Go To', items: goTo },
     ].filter((g) => g.items.length > 0);
+    const tabTitle = [
+        section?.links.find((l) => l.href === path)?.label,
+        tab ?? title ?? viewLink?.label,
+        project?.name,
+        'Hectic',
+    ];
     const crumb = `min-w-0 truncate px-1 whitespace-nowrap text-mute hover:bg-soft hover:text-fg ${focusRing}`;
 
     return (
         <div className="flex h-dvh">
+            <Head title={[...new Set(tabTitle.filter(Boolean))].join(' · ')} />
             <Sidebar section={section} className="max-md:hidden" />
 
             <main className="flex min-w-0 flex-1 flex-col">
@@ -254,6 +264,7 @@ function Scroller({ children }: { children: ReactNode }) {
     return (
         <div className="relative min-h-0 flex-1">
             <div
+                scroll-region=""
                 onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
                 className="absolute inset-0 overflow-auto max-md:snap-x max-md:snap-mandatory"
             >
