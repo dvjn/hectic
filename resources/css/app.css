@@ -48,7 +48,7 @@
     --line: #e3e0d8;
     --line-strong: #d3cec3; /* controls' borders, keycaps, hover on a --line fill */
     --soft: #f2f0ea;
-    --active: #e3e0d8; /* hover and open in the frame, a step past --soft */
+    --active: #e9e6dd; /* hover and open in the frame, a step past --soft */
     --accent: #d27800;
     --ring: #c46a00; /* --accent is under 3:1 on --soft */
     --accent-soft: #fbecd6;
@@ -93,11 +93,9 @@
     background-color: var(--soft);
 }
 
-/* What unfolds inside the frame: the fill of an active button, for the list and
-   the button that opened it. Muted text is a step stronger, to stay readable. */
+/* A list that opens over the frame, in the fill of the button that opened it. Muted text is a step stronger, to stay readable. */
 @utility raised {
-    --color-soft: var(--line-strong);
-    --color-line: var(--line-strong);
+    --color-soft: var(--line);
     --color-mute: color-mix(in srgb, var(--mute) 80%, var(--fg));
     background-color: var(--active);
 }

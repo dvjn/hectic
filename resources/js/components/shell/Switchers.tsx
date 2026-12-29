@@ -54,7 +54,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
                 <Collapsible {...bind('account')}>
                     <CollapsibleTrigger
                         aria-label={`${user.name}, account`}
-                        className={`${trigger} w-bar justify-center border-r text-meta font-semibold hover:bg-soft data-open:raised ${account ? here : ''}`}
+                        className={`${trigger} w-bar justify-center border-r text-meta font-semibold hover:bg-soft data-open:bg-soft ${account ? here : ''}`}
                     >
                         {initials(user.name)}
                     </CollapsibleTrigger>
@@ -76,7 +76,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
             )}
             <Collapsible {...bind('workspace')}>
                 <CollapsibleTrigger
-                    className={`${trigger} gap-2 px-4 hover:bg-soft data-open:raised ${user ? '' : 'col-span-2'}`}
+                    className={`${trigger} gap-2 px-4 hover:bg-soft data-open:bg-soft ${user ? '' : 'col-span-2'}`}
                 >
                     <span className={`flex-1 truncate ${workspace ? 'font-semibold' : 'text-mute'}`}>
                         {workspace?.name ?? 'Workspaces'}
