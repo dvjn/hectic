@@ -238,7 +238,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 		}
 		for key, d := range c.Diff.V {
 			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
-			if strings.HasPrefix(key, "links.") || f != nil && f.Kind == engine.WorkItemKind {
+			if key == "parent" || strings.HasPrefix(key, "links.") || f != nil && f.Kind == engine.WorkItemKind {
 				named = append(named, ids(d.Old)...)
 				named = append(named, ids(d.New)...)
 			}
@@ -263,7 +263,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 	}
 	refs := []map[string]any{}
 	if len(named) > 0 {
-		found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", named).Get(ctx)
+		found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", named).OrderBy("id").Get(ctx)
 		if err != nil {
 			return nil, err
 		}
