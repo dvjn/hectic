@@ -15,8 +15,8 @@ func TestHistoryNamesThePeopleItsChangesMention(t *testing.T) {
 	}
 	b.client.ActingAs(b.user).Get(fmt.Sprintf("%s/items/%d", b.base, item.Number)).AssertOK().
 		AssertProp("history.people", []any{
-			map[string]any{"id": b.user.ID, "name": b.user.Name},
-			map[string]any{"id": b.ana.ID, "name": "Ana"},
+			map[string]any{"id": b.user.ID, "name": b.user.Name, "handle": b.user.Handle},
+			map[string]any{"id": b.ana.ID, "name": "Ana", "handle": b.ana.Handle},
 		})
 }
 

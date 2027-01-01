@@ -1,9 +1,9 @@
 import { Plus } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
 import { announce, keepFocus } from '@ui-sdk/core';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { showValue } from '@/components/FieldInput';
+import { refsOf, showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
@@ -307,6 +307,42 @@ export function attribute(schema: Schema, item: WorkItem, name: string): string 
     }
     const f = schema.fields.find((x) => x.name === name);
     return showValue(f, item.fields[name]);
+}
+
+/** An attribute in a table's cell: the work items it holds open, and the rest is text. */
+export function Attribute({
+    schema,
+    item,
+    name,
+    base,
+}: {
+    schema: Schema;
+    item: WorkItem;
+    name: string;
+    base: string;
+}) {
+    const field = schema.fields.find((f) => f.name === name);
+    const refs =
+        name === 'parent' && !field
+            ? refsOf(item.parent)
+            : field?.kind === 'work_item'
+              ? refsOf(item.fields[name])
+              : [];
+    if (refs.length === 0) return attribute(schema, item, name);
+    return refs.map((r, i) => (
+        <Fragment key={r.id}>
+            {i > 0 && ', '}
+            <Link
+                href={`${base}/items/${r.key}`}
+                title={r.title}
+                tabIndex={-1}
+                draggable={false}
+                className="underline decoration-line-strong underline-offset-4 hover:text-fg"
+            >
+                {r.key}
+            </Link>
+        </Fragment>
+    ));
 }
 
 // A row's secondary columns as one muted line, which stands in for them below `md`.

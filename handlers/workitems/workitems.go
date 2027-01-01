@@ -245,8 +245,8 @@ func row(t *models.WorkItem) map[string]any {
 const historyPage = 50
 
 // history is a page of the work item's changes, newest first, older than
-// before when it's set, with the work items and people their diffs name, to show
-// them by, and whether older changes remain.
+// before when it's set, with the people who made them and the work items and
+// people their diffs name, to show them by, and whether older changes remain.
 func history(ctx context.Context, s *scope.Project, item *models.WorkItem, before int64) (map[string]any, error) {
 	q := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID)
 	if before > 0 {
@@ -258,11 +258,11 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 	}
 	older := len(changes) > historyPage
 	changes = changes[:min(len(changes), historyPage)]
-	var actorIDs, people, named []int64
+	var people, named []int64
 	for _, c := range changes {
 		people = append(people, peopleIn(s.Config.Project, c)...)
 		if c.ActorID != nil {
-			actorIDs = append(actorIDs, *c.ActorID)
+			people = append(people, *c.ActorID)
 		}
 		for key, d := range c.Diff.V {
 			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
@@ -272,21 +272,14 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 			}
 		}
 	}
-	names := map[int64]string{}
-	if userIDs := slices.Concat(actorIDs, people); len(userIDs) > 0 {
-		users, err := model.Query[models.User]().WhereIn("id", userIDs).Get(ctx)
+	users := []map[string]any{}
+	if len(people) > 0 {
+		found, err := model.Query[models.User]().WhereIn("id", people).OrderBy("id").Get(ctx)
 		if err != nil {
 			return nil, err
 		}
-		for _, u := range users {
-			names[u.ID] = u.Name
-		}
-	}
-	users := []map[string]any{}
-	slices.Sort(people)
-	for _, id := range slices.Compact(people) {
-		if name, ok := names[id]; ok {
-			users = append(users, map[string]any{"id": id, "name": name})
+		for _, u := range found {
+			users = append(users, map[string]any{"id": u.ID, "name": u.Name, "handle": u.Handle})
 		}
 	}
 	refs := []map[string]any{}
@@ -309,7 +302,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 			row["failures"] = c.Error.V["after"]
 		}
 		if c.ActorID != nil {
-			row["actor"] = names[*c.ActorID]
+			row["actor"] = *c.ActorID
 		}
 		out[i] = row
 	}

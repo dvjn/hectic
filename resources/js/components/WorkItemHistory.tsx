@@ -22,7 +22,8 @@ export interface Change {
     transition: string | null;
     diff: Record<string, { old: unknown; new: unknown }>;
     comment: string | null;
-    actor?: string;
+    // Who made it, as an id among the page's people.
+    actor?: number;
     createdAt: string;
     source: { kind: string; view?: string; name?: string; app?: string };
     failures?: { line: number; message: string }[];
@@ -31,7 +32,11 @@ export interface Change {
 // A line of history: muted words around the values, which stand out, and the
 // work items, which open. A long text edit carries both versions, to show as a
 // diff on request.
-type Part = string | { value: string } | { item: WorkItemRef } | { edited: string; before: string; after: string };
+type Part =
+    | string
+    | { value: string; title?: string }
+    | { item: WorkItemRef }
+    | { edited: string; before: string; after: string };
 type Line = Part[];
 
 export function describe(schema: Schema, item: WorkItem, c: Change, { items, people }: HistoryPage): Line[] {
@@ -41,44 +46,50 @@ export function describe(schema: Schema, item: WorkItem, c: Change, { items, peo
     };
     const value = (key: string, v: unknown): string => {
         const f = key.startsWith('fields.') ? schema.fields.find((x) => x.name === key.slice(7)) : undefined;
-        if (f?.kind === 'user' && Array.isArray(v)) return v.map((x) => value(key, x)).join(', ');
-        if (f?.kind === 'user' && typeof v === 'number')
-            return people.find((x) => x.id === v)?.name ?? 'a deleted account';
         if (f?.kind === 'select') return showValue(f, v);
         return Array.isArray(v) ? v.map(showOne).join(', ') : showOne(v);
     };
-    const isItem = (key: string) =>
-        key === 'parent' || schema.fields.find((x) => `fields.${x.name}` === key)?.kind === 'work_item';
+    const kindOf = (key: string) =>
+        key === 'parent' ? 'work_item' : schema.fields.find((x) => `fields.${x.name}` === key)?.kind;
+    // Work items and people are ids, shown by what the page knows of them.
+    const isRef = (key: string) => ['work_item', 'user'].includes(kindOf(key) ?? '');
     const itemPart = (id: unknown): Part => {
         const ref = items.find((x) => x.id === id);
         return ref ? { item: ref } : { value: 'a deleted work item' };
     };
-    const part = (key: string, v: unknown): Part => (isItem(key) ? itemPart(v) : { value: value(key, v) });
-    // A field of several work items sets a list of them.
-    const list = (key: string, v: unknown): Part[] =>
-        isItem(key) && Array.isArray(v)
-            ? v.flatMap((x, i) => (i ? [', ', part(key, x)] : [part(key, x)]))
-            : [part(key, v)];
+    const personPart = (id: unknown): Part => {
+        const person = people.find((x) => x.id === id);
+        return person ? { value: person.name, title: `@${person.handle}` } : { value: 'a deleted account' };
+    };
+    const part = (key: string, v: unknown): Part =>
+        kindOf(key) === 'work_item' ? itemPart(v) : kindOf(key) === 'user' ? personPart(v) : { value: value(key, v) };
     const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
     const changes = Object.entries(c.diff).flatMap(([k, d]): Line[] => {
         const name = label(k).toLowerCase();
-        if (k === 'tags' || (Array.isArray(d.old) && Array.isArray(d.new))) {
+        if (k === 'tags' || Array.isArray(d.old) || Array.isArray(d.new)) {
             const before = (d.old as unknown[]) ?? [];
             const after = (d.new as unknown[]) ?? [];
+            if (kindOf(k) === 'work_item')
+                return [
+                    ...after.filter((x) => !before.includes(x)).map((x): Line => ['added ', part(k, x), ` to ${name}`]),
+                    ...before
+                        .filter((x) => !after.includes(x))
+                        .map((x): Line => ['removed ', part(k, x), ` from ${name}`]),
+                ];
             const one = k === 'tags' ? 'tag' : name;
             return [
                 ...after.filter((x) => !before.includes(x)).map((x): Line => [`added ${one} `, part(k, x)]),
                 ...before.filter((x) => !after.includes(x)).map((x): Line => [`removed ${one} `, part(k, x)]),
             ];
         }
-        if (k === 'description' || (!isItem(k) && (value(k, d.old).length > 60 || value(k, d.new).length > 60))) {
+        if (k === 'description' || (!isRef(k) && (value(k, d.old).length > 60 || value(k, d.new).length > 60))) {
             const before = empty(d.old) ? '' : value(k, d.old);
             const after = empty(d.new) ? '' : value(k, d.new);
             return [[{ edited: `edited ${name}`, before, after }]];
         }
-        if (empty(d.old)) return [[`set ${name} to `, ...list(k, d.new)]];
+        if (empty(d.old)) return [[`set ${name} to `, part(k, d.new)]];
         if (empty(d.new)) return [[`cleared ${name}`]];
-        return [[`changed ${name} from `, ...list(k, d.old), ' to ', ...list(k, d.new)]];
+        return [[`changed ${name} from `, part(k, d.old), ' to ', part(k, d.new)]];
     });
     switch (c.kind) {
         case 'create':
@@ -95,7 +106,17 @@ export function describe(schema: Schema, item: WorkItem, c: Change, { items, peo
     }
 }
 
-export function HistoryEntry({ change, lines, base }: { change: Change; lines: Line[]; base: string }) {
+export function HistoryEntry({
+    change,
+    lines,
+    actor,
+    base,
+}: {
+    change: Change;
+    lines: Line[];
+    actor?: Person;
+    base: string;
+}) {
     const [open, setOpen] = useState<Set<string>>(new Set());
     const toggle = (id: string) =>
         setOpen((prev) => {
@@ -110,14 +131,14 @@ export function HistoryEntry({ change, lines, base }: { change: Change; lines: L
     const source = change.source;
     const automation = source.kind === 'user' ? null : (source.name ?? `the ${source.kind}`);
     const at = { job: 'Scheduled job', hook: 'Hook', command: 'Command' }[source.kind];
-    const who = change.actor ?? automation ?? 'Hectic';
-    const Icon = change.actor ? null : source.kind === 'job' ? Clock : Zap;
+    const who = actor?.name ?? automation ?? 'Hectic';
+    const Icon = actor ? null : source.kind === 'job' ? Clock : Zap;
     const render = (line: Line, l: number) =>
         line.map((part, i) =>
             typeof part === 'string' ? (
                 part
             ) : 'value' in part ? (
-                <span key={i} className="text-fg">
+                <span key={i} title={part.title} className="text-fg">
                     {part.value}
                 </span>
             ) : 'item' in part ? (
@@ -157,11 +178,11 @@ export function HistoryEntry({ change, lines, base }: { change: Change; lines: L
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-mute">
                 <div className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1">
-                        <span className="font-semibold text-fg" title={change.actor ? undefined : at}>
+                        <span className="font-semibold text-fg" title={actor ? `@${actor.handle}` : at}>
                             {who}
                         </span>{' '}
                         {render(lines[0], 0)}
-                        {change.actor && automation && (
+                        {actor && automation && (
                             <>
                                 {' '}
                                 · by <span title={at}>{automation}</span>
@@ -222,10 +243,16 @@ function diffWords(before: string, after: string): ['same' | 'removed' | 'added'
     return diffWordsWithSpace(before, after).map((c) => [c.added ? 'added' : c.removed ? 'removed' : 'same', c.value]);
 }
 
+interface Person {
+    id: number;
+    name: string;
+    handle: string;
+}
+
 export interface HistoryPage {
     changes: Change[];
     items: WorkItemRef[];
-    people: { id: number; name: string }[];
+    people: Person[];
     older: boolean;
 }
 
@@ -256,7 +283,13 @@ export function History({
         <div className="flex flex-col gap-3">
             <ol className="flex flex-col gap-3">
                 {history.changes.map((c) => (
-                    <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history)} base={base} />
+                    <HistoryEntry
+                        key={c.id}
+                        change={c}
+                        lines={describe(schema, item, c, history)}
+                        actor={history.people.find((x) => x.id === c.actor)}
+                        base={base}
+                    />
                 ))}
             </ol>
             {history.older && last && (

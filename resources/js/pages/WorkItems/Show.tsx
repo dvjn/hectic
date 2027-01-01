@@ -5,7 +5,7 @@ import { Fragment, useMemo, useRef, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
-import { refsIn, showValue } from '@/components/FieldInput';
+import { refsIn, refsOf, showValue } from '@/components/FieldInput';
 import {
     actionsFrom,
     fieldsFor,
@@ -26,7 +26,7 @@ import { focusRing, heading } from '@/components/ui/styles';
 import { LongText } from '@/components/LongText';
 import { toast } from '@/components/ui/toast';
 import { Tip } from '@/components/ui/tooltip';
-import type { Command, Json, Schema, Shell, WorkItem } from '@/types';
+import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { Children, type ChildrenPage } from '@/components/WorkItemChildren';
 import { Links, type FieldLinks } from '@/components/WorkItemLinks';
@@ -300,15 +300,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                                     value={item.parent ? String(item.parent.id) : null}
                                     onChange={(v) => save(v ? { parent_id: Number(v) } : { remove_parent: true })}
                                 />
-                                {item.parent && (
-                                    <Link
-                                        href={parentUrl}
-                                        className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
-                                    >
-                                        Open {item.parent.key}
-                                        <ArrowUpRight size={12} aria-hidden="true" />
-                                    </Link>
-                                )}
+                                <OpenItems items={refsOf(item.parent)} base={base} />
                             </Row>
                         )}
                         {fields.map((f) =>
@@ -336,7 +328,12 @@ export default function Show({ schema, item, computed, history, childItems, link
                                             }
                                         />
                                     ) : (
-                                        <FieldEditor field={f} item={item} save={save} />
+                                        <>
+                                            <FieldEditor field={f} item={item} save={save} />
+                                            {f.kind === 'work_item' && (
+                                                <OpenItems items={refsOf(item.fields[f.name])} base={base} />
+                                            )}
+                                        </>
                                     )}
                                 </Row>
                             ),
@@ -402,4 +399,19 @@ function Title({ title, onSave }: { title: string; onSave: (title: string, reset
             />
         </div>
     );
+}
+
+// Links to the work items a field holds, under its input.
+function OpenItems({ items, base }: { items: WorkItemRef[]; base: string }) {
+    return items.map((t) => (
+        <Link
+            key={t.id}
+            href={`${base}/items/${t.key}`}
+            title={t.title}
+            className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
+        >
+            Open {t.key}
+            <ArrowUpRight size={12} aria-hidden="true" />
+        </Link>
+    ));
 }

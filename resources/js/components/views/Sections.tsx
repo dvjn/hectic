@@ -16,7 +16,7 @@ import {
     holds,
     type Section,
     detail,
-    attribute,
+    Attribute,
     labelOf,
     Details,
     RowLink,
@@ -303,7 +303,7 @@ export function SectionsView({
                                         {columns.map((n) => (
                                             <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
                                                 <span className="block max-w-32 lg:max-w-56 truncate">
-                                                    {attribute(schema, t, n)}
+                                                    <Attribute schema={schema} item={t} name={n} base={base} />
                                                 </span>
                                             </td>
                                         ))}

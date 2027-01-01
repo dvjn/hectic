@@ -210,13 +210,16 @@ export function peopleIn(item: { fields: Record<string, unknown> }): UserRef[] {
     );
 }
 
+/** The work items a display value names: one, several or none. */
+export function refsOf(value: unknown): WorkItemRef[] {
+    return (Array.isArray(value) ? value : [value]).filter(
+        (x): x is WorkItemRef => typeof x === 'object' && x !== null && 'key' in x && 'title' in x,
+    );
+}
+
 // The work items a work item's fields point to, as refs.
 export function refsIn(item: { fields: Record<string, unknown> }): WorkItemRef[] {
-    return Object.values(item.fields).flatMap((v) =>
-        (Array.isArray(v) ? v : [v]).filter(
-            (x): x is WorkItemRef => typeof x === 'object' && x !== null && 'key' in x && 'title' in x,
-        ),
-    );
+    return Object.values(item.fields).flatMap(refsOf);
 }
 
 /** A field's value as text, for cards, rows and read-only places. */
