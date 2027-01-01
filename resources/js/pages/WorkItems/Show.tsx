@@ -355,7 +355,7 @@ export default function Show({ schema, item, computed, history, childItems, link
 
                     <section className="flex w-full max-w-3xl min-w-0 flex-col gap-5 p-4">
                         <h2 className={`border-b border-line pb-1 ${heading}`}>Activity</h2>
-                        <History schema={schema} item={item} history={history} />
+                        <History schema={schema} item={item} history={history} base={base} />
                     </section>
                 </div>
             </fieldset>

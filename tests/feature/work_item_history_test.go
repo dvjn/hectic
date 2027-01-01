@@ -19,3 +19,19 @@ func TestHistoryNamesThePeopleItsChangesMention(t *testing.T) {
 			map[string]any{"id": b.ana.ID, "name": "Ana"},
 		})
 }
+
+func TestHistoryNamesTheParentsAWorkItemMovedBetween(t *testing.T) {
+	k := newKanban(t)
+	ctx := k.client.Context()
+	from := k.create(t, actions.NewWorkItem{Type: "story", Title: "Payment"})
+	to := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	item := k.create(t, actions.NewWorkItem{Type: "task", Title: "Task", ParentID: &from.ID})
+	if err := actions.UpdateWorkItem(ctx, k.project, k.user, item, actions.WorkItemEdit{ParentID: &to.ID}); err != nil {
+		t.Fatal(err)
+	}
+	k.client.ActingAs(k.user).Get(fmt.Sprintf("/w/shop/%s/items/%d", k.project.Key, item.Number)).AssertOK().
+		AssertProp("history.items", []any{
+			map[string]any{"id": from.ID, "key": from.Key(), "title": "Payment", "type": "story"},
+			map[string]any{"id": to.ID, "key": to.Key(), "title": "Checkout", "type": "story"},
+		})
+}
