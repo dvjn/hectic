@@ -84,6 +84,11 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 				return nil, err
 			}
 			return values[0], nil
+		case "work_item.links":
+			id, _ := args[0].(float64)
+			name, _ := args[1].(string)
+			inverse, _ := args[2].(bool)
+			return linkedValues(ctx, project, int64(id), name, inverse)
 		case "users.get":
 			handle, _ := args[0].(string)
 			user, err := model.Query[models.User]().
@@ -102,6 +107,32 @@ func Backend(ctx context.Context, project *models.Project, viewer *models.User) 
 		}
 		return clock(name, args)
 	}
+}
+
+// linkedValues are the work items linked to one by the named link, for item:links.
+func linkedValues(ctx context.Context, project *models.Project, id int64, name string, inverse bool) ([]engine.WorkItem, error) {
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	k := cfg.Project.Link(name)
+	if k == nil {
+		return nil, fmt.Errorf("no link named %q", name)
+	}
+	if inverse && k.Inverse == "" {
+		return nil, fmt.Errorf("the %q link has no inverse: it reads the same from both work items", name)
+	}
+	links, err := WorkItemLinks(ctx, cfg.Project, &models.WorkItem{ID: id})
+	if err != nil {
+		return nil, err
+	}
+	var items []models.WorkItem
+	for _, l := range links {
+		if l.Kind == k && l.Inverse == inverse {
+			items = append(items, l.Item)
+		}
+	}
+	return workItemValues(ctx, project, cfg, items)
 }
 
 var writeNames = map[string]string{

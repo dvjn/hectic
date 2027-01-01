@@ -84,6 +84,16 @@ local function no_open_children(item)
   end
 end
 
+-- Guard: keep work from starting while something that blocks it is unfinished.
+--  • `inverse` → the "Blocked By" side of the `blocks` link
+local function not_blocked(item)
+  for _, blocker in item:links("blocks", { inverse = true }) do
+    if table.find(OPEN, blocker.status) then
+      return false, ("Blocked by %s"):format(blocker.key)
+    end
+  end
+end
+
 -- "[Web] Fix login" → "web" · "Fix login" → nil
 local function area_from_title(item)
   local prefix = item.title:match("^%[(%w+)%]")
@@ -183,7 +193,7 @@ return h.project {
         { "wontdo", label = "Won't Do" },
       },
       transitions = {
-        { from = "todo", to = "doing" },
+        { from = "todo", to = "doing", guard = not_blocked },
         { from = "doing", to = "todo" },
         { "block", label = "Block", from = "doing", to = "todo", ask = { "comment" }, requires = { "comment" } },
         { "submit", label = "Submit for Review", from = "doing", to = "review" },
@@ -213,7 +223,7 @@ return h.project {
       transitions = {
         { "confirm", label = "Confirm", from = "new", to = "confirmed", ask = { "severity" } },
         { "reject", label = "Reject", from = "new", to = "invalid", ask = { "comment" }, requires = { "comment" } },
-        { "start_fix", label = "Start Fix", from = "confirmed", to = "fixing", ask = { "assignee" } },
+        { "start_fix", label = "Start Fix", from = "confirmed", to = "fixing", ask = { "assignee" }, guard = not_blocked },
         { "resolve", label = "Resolve", from = "fixing", to = "fixed", guard = no_open_children },
       },
     },

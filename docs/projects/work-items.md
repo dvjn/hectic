@@ -25,6 +25,26 @@
 
 The work item's direct children matching an optional query, as a list. See [Queries](queries.md).
 
+### `item:links(name, opts)`
+
+The work items this one is linked to by the [link](project.md#links) of that name, as a list, in the order the links were made. `opts` is optional:
+
+- `inverse`: `true` for the other side of the link. With `blocks`, `item:links("blocks")` are the work items it blocks, and `item:links("blocks", { inverse = true })` those that block it.
+
+A guard that keeps blocked work from starting:
+
+```lua
+local function not_blocked(item)
+  for _, blocker in item:links("blocks", { inverse = true }) do
+    if blocker.status ~= "done" then
+      return false, ("Blocked by %s"):format(blocker.key)
+    end
+  end
+end
+```
+
+Fails if the config declares no link of that name, or the link has no `inverse` to ask for. Automations can read links, but not add or remove them.
+
 ### `item:transition(status, opts)`
 
 Moves the work item to `status`, through the first transition listed that allows it. `opts` is optional:

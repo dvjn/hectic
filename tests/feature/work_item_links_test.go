@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"go.laravel.com/model"
@@ -166,5 +167,73 @@ func TestAgentsLinkWorkItems(t *testing.T) {
 	tm.ok(t, "unlink_work_items", pair)
 	if links := tm.ok(t, "get_work_item", map[string]any{"key": "APP-1"})["links"].([]any); len(links) != 0 {
 		t.Fatalf("links = %v", links)
+	}
+}
+
+func TestAGuardReadsWhatBlocksAWorkItem(t *testing.T) {
+	k := newKanban(t)
+	ctx := k.client.Context()
+	blocker := k.create(t, actions.NewWorkItem{Type: "story", Title: "Payment"})
+	blocked := k.create(t, actions.NewWorkItem{Type: "story", Title: "Checkout"})
+	if err := actions.LinkWorkItems(ctx, k.project, k.user, "blocks", blocker, blocked); err != nil {
+		t.Fatal(err)
+	}
+	move := func(item *models.WorkItem, to string) error {
+		return actions.TransitionWorkItem(ctx, k.project, k.user, item, actions.Move{To: to})
+	}
+	if err := move(blocked, "doing"); err == nil || !strings.Contains(err.Error(), "Blocked by "+blocker.Key()) {
+		t.Fatalf("starting it while blocked: %v", err)
+	}
+	// The link holds back only the work item it's to.
+	for _, to := range []string{"doing", "review", "done"} {
+		if err := move(blocker, to); err != nil {
+			t.Fatalf("moving the blocker to %s: %v", to, err)
+		}
+	}
+	if err := move(blocked, "doing"); err != nil {
+		t.Fatalf("starting it once its blocker is done: %v", err)
+	}
+}
+
+func TestLinksAFunctionCantRead(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+local f = require("hectic.fields")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { story = { label = "Story" } },
+  fields = {
+    unknown = f.computed { label = "Unknown", value = function(item) return #item:links("blocks") end },
+    both_ways = f.computed { label = "Both Ways", value = function(item) return #item:links("related", { inverse = true }) end },
+    related = f.computed { label = "Related", value = function(item) return #item:links("related") end },
+  },
+  workflows = { default = h.workflow { initial = "todo", statuses = { { "todo", label = "To Do" } }, transitions = {} } },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := actions.CreateWorkItem(ctx, project, &user, actions.NewWorkItem{Type: "story", Title: "Story"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := actions.ComputedFields(ctx, project, item, &user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := values["related"]; v.Err != nil || v.Value != 0.0 {
+		t.Errorf("related = %+v", v)
+	}
+	for name, want := range map[string]string{"unknown": `no link named "blocks"`, "both_ways": "has no inverse"} {
+		if v := values[name]; v.Err == nil || !strings.Contains(v.Err.Error(), want) {
+			t.Errorf("%s = %+v, want %q", name, v, want)
+		}
 	}
 }

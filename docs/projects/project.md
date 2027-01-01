@@ -83,4 +83,4 @@ A link joins any two of the project's work items, whatever their types. People a
 - Links of a kind the config no longer declares are hidden, and show again if it comes back. Renaming a kind does the same: its links stay under the old name.
 - Deleting a work item removes its links.
 
-For a pointer automations and queries can use, such as the sprint a story is in, use an `f.work_item` [field](fields.md) instead.
+Hooks, guards and other functions read links with [`item:links`](work-items.md#itemlinksname-opts). For a pointer queries and views can use, such as the sprint a story is in, use an `f.work_item` [field](fields.md) instead.

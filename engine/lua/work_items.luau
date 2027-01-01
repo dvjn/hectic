@@ -153,6 +153,27 @@ function methods.children(self, query)
   return work_items.find(q)
 end
 
+-- The work items this one is linked to by a link of the config's: the ones it
+-- blocks, or with { inverse = true } the ones that block it.
+function methods.links(self, name, opts)
+  if getmetatable(self) ~= "work_item" then
+    error('call links with a colon: item:links("related")', 2)
+  end
+  kernel.runtime_only("item:links")
+  if type(name) ~= "string" then
+    error('item:links takes the name of a link: item:links("related")', 2)
+  end
+  if opts ~= nil and type(opts) ~= "table" then
+    error("item:links takes its options as a table: { inverse = true }", 2)
+  end
+  for k in opts or {} do
+    if k ~= "inverse" then
+      error(("item:links has no option %q: it takes inverse"):format(tostring(k)), 2)
+    end
+  end
+  return kernel.decode(kernel.host("work_item.links", data[self].id, name, opts ~= nil and opts.inverse == true))
+end
+
 function work_items.find(query, opts)
   kernel.runtime_only("work_items.find")
   return kernel.decode(kernel.host("work_items.find", kernel.encode(query or {}), kernel.encode(opts)))

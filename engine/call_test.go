@@ -501,3 +501,28 @@ func TestOnlyProposedWorkItemsAndNotChangesCanBeAssigned(t *testing.T) {
 		t.Errorf("status: %v", err)
 	}
 }
+
+func TestWorkItemsReadTheirLinks(t *testing.T) {
+	fake := &fakeHost{replies: map[string]any{"work_item.links": []engine.WorkItem{{ID: 9, Key: "APP-9", Title: "Blocker", Status: "todo"}}}}
+	item := engine.WorkItem{ID: 5, Key: "APP-5", Title: "Story"}
+	res, err := callGuard(t, `
+        local all = item:links("related")
+        local blockers = item:links("blocks", { inverse = true })
+        return #all, blockers[1].key, blockers[1].status`, fake.host(), item)
+	if err != nil || fmt.Sprint(res) != "[1 APP-9 todo]" {
+		t.Fatalf("got %v %v", res, err)
+	}
+	if len(fake.calls) != 2 || fmt.Sprint(fake.calls[0].args) != "[5 related false]" || fmt.Sprint(fake.calls[1].args) != "[5 blocks true]" {
+		t.Fatalf("calls = %v", fake.calls)
+	}
+	for body, want := range map[string]string{
+		`return item.links("blocks")`:                     "with a colon",
+		`return item:links()`:                             "takes the name of a link",
+		`return item:links("blocks", "inverse")`:          "takes its options as a table",
+		`return item:links("blocks", { reverse = true })`: `no option "reverse"`,
+	} {
+		if _, err := callGuard(t, body, fake.host(), item); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", body, err, want)
+		}
+	}
+}
