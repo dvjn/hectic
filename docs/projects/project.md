@@ -58,7 +58,7 @@ A key's count never starts over, so a key used before, even one renamed away fro
 - A work item's parent must be of a type that lists the work item's type in `children`.
 - A type that no type lists in `children` is top level: its work items have no parent.
 - A type may be listed by several parents, as `item` is under `story` and `bug` above.
-- A work item's page lists its children, with a button to create one of the types its own type lists.
+- The page of a work item whose type can have children lists them, with a button to create one.
 - Cycles in the hierarchy are an error: a type cannot be its own ancestor.
 
 ## Links
