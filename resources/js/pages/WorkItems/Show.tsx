@@ -28,6 +28,7 @@ import { toast } from '@/components/ui/toast';
 import { Tip } from '@/components/ui/tooltip';
 import type { Command, Json, Schema, Shell, WorkItem } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
+import { Children, type ChildrenPage } from '@/components/WorkItemChildren';
 import { History, type HistoryPage } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
 
@@ -37,10 +38,11 @@ interface Props extends Shell {
     computed: Record<string, { value: unknown; error?: string }>;
     // Changes, newest first, and the work items their diffs name.
     history: HistoryPage;
+    childItems: ChildrenPage;
     tags: string[];
 }
 
-export default function Show({ schema, item, computed, history, tags, ...shell }: Props) {
+export default function Show({ schema, item, computed, history, childItems, tags, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const url = `${base}/items/${item.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -281,6 +283,8 @@ export default function Show({ schema, item, computed, history, tags, ...shell }
                                 onSave={(v, done, failed) => save({ description: v }, done, failed)}
                             />
                         </Row>
+
+                        <Children key={item.id} schema={schema} item={item} page={childItems} base={base} />
                     </section>
 
                     <aside className="flex flex-col gap-3 border-line p-4 max-md:border-y md:row-span-2 md:w-80 md:border-l lg:w-96">
