@@ -14,6 +14,7 @@ The value a configuration returns.
 | `automations` | list | no | Hooks, jobs and commands. See [Automations](automations.md). |
 | `views` | table | no | Lists, boards and backlogs, by name. See [Views](views.md). |
 | `filters` | table | no | Quick filters the views offer, by name. See [Quick Filters](views.md#quick-filters). |
+| `links` | table | no | Ways work items link to one another, by name. See [Links](#links). |
 | `home` | view name | no | The view the project opens on. |
 
 Names (of types, fields, workflows, statuses and select options) are lowercase `snake_case`.
@@ -59,3 +60,27 @@ A key's count never starts over, so a key used before, even one renamed away fro
 - A type may be listed by several parents, as `item` is under `story` and `bug` above.
 - A work item's page lists its children, with a button to create one of the types its own type lists.
 - Cycles in the hierarchy are an error: a type cannot be its own ancestor.
+
+## Links
+
+```lua
+links = {
+  blocks = { label = "Blocks", inverse = "Blocked By" },
+  related = { label = "Related" },
+},
+```
+
+A link joins any two of the project's work items, whatever their types. People add and remove links on a work item's page, and it shows on both.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `label` | string | required | How the link reads on the work item it's from. |
+| `inverse` | string | none | How it reads on the work item it's to. Left out, the link reads the same from both. |
+
+- A project that leaves `links` out has `related`, as above. `links = {}` turns links off.
+- Both work items' histories note a link added or removed. Hooks don't run for it.
+- A work item can have up to 100 links.
+- Links of a kind the config no longer declares are hidden, and show again if it comes back. Renaming a kind does the same: its links stay under the old name.
+- Deleting a work item removes its links.
+
+For a pointer automations and queries can use, such as the sprint a story is in, use an `f.work_item` [field](fields.md) instead.

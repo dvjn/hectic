@@ -66,6 +66,14 @@ export interface Command {
     input: Field | null;
 }
 
+// A way two work items relate. `inverse` is its label on the one linked to, empty
+// when it reads the same from both.
+export interface LinkKind {
+    name: string;
+    label: string;
+    inverse: string;
+}
+
 export interface Schema {
     key: string;
     name: string;
@@ -73,6 +81,7 @@ export interface Schema {
     workflows: Workflow[];
     fields: Field[];
     commands: Command[];
+    links: LinkKind[];
 }
 
 export interface WorkItem {

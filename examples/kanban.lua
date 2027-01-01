@@ -219,6 +219,15 @@ return h.project {
     },
   },
 
+  -- ── Links ──────────────────────────────────────────────────────────────
+  --  • `inverse`  how the link reads on the other work item; without it,
+  --    the same on both
+  links = {
+    blocks = { label = "Blocks", inverse = "Blocked By" },
+    duplicates = { label = "Duplicates", inverse = "Duplicated By" },
+    related = { label = "Related" },
+  },
+
   -- ── Views ──────────────────────────────────────────────────────────────
   --    view      layout    shows
   --    backlog   backlog   stories not started, ordered by hand

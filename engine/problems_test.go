@@ -711,3 +711,19 @@ func TestFilterProblems(t *testing.T) {
 		})
 	}
 }
+
+func TestLinkProblems(t *testing.T) {
+	tests := map[string]struct {
+		links string
+		want  want
+	}{
+		"label missing":    {`blocks = { inverse = "Blocked By" },`, want{projectLine, "links.blocks.label", "is required"}},
+		"inverse as label": {`related = { label = "Related", inverse = "Related" },`, want{projectLine, "links.related.inverse", "is the same as label"}},
+		"unknown key":      {`related = { label = "Related", color = "red" },`, want{projectLine, "links.related.color", "unknown key"}},
+		"name":             {`Blocks = { label = "Blocks" },`, want{projectLine, "links.Blocks", "name must be lowercase snake_case"}},
+		"not a table":      {`related = "Related",`, want{projectLine, "links.related", "must be a table"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) { expectProblems(t, config("  links = {\n    "+tt.links+"\n  },"), tt.want) })
+	}
+}
