@@ -95,45 +95,28 @@ A person. `multiple = true` holds several. In Lua it is a user value, or a list 
 
 ### `f.work_item{...}`
 
-A reference to another work item in the project. `to` limits which types it can point to; `multiple = true` holds several.
+Another work item in the project, or several: the sprint a story is planned into, the work items a bug blocks. For what a work item is part of, such as the story a task is under, use its [parent](project.md#hierarchy).
 
 ```lua
-key_result = f.work_item { label = "Key Result", to = { "key_result" }, types = { "story" } },
-```
-
-In Lua it is a work item, or a list of them; `nil` when it holds none. The work item it points to doesn't show it, unless the field has an [inverse](#inverse).
-
-A field that holds one is in the work item's side panel. Fields with `multiple` are lists under its description, in Links.
-
-For what a work item is part of, such as the story a task is under, use its [parent](project.md#hierarchy).
-
-`choices` is a query for the work items its picker offers, such as `choices = { status = { "planned", "active" } }` for sprints still to come. Without it, the picker offers every work item of the `to` types. It only shapes the picker: a rule that refuses other work items belongs in a `before` hook.
-
-#### Inverse
-
-`inverse` names the field that shows the same thing from the other work item:
-
-```lua
-blocks = f.work_item { label = "Blocks", multiple = true, inverse = "blocked_by" },
-blocked_by = f.work_item { label = "Blocked By", multiple = true },
-
 sprint = f.work_item { label = "Sprint", types = { "story", "bug" }, to = { "sprint" }, inverse = "stories" },
 stories = f.work_item { label = "Stories", multiple = true },
+
+blocks = f.work_item { label = "Blocks", multiple = true, inverse = "blocked_by" },
+blocked_by = f.work_item { label = "Blocked By", multiple = true },
 
 related = f.work_item { label = "Related", multiple = true, inverse = "related" },
 ```
 
-When APP-1 blocks APP-2, APP-2 is blocked by APP-1. Both are fields like any other: people change either one, and views, queries and Lua read either one. A field that names itself reads the same from both work items.
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `to` | list of type names | all types | Types it can point to. |
+| `multiple` | boolean | `false` | Holds several. |
+| `choices` | query | every work item of the `to` types | The work items its picker offers, such as `{ status = { "planned", "active" } }` for sprints still to come. It only shapes the picker: a rule that refuses other work items belongs in a `before` hook. |
+| `inverse` | field name | none | The field on the other work item that points back. |
 
-- Write `inverse` on one of the two. That one's `types` and `to` hold for the other turned around, so leave them out there. Everything else, such as `multiple` and `choices`, each field sets for itself.
-- Changing one field changes the other work item too, in the same change: both histories note it, and `work_item.update` hooks run for both. On the other work item, `before` hooks can refuse the change but not edit it.
-- The other work item's rules hold. If a story must have a sprint, it can't be taken out of the sprint's stories.
-- Without `multiple`, a field holds one. Adding a story to a sprint takes it out of the one it was in.
-- A work item can't point to itself, and a field holds at most 500.
-- A work item can't be deleted while a field that holds one points to it, as a sprint with stories. Fields of several drop it.
-- Saving a config that adds an `inverse` fills in both fields from what either one holds.
+A field that holds one is in the work item's side panel. Fields of several are listed under its description, in Links.
 
-A guard that keeps blocked work from starting, and a query for what's blocked:
+In Lua it is a work item, or a list of them; `nil` when it holds none:
 
 ```lua
 local function not_blocked(item)
@@ -143,13 +126,19 @@ local function not_blocked(item)
     end
   end
 end
-
-blocked = h.view { label = "Blocked", layout = "list", query = { blocked_by = { status = q.ne("done") } } },
 ```
 
-#### In Queries
+Queries take a work item, or a query on the ones it points to. `{ sprint = { status = "active" } }` is what's in the active sprint, and `{ blocked_by = { status = q.ne("done") } }` is what's blocked. Sprints, releases and milestones are built this way; see [Planning](planning.md).
 
-In queries a work item field also takes a query on the work item it points to: `{ sprint = { status = "active" } }` finds work items in the active sprint. Sprints, releases and milestones are built this way; see [Planning](planning.md).
+**Pointing back.** Without `inverse`, the work item pointed to doesn't show it. With it, the two fields change together: put a story in a sprint and it's in the sprint's stories, or add it to the sprint's stories and its sprint is set. A field that names itself, as `related` does, reads the same from both.
+
+- Write `inverse` on one of the two fields. Its `types` and `to` hold for the other turned around, so leave them out there.
+- A field that holds one lets go of the one it had: a story added to a sprint leaves its last one.
+- It's a change to both work items. Both histories note it, both are held to their own rules, and `work_item.update` hooks run for both. On the one pointed to, `before` hooks can refuse the change but not edit it.
+- A work item can't point to itself, and a field holds at most 500.
+- Adding `inverse` to a config fills in both fields from what either one holds.
+
+**Deleting.** A work item that others point to can't be deleted until they're changed, as a sprint with stories in it. A field of several that has an inverse lets go of it instead: deleting a story takes it out of its sprint's stories.
 
 ## Computed Fields
 
