@@ -599,7 +599,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 			out = append(out, group{Label: pt.Title, Drop: map[string]any{"parent_id": id}, WorkItem: rows[id],
 				match: func(t *models.WorkItem) bool { return t.ParentID != nil && *t.ParentID == id }})
 		}
-		return append(out, group{Label: "No Parent", match: func(t *models.WorkItem) bool { return t.ParentID == nil }}), nil
+		return append(out, group{Label: "No Parent", Drop: map[string]any{"parent_id": nil}, match: func(t *models.WorkItem) bool { return t.ParentID == nil }}), nil
 	}
 
 	f := p.Field(g.By)

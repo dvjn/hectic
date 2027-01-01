@@ -173,6 +173,8 @@ export interface PendingMove {
     place?: { after: number } | { before: number } | null;
     // Fields the drop sets, like a board lane's assignee.
     fields?: Record<string, Json>;
+    // The parent the drop sets or removes, as the request sends it.
+    parent?: Record<string, Json>;
 }
 
 export function MoveDialog({
@@ -224,6 +226,7 @@ export function MoveDialog({
             ...d,
             via: transition?.name ?? '',
             fields: { ...move.fields, ...fields },
+            ...move.parent,
             ...move.place,
         }));
         form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });
@@ -276,8 +279,8 @@ export function MoveDialog({
                             </Field>
                         );
                     })}
-                    {(errors.status ?? errors.change) && (
-                        <p className="text-danger">{errors.status ?? errors.change}</p>
+                    {(errors.status ?? errors.parent ?? errors.change) && (
+                        <p className="text-danger">{errors.status ?? errors.parent ?? errors.change}</p>
                     )}
                     <div className="flex justify-end">
                         <Button type="submit" variant="primary" disabled={form.processing}>
