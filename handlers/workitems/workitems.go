@@ -85,6 +85,17 @@ func Show(r *web.Request) *web.Response {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		return children(ctx, s, item, after)
 	}).AppendAt("items").MatchOn("items.id")
+	props["links"] = inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
+		links, err := actions.WorkItemLinks(ctx, s.Config.Project, item)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]map[string]any, len(links))
+		for i, l := range links {
+			out[i] = map[string]any{"id": l.ID, "label": l.Kind.LabelFrom(l.Inverse), "item": row(&l.Item)}
+		}
+		return out, nil
+	})
 	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
 		return actions.ProjectTags(ctx, s.Project)
 	})
@@ -191,9 +202,14 @@ func children(ctx context.Context, s *scope.Project, item *models.WorkItem, afte
 	}
 	items := make([]map[string]any, len(found))
 	for i, t := range found {
-		items[i] = map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "status": t.Status}
+		items[i] = row(&t)
 	}
 	return map[string]any{"items": items, "total": total}, nil
+}
+
+// row is a work item as a list on another's page shows it.
+func row(t *models.WorkItem) map[string]any {
+	return map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "status": t.Status}
 }
 
 // historyPage is how many changes the history sends at a time.
@@ -219,7 +235,8 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 			actorIDs = append(actorIDs, *c.ActorID)
 		}
 		for key, d := range c.Diff.V {
-			if f := s.Config.Project.Field(strings.TrimPrefix(key, "fields.")); f != nil && f.Kind == engine.WorkItemKind {
+			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
+			if strings.HasPrefix(key, "links.") || f != nil && f.Kind == engine.WorkItemKind {
 				named = append(named, ids(d.Old)...)
 				named = append(named, ids(d.New)...)
 			}

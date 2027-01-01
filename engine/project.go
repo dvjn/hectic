@@ -18,6 +18,7 @@ type Project struct {
 	Commands  []*Command
 	Views     []*View
 	Filters   []*Filter
+	Links     []*LinkKind
 	Home      string
 	Line      int
 }
@@ -31,6 +32,23 @@ type Type struct {
 	// Key is the prefix of this type's own work item keys, numbered on their
 	// own: SPRINT-1, SPRINT-2. Empty: the project's key and numbers.
 	Key string
+}
+
+// LinkKind is a way two work items relate, such as one blocking another.
+type LinkKind struct {
+	Name  string
+	Label string
+	// Inverse is the label on the work item linked to, "Blocked By" for
+	// "Blocks". Empty: the link reads the same from both.
+	Inverse string
+}
+
+// LabelFrom is how the link reads on one of its two work items.
+func (k *LinkKind) LabelFrom(inverse bool) string {
+	if inverse {
+		return k.Inverse
+	}
+	return k.Label
 }
 
 type Workflow struct {
@@ -228,6 +246,15 @@ func (p *Project) Workflow(name string) *Workflow {
 // project's.
 func (p *Project) KeyFor(t *Type) string {
 	return cmp.Or(t.Key, p.Key)
+}
+
+func (p *Project) Link(name string) *LinkKind {
+	for _, k := range p.Links {
+		if k.Name == name {
+			return k
+		}
+	}
+	return nil
 }
 
 func (p *Project) Filter(name string) *Filter {

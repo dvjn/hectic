@@ -16,8 +16,8 @@ import (
 
 // Matches is what a work item picker offers as someone types, loaded only when
 // the picker asks for it in a partial reload. ?pick= names the picker:
-// "field:sprint" for a field, "input:Split" for a command's input, and
-// "parent:story" for the parent of a story. ?q= is the text typed. A work item
+// "field:sprint" for a field, "input:Split" for a command's input,
+// "parent:story" for the parent of a story, and "link" for any work item. ?q= is the text typed. A work item
 // never matches for itself: pass it as except.
 func Matches(r *web.Request, s *Project, except ...int64) *inertia.Prop {
 	return inertia.Optional(func(ctx context.Context) (map[string]any, error) {
@@ -65,6 +65,8 @@ func pickQuery(p *engine.Project, pick string) (engine.Query, bool) {
 				return fieldQuery(c.Input)
 			}
 		}
+	case "link":
+		return engine.Query{}, true
 	case "parent":
 		var types []any
 		for _, t := range p.Types {

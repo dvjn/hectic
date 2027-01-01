@@ -419,6 +419,14 @@ func (d *decoder) project(v any) *Project {
 			p.Filters = append(p.Filters, f)
 		}
 	})
+	o.byName("links", false, "links", func(name, path string, v any) {
+		if k := d.linkKind(path, o.line, name, v); k != nil {
+			p.Links = append(p.Links, k)
+		}
+	})
+	if o.get("links") == nil {
+		p.Links = []*LinkKind{{Name: "related", Label: "Related"}}
+	}
 	o.byName("views", false, "views", func(name, path string, v any) {
 		if view := d.view(p, path, o.line, name, v); view != nil {
 			p.Views = append(p.Views, view)
@@ -432,6 +440,19 @@ func (d *decoder) project(v any) *Project {
 	}
 	o.done()
 	return p
+}
+
+func (d *decoder) linkKind(path string, line int, name string, v any) *LinkKind {
+	o := d.object(path, line, v, `a table: { label = "..." }`)
+	if o == nil {
+		return nil
+	}
+	k := &LinkKind{Name: name, Label: o.str("label", true), Inverse: o.str("inverse", false)}
+	if k.Inverse != "" && k.Inverse == k.Label {
+		o.errf("inverse", "is the same as label: leave it out for a link that reads the same from both work items")
+	}
+	o.done()
+	return k
 }
 
 func (d *decoder) typ(path string, line int, name string, v any) *Type {

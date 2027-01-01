@@ -439,3 +439,22 @@ func TestTransitionsAskOnlyForFieldsThatApplyWhereTheyLead(t *testing.T) {
   },`, `  fields = { reason = f.text { label = "Reason", statuses = { "done" } } },`),
 		want{"default = h.workflow", "workflows.default.transitions[1].ask", `"reason" doesn't apply in "todo"`})
 }
+
+func TestLinks(t *testing.T) {
+	names := func(extra string) string {
+		var out []string
+		for _, k := range load(t, config(extra)).Project.Links {
+			out = append(out, k.Name+"/"+k.Label+"/"+k.Inverse)
+		}
+		return fmt.Sprint(out)
+	}
+	for extra, want := range map[string]string{
+		"":              "[related/Related/]",
+		"  links = {},": "[]",
+		`  links = { related = { label = "See Also" }, blocks = { label = "Blocks", inverse = "Blocked By" } },`: "[blocks/Blocks/Blocked By related/See Also/]",
+	} {
+		if got := names(extra); got != want {
+			t.Errorf("%s: links = %s, want %s", extra, got, want)
+		}
+	}
+}

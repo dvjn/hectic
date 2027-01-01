@@ -261,6 +261,16 @@ func getWorkItem(ctx context.Context, _ *mcp.CallToolRequest, in workItemIn) (*m
 	}
 	out["children"] = kids
 
+	links, err := actions.WorkItemLinks(ctx, p.config.Project, item)
+	if err != nil {
+		return nil, nil, err
+	}
+	linked := make([]result, len(links))
+	for i, l := range links {
+		linked[i] = result{"link": l.Kind.Name, "label": l.Kind.LabelFrom(l.Inverse), "inverse": l.Inverse, "key": l.Item.Key(), "title": l.Item.Title, "type": l.Item.Type, "status": l.Item.Status}
+	}
+	out["links"] = linked
+
 	if out["history"], err = p.history(ctx, item); err != nil {
 		return nil, nil, err
 	}

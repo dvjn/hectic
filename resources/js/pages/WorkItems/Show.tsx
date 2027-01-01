@@ -29,6 +29,7 @@ import { Tip } from '@/components/ui/tooltip';
 import type { Command, Json, Schema, Shell, WorkItem } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { Children, type ChildrenPage } from '@/components/WorkItemChildren';
+import { Links, type ItemLink } from '@/components/WorkItemLinks';
 import { History, type HistoryPage } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
 
@@ -39,10 +40,11 @@ interface Props extends Shell {
     // Changes, newest first, and the work items their diffs name.
     history: HistoryPage;
     childItems: ChildrenPage;
+    links: ItemLink[];
     tags: string[];
 }
 
-export default function Show({ schema, item, computed, history, childItems, tags, ...shell }: Props) {
+export default function Show({ schema, item, computed, history, childItems, links, tags, ...shell }: Props) {
     const base = `/w/${shell.workspace.slug}/${schema.key}`;
     const url = `${base}/items/${item.key}`;
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -285,6 +287,7 @@ export default function Show({ schema, item, computed, history, childItems, tags
                         </Row>
 
                         <Children key={item.id} schema={schema} item={item} page={childItems} base={base} />
+                        <Links key={`links-${item.id}`} schema={schema} item={item} links={links} base={base} />
                     </section>
 
                     <aside className="flex flex-col gap-3 border-line p-4 max-md:border-y md:row-span-2 md:w-80 md:border-l lg:w-96">

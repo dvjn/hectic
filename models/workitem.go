@@ -40,6 +40,19 @@ func (t *WorkItem) Key() string {
 	return t.Prefix + "-" + strconv.Itoa(t.Number)
 }
 
+// WorkItemLink links two work items of a project: From blocks To. A link that
+// reads the same from both is kept with the lower id as From.
+type WorkItemLink struct {
+	model.Model
+
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"project_id"`
+	Kind      string    `json:"kind"`
+	FromID    int64     `json:"from_id"`
+	ToID      int64     `json:"to_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type ChangeKind string
 
 const (
