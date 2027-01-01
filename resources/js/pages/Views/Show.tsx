@@ -21,6 +21,7 @@ import {
     type Plan,
     type Place,
     choices,
+    parentIn,
     type Board,
     type Create,
     type Section,
@@ -151,9 +152,8 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const ordered = canEdit && (view.layout === 'backlog' || view.layout === 'board');
 
     const edit = (item: WorkItem, d: Drop, at?: Place | null) => {
-        const body: Record<string, Json> = { view: view.name };
+        const body: Record<string, Json> = { view: view.name, ...parentIn(d) };
         if (d.fields) body.fields = d.fields;
-        if (d.parent_id !== undefined) body.parent_id = d.parent_id;
         if (Object.keys(body).length > 1) {
             router.patch(
                 `${base}/items/${item.key}`,
@@ -166,12 +166,12 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const move = (item: WorkItem, d: Drop, { t, to }: Way, at?: Place | null) => {
         const names = moveForm(t, item);
         if (names.length > 0) {
-            setPending({ item, to, options: [t], names, place: at, fields: d.fields });
+            setPending({ item, to, options: [t], names, place: at, fields: d.fields, parent: parentIn(d) });
             return;
         }
         router.post(
             `${base}/items/${item.key}/moves`,
-            { to, via: t.name, fields: d.fields ?? {}, view: view.name, ...at },
+            { to, via: t.name, fields: d.fields ?? {}, ...parentIn(d), view: view.name, ...at },
             {
                 preserveScroll: true,
                 onError: fail(`move ${item.key} to ${statusLabel(schema, item.type, to)}`),

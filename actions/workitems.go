@@ -63,12 +63,14 @@ type WorkItemEdit struct {
 // Move is a transition to To, through the transition named Via or else the
 // first one that allows it, with the values its form asked for.
 type Move struct {
-	To          string
-	Via         string
-	Comment     string
-	Description *string
-	Tags        *[]string
-	Fields      map[string]any
+	To           string
+	Via          string
+	Comment      string
+	Description  *string
+	Tags         *[]string
+	ParentID     *int64
+	RemoveParent bool
+	Fields       map[string]any
 }
 
 // CreateWorkItem creates a work item in its workflow's initial status. A work item that
@@ -237,7 +239,10 @@ func TransitionWorkItem(ctx context.Context, project *models.Project, actor *mod
 		// The move's fields are checked in the status it moves to, and a field
 		// that applies only in the old one is cleared.
 		locked.Status = move.To
-		edit := WorkItemEdit{Description: move.Description, Tags: move.Tags, Fields: move.Fields}
+		edit := WorkItemEdit{
+			Description: move.Description, Tags: move.Tags,
+			ParentID: move.ParentID, RemoveParent: move.RemoveParent, Fields: move.Fields,
+		}
 		if err := apply(ctx, project, p, &locked, edit, false); err != nil {
 			return err
 		}

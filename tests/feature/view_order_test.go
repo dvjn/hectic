@@ -275,3 +275,77 @@ func TestADropThatLeavesTheViewStillSaves(t *testing.T) {
 		t.Fatalf("plan = %s", got)
 	}
 }
+
+func TestADropInAnotherColumnAndSwimlaneTakesTheLanesParent(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	user := client.Create(factories.User)
+	workspace, err := actions.CreateWorkspace(ctx, &user, "Team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := actions.CreateProject(ctx, workspace, &user, `
+local h = require("hectic")
+return h.project {
+  key = "APP",
+  name = "App",
+  types = { epic = { label = "Epic", children = { "story" } }, story = { label = "Story" } },
+  workflows = {
+    default = h.workflow {
+      initial = "todo",
+      statuses = { { "todo", label = "To Do" }, { "doing", label = "Doing" }, { "done", label = "Done" } },
+      transitions = { { from = "*", to = "*" } },
+    },
+  },
+  views = {
+    board = h.view { label = "Board", layout = "board", query = { type = "story" }, columns = "status", swimlanes = "parent" },
+  },
+}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(in actions.NewWorkItem) *models.WorkItem {
+		t.Helper()
+		item, err := actions.CreateWorkItem(ctx, project, &user, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	first := create(actions.NewWorkItem{Type: "epic", Title: "First"})
+	second := create(actions.NewWorkItem{Type: "epic", Title: "Second"})
+	story := create(actions.NewWorkItem{Type: "story", Title: "Story", ParentID: &first.ID})
+	base := "/w/" + workspace.Slug + "/APP"
+	moves := fmt.Sprintf("%s/items/%d/moves", base, story.Number)
+	now := func() models.WorkItem {
+		t.Helper()
+		item, err := model.Find[models.WorkItem](ctx, story.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	visit := client.ActingAs(&user)
+
+	visit.PostJSON(moves, map[string]any{"to": "doing", "view": "board", "parent_id": second.ID}).AssertValid()
+	if got := now(); got.Status != "doing" || got.ParentID == nil || *got.ParentID != second.ID {
+		t.Fatalf("after the drop: %s under %v", got.Status, got.ParentID)
+	}
+
+	visit.PostJSON(moves, map[string]any{"to": "done", "view": "board", "parent_id": story.ID}).AssertInvalid("parent")
+	if got := now(); got.Status != "doing" {
+		t.Fatalf("a refused parent still moved it to %s", got.Status)
+	}
+
+	lanes := visit.Get(base + "/views/board").AssertOK().Prop[[]any]("board.lanes")
+	none := lanes[len(lanes)-1].(map[string]any)
+	drop, _ := none["drop"].(map[string]any)
+	if parent, sets := drop["parent_id"]; none["label"] != "No Parent" || !sets || parent != nil {
+		t.Fatalf("the last lane = %v, want No Parent, removing the parent", none)
+	}
+
+	visit.PostJSON(moves, map[string]any{"to": "done", "view": "board", "remove_parent": true}).AssertValid()
+	if got := now(); got.Status != "done" || got.ParentID != nil {
+		t.Fatalf("after dropping in No Parent: %s under %v", got.Status, got.ParentID)
+	}
+}

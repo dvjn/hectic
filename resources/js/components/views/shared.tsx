@@ -13,8 +13,13 @@ import type { Json, Schema, WorkItem, Transition, UserRef } from '@/types';
 // What a drop sets besides status.
 export interface Drop {
     fields?: Record<string, Json>;
-    parent_id?: number;
+    // Null takes the work item out of its parent.
+    parent_id?: number | null;
 }
+
+/** A drop's parent, as a change to a work item sends it. */
+export const parentIn = ({ parent_id }: Drop): Record<string, Json> =>
+    parent_id === undefined ? {} : parent_id === null ? { remove_parent: true } : { parent_id };
 
 export interface Group {
     label: string;
