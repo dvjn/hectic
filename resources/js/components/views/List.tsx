@@ -7,7 +7,7 @@ import { WorkItemNav, WorkItemNavItem, WorkItemOrder, WorkItemOrderItem } from '
 
 import type { Schema, WorkItem } from '@/types';
 
-import { attribute, columnHead, Details, labelOf, RowLink, openRow, type Place } from './shared';
+import { Attribute, columnHead, Details, labelOf, RowLink, openRow, type Place } from './shared';
 
 export function ListView({
     schema,
@@ -58,7 +58,9 @@ export function ListView({
             </td>
             {columns.map((n) => (
                 <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
-                    <span className="block max-w-32 lg:max-w-56 truncate">{attribute(schema, t, n)}</span>
+                    <span className="block max-w-32 lg:max-w-56 truncate">
+                        <Attribute schema={schema} item={t} name={n} base={base} />
+                    </span>
                 </td>
             ))}
         </>

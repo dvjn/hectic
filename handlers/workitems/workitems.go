@@ -81,7 +81,7 @@ func Show(r *web.Request) *web.Response {
 	props["history"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		return history(ctx, s, item, before)
-	}).AppendAt("changes").AppendAt("items").MatchOn("changes.id", "items.id")
+	}).AppendAt("changes").AppendAt("items").AppendAt("people").MatchOn("changes.id", "items.id", "people.id")
 	props["childItems"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		return children(ctx, s, item, after)
@@ -245,8 +245,8 @@ func row(t *models.WorkItem) map[string]any {
 const historyPage = 50
 
 // history is a page of the work item's changes, newest first, older than
-// before when it's set, with the work items their diffs name, as refs to show
-// them by, and whether older changes remain.
+// before when it's set, with the people who made them and the work items and
+// people their diffs name, to show them by, and whether older changes remain.
 func history(ctx context.Context, s *scope.Project, item *models.WorkItem, before int64) (map[string]any, error) {
 	q := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID)
 	if before > 0 {
@@ -258,32 +258,33 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 	}
 	older := len(changes) > historyPage
 	changes = changes[:min(len(changes), historyPage)]
-	var actorIDs, named []int64
+	var people, named []int64
 	for _, c := range changes {
+		people = append(people, peopleIn(s.Config.Project, c)...)
 		if c.ActorID != nil {
-			actorIDs = append(actorIDs, *c.ActorID)
+			people = append(people, *c.ActorID)
 		}
 		for key, d := range c.Diff.V {
 			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
-			if f != nil && f.Kind == engine.WorkItemKind {
+			if key == "parent" || f != nil && f.Kind == engine.WorkItemKind {
 				named = append(named, ids(d.Old)...)
 				named = append(named, ids(d.New)...)
 			}
 		}
 	}
-	names := map[int64]string{}
-	if len(actorIDs) > 0 {
-		users, err := model.Query[models.User]().WhereIn("id", actorIDs).Get(ctx)
+	users := []map[string]any{}
+	if len(people) > 0 {
+		found, err := model.Query[models.User]().WhereIn("id", people).OrderBy("id").Get(ctx)
 		if err != nil {
 			return nil, err
 		}
-		for _, u := range users {
-			names[u.ID] = u.Name
+		for _, u := range found {
+			users = append(users, map[string]any{"id": u.ID, "name": u.Name, "handle": u.Handle})
 		}
 	}
 	refs := []map[string]any{}
 	if len(named) > 0 {
-		found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", named).Get(ctx)
+		found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", named).OrderBy("id").Get(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -301,14 +302,25 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 			row["failures"] = c.Error.V["after"]
 		}
 		if c.ActorID != nil {
-			row["actor"] = names[*c.ActorID]
+			row["actor"] = *c.ActorID
 		}
 		out[i] = row
 	}
-	return map[string]any{"changes": out, "items": refs, "older": older}, nil
+	return map[string]any{"changes": out, "items": refs, "people": users, "older": older}, nil
 }
 
-// ids are the work item ids a diff value holds: one, a list, or none.
+// peopleIn are the ids of the people a change's user fields went from and to.
+func peopleIn(p *engine.Project, c models.WorkItemChange) []int64 {
+	var out []int64
+	for key, d := range c.Diff.V {
+		if f := p.Field(strings.TrimPrefix(key, "fields.")); f != nil && f.Kind == engine.UserKind {
+			out = append(append(out, ids(d.Old)...), ids(d.New)...)
+		}
+	}
+	return out
+}
+
+// ids are the ids a diff value holds: one, a list, or none.
 func ids(v any) []int64 {
 	switch x := v.(type) {
 	case float64:
