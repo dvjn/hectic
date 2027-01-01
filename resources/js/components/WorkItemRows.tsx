@@ -34,16 +34,16 @@ export function WorkItemRows({
         <WorkItemNav
             aria-label={label}
             enterFirst={false}
-            className={`grid ${action ? 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_auto_auto]' : 'grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[auto_minmax(0,1fr)_auto]'}`}
+            className={`grid gap-x-3 ${action ? 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_auto_auto]' : 'grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[auto_minmax(0,1fr)_auto]'}`}
         >
             {items.map((t) => (
-                <div key={t.id} className="col-span-full grid grid-cols-subgrid items-center gap-x-3 hover:bg-soft">
+                <div key={t.id} className="col-span-full grid grid-cols-subgrid items-center hover:bg-soft">
                     <WorkItemNavItem
                         value={String(t.id)}
                         render={<Link href={`${base}/items/${t.key}`} />}
                         className={`col-span-2 grid min-h-row grid-cols-subgrid items-center max-md:py-1 md:col-span-3 ${focusRing}`}
                     >
-                        <span className="text-mute">{t.key}</span>
+                        <span className="whitespace-nowrap text-mute">{t.key}</span>
                         <span className="truncate">{t.title}</span>
                         <span className="truncate text-mute max-md:col-start-2">
                             {statusLabel(schema, t.type, t.status)}
