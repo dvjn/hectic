@@ -49,8 +49,9 @@ const { Root, Item } = createParts(workItemNav, { root: 'div', item: 'button' })
 
 // While nothing on the page has focus, Tab or an arrow key enters the group first,
 // ahead of the sidebar.
-function useEnterFirst(ref: RefObject<HTMLElement | null>) {
+function useEnterFirst(ref: RefObject<HTMLElement | null>, enabled = true) {
     useEffect(() => {
+        if (!enabled) return;
         const enter = (e: KeyboardEvent) => {
             const idle = !document.activeElement || document.activeElement === document.body;
             const key = (e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowDown' || e.key === 'ArrowUp';
@@ -62,13 +63,13 @@ function useEnterFirst(ref: RefObject<HTMLElement | null>) {
         };
         window.addEventListener('keydown', enter);
         return () => window.removeEventListener('keydown', enter);
-    }, [ref]);
+    }, [ref, enabled]);
 }
 
-/** The page's work items as one keyboard group. */
-export function WorkItemNav(props: ComponentProps<typeof Root>) {
+/** The page's work items as one keyboard group. `enterFirst` is off where they aren't the page's main content. */
+export function WorkItemNav({ enterFirst = true, ...props }: ComponentProps<typeof Root> & { enterFirst?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
-    useEnterFirst(ref);
+    useEnterFirst(ref, enterFirst);
     return <Root ref={ref} {...props} />;
 }
 

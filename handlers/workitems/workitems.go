@@ -81,6 +81,10 @@ func Show(r *web.Request) *web.Response {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		return history(ctx, s, item, before)
 	}).AppendAt("changes").AppendAt("items").MatchOn("changes.id", "items.id")
+	props["childItems"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		return children(ctx, s, item, after)
+	}).AppendAt("items").MatchOn("items.id")
 	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
 		return actions.ProjectTags(ctx, s.Project)
 	})
@@ -168,6 +172,28 @@ func find(r *web.Request) (*scope.Project, *models.WorkItem, error) {
 		return nil, nil, err
 	}
 	return s, item, nil
+}
+
+// childrenPage is how many children a work item's page sends at a time.
+const childrenPage = 50
+
+// children is a page of the work item's children, in the order they were
+// created, from the one after the id after, and how many there are in all.
+func children(ctx context.Context, s *scope.Project, item *models.WorkItem, after int64) (map[string]any, error) {
+	total, err := model.Query[models.WorkItem]().WhereEq("parent_id", item.ID).Count(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found, err := model.Query[models.WorkItem]().WhereEq("parent_id", item.ID).WhereGt("id", after).
+		OrderBy("id").Limit(childrenPage).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]map[string]any, len(found))
+	for i, t := range found {
+		items[i] = map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "status": t.Status}
+	}
+	return map[string]any{"items": items, "total": total}, nil
 }
 
 // historyPage is how many changes the history sends at a time.
