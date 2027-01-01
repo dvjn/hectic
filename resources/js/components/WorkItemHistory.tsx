@@ -32,13 +32,16 @@ export interface Change {
 // text edit carries both versions, to show as a diff on request.
 type Line = (string | { value: string } | { edited: string; before: string; after: string })[];
 
-export function describe(schema: Schema, item: WorkItem, c: Change, items: WorkItemRef[]): Line[] {
+export function describe(schema: Schema, item: WorkItem, c: Change, { items, people }: HistoryPage): Line[] {
     const label = (key: string) => {
         if (key.startsWith('fields.')) return schema.fields.find((f) => f.name === key.slice(7))?.label ?? key.slice(7);
         return key[0].toUpperCase() + key.slice(1);
     };
-    const value = (key: string, v: unknown) => {
+    const value = (key: string, v: unknown): string => {
         const f = key.startsWith('fields.') ? schema.fields.find((x) => x.name === key.slice(7)) : undefined;
+        if (f?.kind === 'user' && Array.isArray(v)) return v.map((x) => value(key, x)).join(', ');
+        if (f?.kind === 'user' && typeof v === 'number')
+            return people.find((x) => x.id === v)?.name ?? 'a deleted account';
         if (f?.kind === 'select') return showValue(f, v);
         if (f?.kind === 'work_item' && typeof v === 'number') {
             const t = items.find((x) => x.id === v);
@@ -50,8 +53,8 @@ export function describe(schema: Schema, item: WorkItem, c: Change, items: WorkI
     const changes = Object.entries(c.diff).flatMap(([k, d]): Line[] => {
         const name = label(k).toLowerCase();
         if (k === 'tags' || (Array.isArray(d.old) && Array.isArray(d.new))) {
-            const before = ((d.old as unknown[]) ?? []).map(showOne);
-            const after = ((d.new as unknown[]) ?? []).map(showOne);
+            const before = ((d.old as unknown[]) ?? []).map((x) => value(k, x));
+            const after = ((d.new as unknown[]) ?? []).map((x) => value(k, x));
             const one = k === 'tags' ? 'tag' : name;
             return [
                 ...after.filter((x) => !before.includes(x)).map((x): Line => [`added ${one} `, { value: x }]),
@@ -203,6 +206,7 @@ function diffWords(before: string, after: string): ['same' | 'removed' | 'added'
 export interface HistoryPage {
     changes: Change[];
     items: WorkItemRef[];
+    people: { id: number; name: string }[];
     older: boolean;
 }
 
@@ -223,7 +227,7 @@ export function History({ schema, item, history }: { schema: Schema; item: WorkI
         <div className="flex flex-col gap-3">
             <ol className="flex flex-col gap-3">
                 {history.changes.map((c) => (
-                    <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history.items)} />
+                    <HistoryEntry key={c.id} change={c} lines={describe(schema, item, c, history)} />
                 ))}
             </ol>
             {history.older && last && (
