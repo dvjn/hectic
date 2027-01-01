@@ -29,7 +29,7 @@ import { Tip } from '@/components/ui/tooltip';
 import type { Command, Json, Schema, Shell, WorkItem } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { Children, type ChildrenPage } from '@/components/WorkItemChildren';
-import { Links, type ItemLink } from '@/components/WorkItemLinks';
+import { Links, type FieldLinks } from '@/components/WorkItemLinks';
 import { History, type HistoryPage } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
 
@@ -40,7 +40,7 @@ interface Props extends Shell {
     // Changes, newest first, and the work items their diffs name.
     history: HistoryPage;
     childItems: ChildrenPage;
-    links: ItemLink[];
+    links: FieldLinks[];
     tags: string[];
 }
 
@@ -121,7 +121,8 @@ export default function Show({ schema, item, computed, history, childItems, link
     const parentUrl = item.parent ? `${base}/items/${item.parent.key}` : '';
     const hasParent = schema.types.some((t) => t.children.includes(item.type));
     const known = refsIn(item);
-    const fields = fieldsFor(schema, item.type, item.status);
+    // Fields of several work items are listed under the description instead.
+    const fields = fieldsFor(schema, item.type, item.status).filter((f) => f.kind !== 'work_item' || !f.multiple);
 
     return (
         <AppShell

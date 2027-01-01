@@ -22,14 +22,13 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 | --- | --- | --- |
 | `list_workspaces` | | The workspaces you belong to. |
 | `list_projects` | | A workspace's projects you can open. |
-| `get_project` | viewer | Its types, workflows, fields, commands, links, views with their layouts and a calendar's date fields, quick filters, and automations (hooks, jobs, commands and computed fields, with their descriptions), and your role. |
+| `get_project` | viewer | Its types, workflows, fields, commands, views with their layouts and a calendar's date fields, quick filters, and automations (hooks, jobs, commands and computed fields, with their descriptions), and your role. |
 | `search_work_items` | viewer | Work items by text in the key or title, a view's, or those quick filters keep, newest first, a page at a time. |
-| `get_work_item` | viewer | One work item with its computed fields, children, links and recent history. |
+| `get_work_item` | viewer | One work item with its computed fields, children and recent history. |
 | `create_work_item` | editor | A new work item. |
 | `update_work_item` | editor | Title, description, tags, parent and fields, with a comment. |
 | `transition_work_item` | editor | A move to another status. |
 | `run_command` | editor | One of the project's commands. |
-| `link_work_items`, `unlink_work_items` | editor | A link from one work item to another, added or removed. |
 | `get_project_config` | maintainer | The config's source, and its problems if it doesn't load. |
 | `edit_project_config` | maintainer | Replaces text in the config, as a new version. |
 | `save_project_config` | maintainer | The whole config, as a new version. |

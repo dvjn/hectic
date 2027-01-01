@@ -2,6 +2,7 @@ package workitems
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -86,15 +87,7 @@ func Show(r *web.Request) *web.Response {
 		return children(ctx, s, item, after)
 	}).AppendAt("items").MatchOn("items.id")
 	props["links"] = inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
-		links, err := actions.WorkItemLinks(ctx, s.Config.Project, item)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]map[string]any, len(links))
-		for i, l := range links {
-			out[i] = map[string]any{"id": l.ID, "label": l.Kind.LabelFrom(l.Inverse), "item": row(&l.Item)}
-		}
-		return out, nil
+		return links(ctx, s, item)
 	})
 	props["tags"] = inertia.Lazy(func(ctx context.Context) ([]string, error) {
 		return actions.ProjectTags(ctx, s.Project)
@@ -207,6 +200,42 @@ func children(ctx context.Context, s *scope.Project, item *models.WorkItem, afte
 	return map[string]any{"items": items, "total": total}, nil
 }
 
+// links are the work items in each of the item's fields that hold several, by
+// field and in the order the field holds them.
+func links(ctx context.Context, s *scope.Project, item *models.WorkItem) ([]map[string]any, error) {
+	var all []int64
+	fields := slices.DeleteFunc(slices.Clone(s.Config.Project.Fields), func(f *engine.Field) bool {
+		return f.Kind != engine.WorkItemKind || !f.Multiple || !f.Applies(item.Type, item.Status) || item.Fields.V[f.Name] == nil
+	})
+	for _, f := range fields {
+		all = append(all, ids(item.Fields.V[f.Name])...)
+	}
+	out := []map[string]any{}
+	if len(all) == 0 {
+		return out, nil
+	}
+	found, err := model.Query[models.WorkItem]().WhereEq("project_id", s.Project.ID).WhereIn("id", all).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := map[int64]map[string]any{}
+	for _, t := range found {
+		rows[t.ID] = row(&t)
+	}
+	for _, f := range fields {
+		var items []map[string]any
+		for _, id := range ids(item.Fields.V[f.Name]) {
+			if r, ok := rows[id]; ok {
+				items = append(items, r)
+			}
+		}
+		if len(items) > 0 {
+			out = append(out, map[string]any{"field": f.Name, "items": items})
+		}
+	}
+	return out, nil
+}
+
 // row is a work item as a list on another's page shows it.
 func row(t *models.WorkItem) map[string]any {
 	return map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "status": t.Status}
@@ -236,7 +265,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 		}
 		for key, d := range c.Diff.V {
 			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
-			if strings.HasPrefix(key, "links.") || f != nil && f.Kind == engine.WorkItemKind {
+			if f != nil && f.Kind == engine.WorkItemKind {
 				named = append(named, ids(d.Old)...)
 				named = append(named, ids(d.New)...)
 			}

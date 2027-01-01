@@ -84,6 +84,15 @@ local function no_open_children(item)
   end
 end
 
+-- Guard: keep work from starting while something that blocks it is unfinished.
+local function not_blocked(item)
+  for _, blocker in item.fields.blocked_by or {} do
+    if table.find(OPEN, blocker.status) then
+      return false, ("Blocked by %s"):format(blocker.key)
+    end
+  end
+end
+
 -- "[Web] Fix login" → "web" · "Fix login" → nil
 local function area_from_title(item)
   local prefix = item.title:match("^%[(%w+)%]")
@@ -115,6 +124,9 @@ return h.project {
   --    area             select    all           filled from title if empty
   --    severity         select    bug           required from creation
   --    reason           text      all           only in won't do, asked on the way in
+  --    blocks           items     all           ⇄ blocked_by
+  --    duplicates       item      bug           ⇄ duplicated_by
+  --    related          items     all           ⇄ itself
   --    days_in_status   computed  all
   --    progress         computed  all           0–1, empty without children
   --
@@ -122,6 +134,8 @@ return h.project {
   --  • presets (f.*): ready-made fields with their own label and hooks
   --  • select options: { key, label } · key for code, label for people,
   --    list order = sort order
+  --  • inverse: the field that shows the same thing from the other work item;
+  --    change either one and both change
   --  • computed: recalculated whenever read, never stored, not queryable
   fields = {
     assignee = f.assignee {},
@@ -146,6 +160,12 @@ return h.project {
       },
     },
     reason = f.text { label = "Close Reason", statuses = { "wontdo" } },
+
+    blocks = f.work_item { label = "Blocks", multiple = true, inverse = "blocked_by" },
+    blocked_by = f.work_item { label = "Blocked By", multiple = true },
+    duplicates = f.work_item { label = "Duplicates", types = { "bug" }, to = { "bug" }, inverse = "duplicated_by" },
+    duplicated_by = f.work_item { label = "Duplicated By", multiple = true },
+    related = f.work_item { label = "Related", multiple = true, inverse = "related" },
 
     days_in_status = f.computed {
       label = "Days in Status",
@@ -183,7 +203,7 @@ return h.project {
         { "wontdo", label = "Won't Do" },
       },
       transitions = {
-        { from = "todo", to = "doing" },
+        { from = "todo", to = "doing", guard = not_blocked },
         { from = "doing", to = "todo" },
         { "block", label = "Block", from = "doing", to = "todo", ask = { "comment" }, requires = { "comment" } },
         { "submit", label = "Submit for Review", from = "doing", to = "review" },
@@ -213,19 +233,10 @@ return h.project {
       transitions = {
         { "confirm", label = "Confirm", from = "new", to = "confirmed", ask = { "severity" } },
         { "reject", label = "Reject", from = "new", to = "invalid", ask = { "comment" }, requires = { "comment" } },
-        { "start_fix", label = "Start Fix", from = "confirmed", to = "fixing", ask = { "assignee" } },
+        { "start_fix", label = "Start Fix", from = "confirmed", to = "fixing", ask = { "assignee" }, guard = not_blocked },
         { "resolve", label = "Resolve", from = "fixing", to = "fixed", guard = no_open_children },
       },
     },
-  },
-
-  -- ── Links ──────────────────────────────────────────────────────────────
-  --  • `inverse`  how the link reads on the other work item; without it,
-  --    the same on both
-  links = {
-    blocks = { label = "Blocks", inverse = "Blocked By" },
-    duplicates = { label = "Duplicates", inverse = "Duplicated By" },
-    related = { label = "Related" },
   },
 
   -- ── Views ──────────────────────────────────────────────────────────────

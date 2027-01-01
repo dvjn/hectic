@@ -712,18 +712,17 @@ func TestFilterProblems(t *testing.T) {
 	}
 }
 
-func TestLinkProblems(t *testing.T) {
-	tests := map[string]struct {
-		links string
-		want  want
-	}{
-		"label missing":    {`blocks = { inverse = "Blocked By" },`, want{projectLine, "links.blocks.label", "is required"}},
-		"inverse as label": {`related = { label = "Related", inverse = "Related" },`, want{projectLine, "links.related.inverse", "is the same as label"}},
-		"unknown key":      {`related = { label = "Related", color = "red" },`, want{projectLine, "links.related.color", "unknown key"}},
-		"name":             {`Blocks = { label = "Blocks" },`, want{projectLine, "links.Blocks", "name must be lowercase snake_case"}},
-		"not a table":      {`related = "Related",`, want{projectLine, "links.related", "must be a table"}},
+func TestInverseProblems(t *testing.T) {
+	tests := map[string]struct{ fields, path, message string }{
+		"no such field":           {`a = f.work_item { label = "A", inverse = "b" },`, "fields.a.inverse", `no field named "b"`},
+		"not of work items":       {`a = f.work_item { label = "A", inverse = "b" }, b = f.text { label = "B" },`, "fields.a.inverse", "must be a field of work items"},
+		"written on both":         {`a = f.work_item { label = "A", inverse = "b" }, b = f.work_item { label = "B", inverse = "a" },`, "fields.a.inverse", "write inverse on one of the two"},
+		"claimed twice":           {`a = f.work_item { label = "A", inverse = "c" }, b = f.work_item { label = "B", inverse = "c" }, c = f.work_item { label = "C" },`, "fields.b.inverse", `"c" is the inverse of "a" already`},
+		"types on the other side": {`a = f.work_item { label = "A", inverse = "b" }, b = f.work_item { label = "B", to = { "story" } },`, "fields.b", `takes its types and to from "a"`},
 	}
 	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) { expectProblems(t, config("  links = {\n    "+tt.links+"\n  },"), tt.want) })
+		t.Run(name, func(t *testing.T) {
+			expectProblems(t, config("  fields = { "+tt.fields+" },"), want{"fields = {", tt.path, tt.message})
+		})
 	}
 }

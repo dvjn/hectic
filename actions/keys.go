@@ -7,10 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
-	"uuid"
 
 	"app/engine"
 	"app/models"
@@ -44,7 +42,6 @@ func rekey(ctx context.Context, project *models.Project, by *models.User, p *eng
 			from[to][old] = append(from[to][old], t.Name)
 		}
 	}
-	source := db.JSON[models.ChangeSource]{V: models.ChangeSource{Kind: "config"}}
 	for _, to := range slices.Sorted(maps.Keys(from)) {
 		var types []string
 		olds := slices.Sorted(maps.Keys(from[to]))
@@ -88,20 +85,8 @@ func rekey(ctx context.Context, project *models.Project, by *models.User, p *eng
 			if err != nil {
 				return err
 			}
-			row := models.WorkItemChange{
-				ProjectID:  project.ID,
-				WorkItemID: item.ID,
-				ChainID:    uuid.NewV7(),
-				Depth:      1,
-				Kind:       models.Updated,
-				Diff:       db.JSON[map[string]models.Diff]{V: map[string]models.Diff{"key": {Old: old, New: to + "-" + strconv.Itoa(number)}}},
-				Source:     source,
-				CreatedAt:  date.Now(ctx),
-			}
-			if by != nil {
-				row.ActorID = &by.ID
-			}
-			if err := model.Create(ctx, &row); err != nil {
+			diff := map[string]models.Diff{"key": {Old: old, New: to + "-" + strconv.Itoa(number)}}
+			if err := recordConfigChange(ctx, &item, by, diff); err != nil {
 				return err
 			}
 		}
