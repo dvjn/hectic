@@ -400,6 +400,7 @@ func (d *decoder) project(v any) *Project {
 			p.Fields = append(p.Fields, f)
 		}
 	})
+	d.inverses(p)
 	o.byName("workflows", true, "workflows", func(name, path string, v any) {
 		if w := d.workflow(p, path, o.line, name, v); w != nil {
 			p.Workflows = append(p.Workflows, w)
@@ -419,14 +420,6 @@ func (d *decoder) project(v any) *Project {
 			p.Filters = append(p.Filters, f)
 		}
 	})
-	o.byName("links", false, "links", func(name, path string, v any) {
-		if k := d.linkKind(path, o.line, name, v); k != nil {
-			p.Links = append(p.Links, k)
-		}
-	})
-	if o.get("links") == nil {
-		p.Links = []*LinkKind{{Name: "related", Label: "Related"}}
-	}
 	o.byName("views", false, "views", func(name, path string, v any) {
 		if view := d.view(p, path, o.line, name, v); view != nil {
 			p.Views = append(p.Views, view)
@@ -442,17 +435,47 @@ func (d *decoder) project(v any) *Project {
 	return p
 }
 
-func (d *decoder) linkKind(path string, line int, name string, v any) *LinkKind {
-	o := d.object(path, line, v, `a table: { label = "..." }`)
-	if o == nil {
-		return nil
+// inverses pairs each field that names an inverse with the field it names: each
+// gets the other as its Inverse, and the one named takes its types turned around.
+func (d *decoder) inverses(p *Project) {
+	var named []*Field
+	for _, f := range p.Fields {
+		if f.Inverse != "" {
+			named = append(named, f)
+		}
 	}
-	k := &LinkKind{Name: name, Label: o.str("label", true), Inverse: o.str("inverse", false)}
-	if k.Inverse != "" && k.Inverse == k.Label {
-		o.errf("inverse", "is the same as label: leave it out for a link that reads the same from both work items")
+	by := map[string]string{} // a named field → the field that names it
+	for _, f := range named {
+		path := "fields." + f.Name + ".inverse"
+		g := p.Field(f.Inverse)
+		switch {
+		case g == nil:
+			d.addf(f.Line, path, "no field named %q", f.Inverse)
+		case g.Kind != WorkItemKind:
+			d.addf(f.Line, path, "%q must be a field of work items, f.work_item{...}", g.Name)
+		case by[g.Name] != "":
+			d.addf(f.Line, path, "%q is the inverse of %q already", g.Name, by[g.Name])
+		case g == f:
+			if f.Types != nil && f.To != nil && !sameNames(f.Types, f.To) {
+				d.addf(f.Line, path, "a field that is its own inverse points to the types that have it: leave out to")
+			}
+			if f.Types == nil {
+				f.Types = f.To
+			}
+			f.To = f.Types
+		case slices.Contains(named, g):
+			d.addf(f.Line, path, "%q has an inverse of its own: write inverse on one of the two", g.Name)
+		case g.Types != nil || g.To != nil:
+			d.addf(g.Line, "fields."+g.Name, "takes its types and to from %q, whose inverse it is: leave them out", f.Name)
+		default:
+			g.Inverse, g.Types, g.To = f.Name, f.To, f.Types
+		}
+		by[f.Inverse] = f.Name
 	}
-	o.done()
-	return k
+}
+
+func sameNames(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
 func (d *decoder) typ(path string, line int, name string, v any) *Type {
@@ -750,6 +773,9 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 		f.Multiple = o.boolean("multiple")
 	case WorkItemKind:
 		f.Multiple = o.boolean("multiple")
+		if place == workItemField {
+			f.Inverse = o.str("inverse", false)
+		}
 		f.To = o.names("to")
 		for _, t := range f.To {
 			if p.Type(t) == nil {

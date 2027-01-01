@@ -132,7 +132,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/w/{workspace}/{project}/items/{item}/position", workitempositions.Update)
 		route.Post("/w/{workspace}/{project}/items/{item}/commands", workitemcommands.Store)
 		route.Post("/w/{workspace}/{project}/items/{item}/links", workitemlinks.Store)
-		route.Delete("/w/{workspace}/{project}/items/{item}/links/{link}", workitemlinks.Destroy)
+		route.Delete("/w/{workspace}/{project}/items/{item}/links/{field}/{other}", workitemlinks.Destroy)
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

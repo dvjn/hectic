@@ -21,6 +21,25 @@ import (
 // wrong, such as "title", "parent" or "fields.due", to why.
 type Invalid struct {
 	Problems map[string]string
+	// On is the key of the work item refused, when it isn't the one being changed.
+	On string
+}
+
+// said is each problem as a sentence that stands away from its field: "APP-3:
+// Sprint is required and can't be cleared".
+func (e *Invalid) said(p *engine.Project) []string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(e.Problems)) {
+		msg := e.Problems[k]
+		if f := p.Field(strings.TrimPrefix(k, "fields.")); f != nil {
+			msg = f.Label + " " + msg
+		}
+		if e.On != "" {
+			msg = e.On + ": " + msg
+		}
+		out = append(out, msg)
+	}
+	return out
 }
 
 func (e *Invalid) Error() string {
@@ -57,7 +76,10 @@ type WorkItemEdit struct {
 	ParentID     *int64
 	RemoveParent bool
 	Fields       map[string]any
-	Comment      string
+	// Work items to add to and take out of work item fields, whatever else they
+	// hold by then. A field that holds one takes the one added in its place.
+	Add, Remove map[string][]int64
+	Comment     string
 }
 
 // Move is a transition to To, through the transition named Via or else the
@@ -103,7 +125,13 @@ func CreateWorkItem(ctx context.Context, project *models.Project, actor *models.
 	e := event{name: "work_item.create", typ: item.Type}
 
 	var row *models.WorkItemChange
+	var others []mirrored
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if editsPair(p, edit, false) {
+			if err := lockPairs(ctx, project); err != nil {
+				return err
+			}
+		}
 		// The number comes first, so before hooks can name the work item from it;
 		// a refused work item rolls the count back.
 		if err := numberWorkItem(ctx, project, &item, p.KeyFor(typ)); err != nil {
@@ -124,13 +152,17 @@ func CreateWorkItem(ctx context.Context, project *models.Project, actor *models.
 		if err := model.Create(ctx, &item); err != nil {
 			return err
 		}
-		row, err = record(ctx, &item, c, change{kind: models.Created, diff: diff(nil, flat(&item))})
+		if row, err = record(ctx, &item, c, change{kind: models.Created, diff: diff(nil, flat(&item))}); err != nil {
+			return err
+		}
+		others, err = r.mirror(ctx, &item, row.Diff.V)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	r.after(ctx, e, &item, engine.Change{}, row)
+	r.afterMirrored(ctx, others)
 	return &item, nil
 }
 
@@ -146,7 +178,13 @@ func UpdateWorkItem(ctx context.Context, project *models.Project, actor *models.
 	var e event
 	var c engine.Change
 	var row *models.WorkItemChange
+	var others []mirrored
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if editsPair(cfg.Project, edit, false) {
+			if err := lockPairs(ctx, project); err != nil {
+				return err
+			}
+		}
 		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
@@ -183,7 +221,10 @@ func UpdateWorkItem(ctx context.Context, project *models.Project, actor *models.
 			return err
 		}
 		*item = locked
-		row, err = record(ctx, item, ch, change{kind: models.Updated, diff: d, comment: edit.Comment})
+		if row, err = record(ctx, item, ch, change{kind: models.Updated, diff: d, comment: edit.Comment}); err != nil {
+			return err
+		}
+		others, err = r.mirror(ctx, item, d)
 		return err
 	})
 	if err != nil || row == nil {
@@ -191,6 +232,7 @@ func UpdateWorkItem(ctx context.Context, project *models.Project, actor *models.
 	}
 	e.changed = changedNames(row.Diff.V)
 	r.after(ctx, e, item, c, row)
+	r.afterMirrored(ctx, others)
 	return nil
 }
 
@@ -207,7 +249,13 @@ func TransitionWorkItem(ctx context.Context, project *models.Project, actor *mod
 	var e event
 	var c engine.Change
 	var row *models.WorkItemChange
+	var others []mirrored
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if editsPair(p, WorkItemEdit{Fields: move.Fields}, true) {
+			if err := lockPairs(ctx, project); err != nil {
+				return err
+			}
+		}
 		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
@@ -266,12 +314,17 @@ func TransitionWorkItem(ctx context.Context, project *models.Project, actor *mod
 		*item = locked
 
 		row, err = record(ctx, item, ch, change{kind: models.Transitioned, diff: diff(before, flat(&locked)), comment: move.Comment, from: from, to: move.To, transition: t.Name})
+		if err != nil {
+			return err
+		}
+		others, err = r.mirror(ctx, item, row.Diff.V)
 		return err
 	})
 	if err != nil || row == nil {
 		return err
 	}
 	r.after(ctx, e, item, c, row)
+	r.afterMirrored(ctx, others)
 	return nil
 }
 
@@ -287,7 +340,13 @@ func DeleteWorkItem(ctx context.Context, project *models.Project, actor *models.
 	var c engine.Change
 	var row *models.WorkItemChange
 	var deleted models.WorkItem
+	var others []mirrored
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if len(paired(cfg.Project)) > 0 {
+			if err := lockPairs(ctx, project); err != nil {
+				return err
+			}
+		}
 		locked, err := lockWorkItem(ctx, item)
 		if err != nil {
 			return err
@@ -324,21 +383,26 @@ func DeleteWorkItem(ctx context.Context, project *models.Project, actor *models.
 		if err := model.Delete(ctx, &locked); err != nil {
 			return err
 		}
-		row, err = record(ctx, &locked, ch, change{kind: models.Deleted, snapshot: snapshot})
+		if row, err = record(ctx, &locked, ch, change{kind: models.Deleted, snapshot: snapshot}); err != nil {
+			return err
+		}
+		others, err = r.mirror(ctx, &deleted, diff(flat(&deleted), map[string]any{}))
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	r.after(ctx, e, &deleted, c, row)
+	r.afterMirrored(ctx, others)
 	return nil
 }
 
 // notPointedTo refuses deleting a work item other work items point to through a work item
-// field, as a sprint its stories are planned into: they'd point at nothing.
+// field, as a sprint its stories are planned into: they'd point at nothing. A
+// field of several with an inverse doesn't count: its list gets shorter.
 func notPointedTo(ctx context.Context, project *models.Project, p *engine.Project, item *models.WorkItem) error {
 	for _, f := range p.Fields {
-		if f.Kind != engine.WorkItemKind {
+		if f.Kind != engine.WorkItemKind || f.Multiple && f.Inverse != "" {
 			continue
 		}
 		col, err := fieldColumn(f)
@@ -428,6 +492,7 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, item
 		}
 	}
 
+	edit.Fields = edit.fields(p, item)
 	for _, name := range slices.Sorted(maps.Keys(edit.Fields)) {
 		key := "fields." + name
 		f := p.Field(name)
@@ -451,6 +516,17 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, item
 			problems[key] = err.Error()
 			continue
 		}
+		if f.Inverse != "" {
+			held := storedIDs(stored)
+			if item.ID != 0 && slices.Contains(held, item.ID) {
+				problems[key] = "can't hold the work item itself"
+				continue
+			}
+			if len(held) > maxPaired {
+				problems[key] = fmt.Sprintf("holds at most %d work items", maxPaired)
+				continue
+			}
+		}
 		if stored == nil {
 			delete(item.Fields.V, name)
 		} else {
@@ -473,6 +549,34 @@ func apply(ctx context.Context, project *models.Project, p *engine.Project, item
 		return &Invalid{Problems: problems}
 	}
 	return nil
+}
+
+// fields is the edit's field values with Add and Remove worked into what the
+// work item holds now.
+func (edit WorkItemEdit) fields(p *engine.Project, item *models.WorkItem) map[string]any {
+	if len(edit.Add) == 0 && len(edit.Remove) == 0 {
+		return edit.Fields
+	}
+	out := maps.Clone(edit.Fields)
+	if out == nil {
+		out = map[string]any{}
+	}
+	names := slices.Concat(slices.Collect(maps.Keys(edit.Add)), slices.Collect(maps.Keys(edit.Remove)))
+	for _, name := range names {
+		held := without(storedIDs(item.Fields.V[name]), edit.Remove[name])
+		f := p.Field(name)
+		switch added := edit.Add[name]; {
+		case f != nil && f.Multiple:
+			out[name] = append(held, added...)
+		case len(added) > 0:
+			out[name] = added[len(added)-1]
+		case len(held) > 0:
+			out[name] = held[0]
+		default:
+			out[name] = nil
+		}
+	}
+	return out
 }
 
 // checkParent returns why the work item's parent isn't allowed, or "".

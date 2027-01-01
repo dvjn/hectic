@@ -33,14 +33,9 @@ func Schema(p *engine.Project) map[string]any {
 		workflows[i] = map[string]any{"name": w.Name, "initial": w.Initial, "statuses": statuses, "transitions": transitions}
 	}
 
-	links := make([]map[string]any, len(p.Links))
-	for i, k := range p.Links {
-		links[i] = map[string]any{"name": k.Name, "label": k.Label, "inverse": k.Inverse}
-	}
-
 	return map[string]any{
 		"key": p.Key, "name": p.Name, "types": types, "workflows": workflows, "fields": fieldProps(p.Fields),
-		"commands": commandProps(p.Commands), "links": links,
+		"commands": commandProps(p.Commands),
 	}
 }
 
@@ -60,7 +55,7 @@ func fieldProp(f *engine.Field) map[string]any {
 	return map[string]any{
 		"name": f.Name, "label": f.Label, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
 		"multiline": f.Multiline, "options": options, "multiple": f.Multiple,
-		"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To),
+		"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To), "inverse": f.Inverse,
 	}
 }
 

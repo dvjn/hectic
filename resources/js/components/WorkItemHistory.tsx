@@ -48,19 +48,6 @@ export function describe(schema: Schema, item: WorkItem, c: Change, items: WorkI
     };
     const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
     const changes = Object.entries(c.diff).flatMap(([k, d]): Line[] => {
-        if (k.startsWith('links.')) {
-            const [, name, inverse] = k.split('.');
-            const kind = schema.links.find((x) => x.name === name);
-            const other = items.find((x) => x.id === (d.new ?? d.old));
-            return [
-                [
-                    `${d.new ? 'added' : 'removed'} link `,
-                    { value: `${(inverse ? kind?.inverse : kind?.label) || name}` },
-                    ' ',
-                    { value: other ? `${other.key} ${other.title}` : 'a deleted work item' },
-                ],
-            ];
-        }
         const name = label(k).toLowerCase();
         if (k === 'tags' || (Array.isArray(d.old) && Array.isArray(d.new))) {
             const before = ((d.old as unknown[]) ?? []).map(showOne);

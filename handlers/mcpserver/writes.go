@@ -30,16 +30,6 @@ func addWriteTools(server *mcp.Server) {
 		Name:        "run_command",
 		Description: "Run one of the project's commands on a work item, with its input when it takes one. Needs the editor role.",
 	}, runCommand)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "link_work_items",
-		Description: "Link one work item to another, by one of the links get_project lists: with blocks, key blocks to. For the inverse, swap key and to. Needs the editor role.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
-	}, linkWorkItems)
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "unlink_work_items",
-		Description: "Remove a link from one work item to another, given as link_work_items takes it. Needs the editor role.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
-	}, unlinkWorkItems)
 }
 
 type createIn struct {
@@ -161,54 +151,6 @@ func runCommand(ctx context.Context, _ *mcp.CallToolRequest, in commandIn) (*mcp
 		return nil, nil, refused(err)
 	}
 	return p.done(ctx, item)
-}
-
-type linkIn struct {
-	Workspace string `json:"workspace" jsonschema:"the workspace's slug"`
-	Project   string `json:"project" jsonschema:"the project's key, such as APP"`
-	Key       string `json:"key" jsonschema:"the key of the work item the link is from, such as APP-12"`
-	Link      string `json:"link" jsonschema:"the link's name, such as related"`
-	To        string `json:"to" jsonschema:"the key of the work item the link is to"`
-}
-
-func linkWorkItems(ctx context.Context, _ *mcp.CallToolRequest, in linkIn) (*mcp.CallToolResult, result, error) {
-	p, from, to, err := findPair(ctx, in)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := actions.LinkWorkItems(ctx, p.project, models.CurrentUser(ctx), in.Link, from, to); err != nil {
-		return nil, nil, refused(err)
-	}
-	return nil, result{"linked": true}, nil
-}
-
-func unlinkWorkItems(ctx context.Context, _ *mcp.CallToolRequest, in linkIn) (*mcp.CallToolResult, result, error) {
-	p, from, to, err := findPair(ctx, in)
-	if err != nil {
-		return nil, nil, err
-	}
-	link, err := actions.FindLink(ctx, p.config.Project, in.Link, from, to)
-	if err != nil {
-		return nil, nil, refused(err)
-	}
-	if link != nil {
-		if err := actions.UnlinkWorkItems(ctx, p.project, models.CurrentUser(ctx), link); err != nil {
-			return nil, nil, refused(err)
-		}
-	}
-	return nil, result{"linked": false}, nil
-}
-
-func findPair(ctx context.Context, in linkIn) (*place, *models.WorkItem, *models.WorkItem, error) {
-	p, from, err := findWorkItem(ctx, in.Workspace, in.Project, in.Key)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	to, err := p.workItem(ctx, in.To)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return p, from, to, nil
 }
 
 func findWorkItem(ctx context.Context, workspace, project, key string) (*place, *models.WorkItem, error) {

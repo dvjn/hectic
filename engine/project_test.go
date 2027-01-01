@@ -440,21 +440,25 @@ func TestTransitionsAskOnlyForFieldsThatApplyWhereTheyLead(t *testing.T) {
 		want{"default = h.workflow", "workflows.default.transitions[1].ask", `"reason" doesn't apply in "todo"`})
 }
 
-func TestLinks(t *testing.T) {
-	names := func(extra string) string {
-		var out []string
-		for _, k := range load(t, config(extra)).Project.Links {
-			out = append(out, k.Name+"/"+k.Label+"/"+k.Inverse)
-		}
-		return fmt.Sprint(out)
-	}
-	for extra, want := range map[string]string{
-		"":              "[related/Related/]",
-		"  links = {},": "[]",
-		`  links = { related = { label = "See Also" }, blocks = { label = "Blocks", inverse = "Blocked By" } },`: "[blocks/Blocks/Blocked By related/See Also/]",
+func TestInverseFields(t *testing.T) {
+	p := load(t, config(`  types = { story = { label = "Story" }, bug = { label = "Bug" }, sprint = { label = "Sprint" } },
+  fields = {
+    blocks = f.work_item { label = "Blocks", multiple = true, inverse = "blocked_by" },
+    blocked_by = f.work_item { label = "Blocked By", multiple = true },
+    related = f.work_item { label = "Related", multiple = true, inverse = "related", types = { "bug" } },
+    sprint = f.work_item { label = "Sprint", types = { "story", "bug" }, to = { "sprint" }, inverse = "planned" },
+    planned = f.work_item { label = "Planned", multiple = true },
+  },`)).Project
+	for name, want := range map[string]string{
+		"blocks":     "blocked_by [] []",
+		"blocked_by": "blocks [] []",
+		"related":    "related [bug] [bug]",
+		"sprint":     "planned [story bug] [sprint]",
+		"planned":    "sprint [sprint] [story bug]",
 	} {
-		if got := names(extra); got != want {
-			t.Errorf("%s: links = %s, want %s", extra, got, want)
+		f := p.Field(name)
+		if got := fmt.Sprint(f.Inverse, " ", f.Types, " ", f.To); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
 		}
 	}
 }
