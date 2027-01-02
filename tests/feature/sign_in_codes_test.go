@@ -176,10 +176,11 @@ func TestTheEnvironmentLocksTheWaysToSignIn(t *testing.T) {
 	client.ActingAs(&admin).Get("/admin/sign-in").AssertProp("passwords.enabled", false)
 }
 
-func TestTheEnvironmentLocksBothWaysToSignIn(t *testing.T) {
-	client := tests.New(t, noSSO, onlySSO)
+func TestTheEnvironmentLocksEveryWayToSignIn(t *testing.T) {
+	client := tests.New(t, oidcEnv("https://sso.example.test", "true"), onlySSO,
+		laraveltest.Env(map[string]string{"OIDC_DOMAINS": "example.test", "OIDC_ENABLED": "true"}))
 	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
 	client.ActingAs(&admin).Get("/admin/sign-in").
-		AssertProp("codes.locked", "EMAIL_CODES_ENABLED").AssertProp("fallback", true)
+		AssertProp("codes.locked", "EMAIL_CODES_ENABLED").AssertProp("sso.read_only", true)
 	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"true"}, "codes": {"true"}}).AssertForbidden()
 }

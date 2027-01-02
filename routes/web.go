@@ -17,7 +17,6 @@ import (
 	"app/handlers/adminagents"
 	"app/handlers/admindomains"
 	"app/handlers/adminsignin"
-	"app/handlers/adminsso"
 	"app/handlers/adminuserpasswords"
 	"app/handlers/adminusers"
 	"app/handlers/adminworkspaceadmins"
@@ -101,9 +100,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/admin/agents", adminagents.Update)
 		route.Get("/admin/sign-in", adminsignin.Edit)
 		route.Put("/admin/sign-in", adminsignin.Update)
-		route.Get("/admin/sso", adminsso.Edit)
-		route.Put("/admin/sso", adminsso.Update)
-		route.Delete("/admin/sso", adminsso.Destroy)
+		route.PermanentRedirect("/admin/sso", "/admin/sign-in")
 		route.Get("/workspaces", workspaces.Index)
 		route.Post("/workspaces", workspaces.Store)
 		route.Get("/w/{workspace}", workspaces.Show)

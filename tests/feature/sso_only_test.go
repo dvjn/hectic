@@ -79,24 +79,30 @@ func TestTurningEverythingButSSOOff(t *testing.T) {
 	client := tests.New(t, installEnv(nil))
 	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
 	off := url.Values{"passwords": {"false"}, "codes": {"false"}}
+	onlySSO := provider("https://sso.example.test", off)
 
-	client.ActingAs(&admin).Put("/admin/sign-in", off).
-		AssertInvalidMessage("codes", "Set up SSO first, or nobody can sign in.")
-	client.ActingAs(&admin).Put("/admin/sso", provider("https://sso.example.test", nil)).AssertValid()
-	client.ActingAs(&admin).Put("/admin/sign-in", off).
+	client.ActingAs(&admin).Put("/admin/sign-in", off).AssertInvalidMessage("codes", "Keep one way to sign in on.")
+	client.ActingAs(&admin).Put("/admin/sign-in", onlySSO).
 		AssertInvalidMessage("codes", "Sign in with SSO yourself first, to check that it works.")
-	client.Get("/login").AssertProp("passwords", true).AssertProp("codes", true)
+	client.AssertDatabaseEmpty("instance_settings")
+	client.ActingAs(&admin).Put("/admin/sign-in", provider("https://sso.example.test", nil)).AssertValid()
 
 	identity := &models.UserIdentity{UserID: admin.ID, Issuer: "https://sso.example.test", Subject: "admin"}
 	if err := model.Create(client.Context(), identity); err != nil {
 		t.Fatal(err)
 	}
-	client.ActingAs(&admin).Put("/admin/sign-in", off).AssertValid()
+	client.ActingAs(&admin).Put("/admin/sign-in", onlySSO).AssertValid()
+	client.ActingAs(&admin).Put("/admin/sign-in", provider("https://sso.example.test", url.Values{
+		"passwords": {"false"}, "codes": {"false"}, "sso": {"false"},
+	})).AssertInvalidMessage("codes", "Keep one way to sign in on.")
 	client.Post("/logout", nil)
 	client.Get("/login").AssertProp("sso", "/auth/oidc")
 
-	// With SSO off, codes are the way back in.
-	client.ActingAs(&admin).Delete("/admin/sso").AssertValid()
+	// With SSO off some other way, such as by the environment, codes are the
+	// way back in.
+	if err := actions.SaveInstallSSO(client.Context(), map[string]string{"enabled": "false"}); err != nil {
+		t.Fatal(err)
+	}
 	client.ActingAs(&admin).Get("/admin/sign-in").AssertProp("fallback", true).AssertProp("codes.enabled", false)
 	client.Post("/logout", nil)
 	client.Get("/login").AssertProp("sso", "").AssertProp("codes", true)
