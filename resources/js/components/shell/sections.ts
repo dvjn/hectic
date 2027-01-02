@@ -1,3 +1,4 @@
+import { Braces, Users, type LucideIcon } from 'lucide-react';
 import type { Shell } from '@/types';
 
 /**
@@ -5,13 +6,13 @@ import type { Shell } from '@/types';
  * levels nest: Admin is the instance's, Account the person's, Workspace
  * Settings a workspace's and Project Settings a project's. The sidebar marks
  * the level `at` what it configures: the person's initials, the workspace's
- * name, or the project's Settings row.
+ * name, or the project's.
  */
 export interface Section {
     label: string;
     at: 'user' | 'workspace' | 'project';
-    /** `signIn`: only while the person has a way of signing in to manage. */
-    links: { href: string; label: string; signIn?: boolean }[];
+    /** `signIn`: only while the person has a way of signing in to manage. `icon`: for a level whose pages menus list. */
+    links: { href: string; label: string; icon?: LucideIcon; signIn?: boolean }[];
 }
 
 export const accountSection: Section = {
@@ -48,14 +49,14 @@ export const workspaceSection = (slug: string): Section => ({
 });
 
 /** The project's name is the crumb before it, so the level reads just Settings. */
-export const projectSection = ({ workspace, current }: Shell): Section => {
+export const projectSection = ({ workspace, current }: Pick<Shell, 'workspace' | 'current'>): Section => {
     const at = `/w/${workspace.slug}/${current}`;
     return {
         label: 'Settings',
         at: 'project',
         links: [
-            { href: `${at}/config`, label: 'Configuration' },
-            { href: `${at}/access`, label: 'Access' },
+            { href: `${at}/config`, label: 'Configuration', icon: Braces },
+            { href: `${at}/access`, label: 'Access', icon: Users },
         ],
     };
 };

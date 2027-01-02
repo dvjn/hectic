@@ -1,14 +1,15 @@
-import { Link, usePage } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Ellipsis, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { mod } from '@/components/keys';
 import { lastView } from '@/components/lastView';
 import { IconButton, Kbd } from '@/components/ui/button';
+import { Menu } from '@/components/ui/menu';
 import { focusRing, heading } from '@/components/ui/styles';
 import type { SharedProps, Shell } from '@/types';
 import { openPalette } from './CommandPalette';
 import { NewProjectDialog, NewWorkspaceDialog } from './NameDialog';
-import type { Section } from './sections';
+import { projectSection, type Section } from './sections';
 import { edge, here } from './styles';
 import { Switchers } from './Switchers';
 
@@ -18,8 +19,8 @@ const away = 'text-mute hover:text-fg';
  * The sidebar of every signed-in page: the person and the workspace, Search,
  * and the workspace's projects with the open one's views. It's the same on a
  * page of a `section`, a level of settings; what the level configures is amber
- * while the page is in it: the workspace's name, Project Settings under the
- * open project's views (maintainers), or the person's initials.
+ * while the page is in it: the workspace's name, the open project's, or the
+ * person's initials. Maintainers open the project's settings from its row's menu.
  * Outside a workspace it's the one the user opened last, if any.
  */
 export function Sidebar({ section, className = '' }: { section?: Section; className?: string }) {
@@ -77,19 +78,48 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                               }))
                             : [];
                         const on = open && !section && !links.some((l) => l.on);
+                        const settings =
+                            workspace && open && role === 'maintainer'
+                                ? projectSection({ workspace, current }).links
+                                : [];
                         return (
                             <div
                                 key={p.key}
                                 className={`flex flex-none flex-col ${open ? 'my-1 border-y border-line py-1 first:mt-0 first:border-t-0 first:pt-0' : ''}`}
                             >
-                                <Link
-                                    href={home}
-                                    aria-current={on ? 'page' : undefined}
-                                    className={`flex h-row items-center gap-2 px-4 hover:bg-soft ${focusRing} ${open ? 'font-semibold' : ''} ${on ? here : ''}`}
-                                >
-                                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                                    <span className="text-meta font-normal text-mute">{p.key}</span>
-                                </Link>
+                                <div className="group/project relative flex hover:bg-soft">
+                                    <Link
+                                        href={home}
+                                        aria-current={on ? 'page' : undefined}
+                                        className={`flex h-row min-w-0 flex-1 items-center gap-2 pl-4 ${settings.length > 0 ? 'pr-11 md:pr-4' : 'pr-4'} ${focusRing} ${open ? 'font-semibold' : ''} ${on || (open && level === 'project') ? here : ''}`}
+                                    >
+                                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                                        <span
+                                            className={`text-meta font-normal text-mute ${settings.length > 0 ? 'md:group-hover/project:invisible md:group-has-[button:focus-visible]/project:invisible md:group-has-[button[data-open]]/project:invisible' : ''}`}
+                                        >
+                                            {p.key}
+                                        </span>
+                                    </Link>
+                                    {settings.length > 0 && (
+                                        <Menu
+                                            trigger={
+                                                <IconButton
+                                                    label="Project Settings"
+                                                    title="Project Settings"
+                                                    className="absolute inset-y-0 right-2.75 my-auto opacity-0 group-hover/project:opacity-100 focus-visible:opacity-100 data-open:opacity-100 max-md:opacity-100"
+                                                >
+                                                    <Ellipsis size={14} aria-hidden="true" />
+                                                </IconButton>
+                                            }
+                                            actions={settings.map((l) => ({
+                                                label: l.label,
+                                                icon: l.icon,
+                                                current: path === l.href,
+                                                onSelect: () => router.visit(l.href),
+                                            }))}
+                                        />
+                                    )}
+                                </div>
                                 {links.map((l) => (
                                     <Link
                                         key={l.href}
@@ -101,14 +131,6 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                                         <span className="truncate">{l.label}</span>
                                     </Link>
                                 ))}
-                                {open && role === 'maintainer' && (
-                                    <SettingsLink
-                                        label="Project Settings"
-                                        href={`${home}/config`}
-                                        on={level === 'project'}
-                                        className="h-row pr-4 pl-8"
-                                    />
-                                )}
                             </div>
                         );
                     })}
@@ -123,18 +145,5 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                 />
             )}
         </aside>
-    );
-}
-
-/** A level of settings as one row; its pages are the tabs in the header. */
-function SettingsLink({ label, href, on, className }: { label: string; href: string; on: boolean; className: string }) {
-    return (
-        <Link
-            href={href}
-            aria-current={on ? 'page' : undefined}
-            className={`flex flex-none items-center hover:bg-soft ${className} ${focusRing} ${on ? here : away}`}
-        >
-            <span className="truncate">{label}</span>
-        </Link>
     );
 }
