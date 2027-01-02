@@ -10,6 +10,7 @@ import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
+import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema, WorkItem } from '@/types';
 
@@ -281,7 +282,12 @@ export function BoardView({
                                             <WorkItemNavItem
                                                 key={t.id}
                                                 value={String(t.id)}
-                                                render={<Link href={`${base}/items/${t.key}`} />}
+                                                render={
+                                                    <WorkItemPreview
+                                                        item={t}
+                                                        render={<Link href={`${base}/items/${t.key}`} />}
+                                                    />
+                                                }
                                                 draggable={canEdit}
                                                 onClick={(e) => justDragged() && e.preventDefault()}
                                                 onKeyDown={(e) => pick.keyDown(e, t, id)}

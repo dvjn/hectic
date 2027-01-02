@@ -7,6 +7,7 @@ import { refsOf, showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
+import { WorkItemLink } from '@/components/WorkItemLink';
 
 import type { Json, Schema, WorkItem, Transition, UserRef } from '@/types';
 
@@ -337,15 +338,13 @@ export function Attribute({
     return refs.map((r, i) => (
         <Fragment key={r.id}>
             {i > 0 && ', '}
-            <Link
-                href={`${base}/items/${r.key}`}
-                title={r.title}
+            <WorkItemLink
+                item={r}
+                base={base}
                 tabIndex={-1}
                 draggable={false}
                 className="underline decoration-line-strong underline-offset-4 hover:text-fg"
-            >
-                {r.key}
-            </Link>
+            />
         </Fragment>
     ));
 }

@@ -8,7 +8,7 @@ export function useKeys(keys: Record<string, () => void>) {
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const el = e.target as HTMLElement;
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
             if (
                 el.closest(
                     'input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]',

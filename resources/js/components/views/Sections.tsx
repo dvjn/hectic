@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
+import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema, WorkItem } from '@/types';
 
@@ -214,12 +215,13 @@ export function SectionsView({
                                         <span className="text-mute">{s.item.key}</span>
                                     )}
                                     {s.item ? (
-                                        <Link
-                                            href={`${base}/items/${s.item.key}`}
+                                        <WorkItemPreview
+                                            item={s.item}
+                                            render={<Link href={`${base}/items/${s.item.key}`} />}
                                             className={`font-semibold hover:text-accent-text hover:underline ${focusRing}`}
                                         >
                                             {s.label}
-                                        </Link>
+                                        </WorkItemPreview>
                                     ) : (
                                         <span className="font-semibold">{s.label}</span>
                                     )}
@@ -295,11 +297,21 @@ export function SectionsView({
                                         data-moving={pick.held?.item.id === t.id ? '' : undefined}
                                         className={`h-control scroll-mt-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
                                     >
-                                        <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-                                        <td className="pr-6 max-md:py-1 md:min-w-64">
+                                        <WorkItemPreview
+                                            item={t}
+                                            render={<td />}
+                                            className="pr-6 pl-4 whitespace-nowrap text-mute"
+                                        >
+                                            {t.key}
+                                        </WorkItemPreview>
+                                        <WorkItemPreview
+                                            item={t}
+                                            render={<td />}
+                                            className="pr-6 max-md:py-1 md:min-w-64"
+                                        >
                                             <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
                                             <Details schema={schema} item={t} columns={columns} />
-                                        </td>
+                                        </WorkItemPreview>
                                         {columns.map((n) => (
                                             <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
                                                 <span className="block max-w-32 lg:max-w-56 truncate">

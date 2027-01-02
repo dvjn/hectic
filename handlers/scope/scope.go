@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -290,6 +291,7 @@ func (s *Project) share(r *web.Request) {
 		return viewLinks(Views(config.Project)), nil
 	}))
 	inertia.Share(r, "found", found(r, s))
+	inertia.Share(r, "preview", preview(r, s))
 }
 
 // found is what the command palette offers for ?find=: the project's work
@@ -316,6 +318,48 @@ func found(r *web.Request, s *Project) *inertia.Prop {
 		out["items"] = list
 		return out, nil
 	})
+}
+
+// preview is the work item ?preview= names by key, as the card its links show
+// on hover: loaded only when one opens, and null when there's no such work item.
+func preview(r *web.Request, s *Project) *inertia.Prop {
+	return inertia.Optional(func(ctx context.Context) (any, error) {
+		if s.Config == nil {
+			return nil, nil
+		}
+		item, err := actions.FindWorkItemByKey(ctx, s.Project, r.URL.Query().Get("preview"))
+		if errors.Is(err, sql.ErrNoRows) || db.IsNotFound(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		p := s.Config.Project
+		out := map[string]any{
+			"key": item.Key(), "title": item.Title, "type": item.Type, "status": item.Status,
+			"description": excerpt(item.Description),
+		}
+		if t := p.Type(item.Type); t != nil {
+			out["type"] = t.Label
+		}
+		if w := p.WorkflowFor(item.Type); w != nil {
+			for _, status := range w.Statuses {
+				if status.Name == item.Status {
+					out["status"] = status.Label
+				}
+			}
+		}
+		return out, nil
+	})
+}
+
+// excerpt is the start of a description, on one line: as much as the card has room for.
+func excerpt(description *string) string {
+	if description == nil {
+		return ""
+	}
+	text := []rune(strings.Join(strings.Fields(*description), " "))
+	return string(text[:min(len(text), 300)])
 }
 
 // Fail sends a change the project's rules refused back to its form, with

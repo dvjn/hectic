@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUpRight, Copy, Link2, Play, Trash } from 'lucide-react';
 
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
@@ -29,6 +29,7 @@ import { Tip } from '@/components/ui/tooltip';
 import type { Command, Json, Schema, Shell, WorkItem, WorkItemRef } from '@/types';
 import { FieldEditor } from '@/components/FieldEditor';
 import { Children, type ChildrenPage } from '@/components/WorkItemChildren';
+import { WorkItemLink } from '@/components/WorkItemLink';
 import { Links, type FieldLinks } from '@/components/WorkItemLinks';
 import { History, type HistoryPage } from '@/components/WorkItemHistory';
 import { CommandDialog } from '@/components/WorkItemDialogs';
@@ -132,6 +133,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                           {
                               label: item.parent.key,
                               href: parentUrl,
+                              item: item.parent,
                               menu: [
                                   { label: 'Open', icon: ArrowUpRight, onSelect: () => router.visit(parentUrl) },
                                   {
@@ -404,14 +406,14 @@ function Title({ title, onSave }: { title: string; onSave: (title: string, reset
 // Links to the work items a field holds, under its input.
 function OpenItems({ items, base }: { items: WorkItemRef[]; base: string }) {
     return items.map((t) => (
-        <Link
+        <WorkItemLink
             key={t.id}
-            href={`${base}/items/${t.key}`}
-            title={t.title}
+            item={t}
+            base={base}
             className={`-mx-1 flex items-center gap-1 self-start px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`}
         >
             Open {t.key}
             <ArrowUpRight size={12} aria-hidden="true" />
-        </Link>
+        </WorkItemLink>
     ));
 }
