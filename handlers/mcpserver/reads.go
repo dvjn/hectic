@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -293,21 +294,17 @@ func brief(row map[string]any) result {
 	return out
 }
 
-// history is the work item's latest changes, newest first.
+// history is the work item's latest changes, newest first, with people by
+// handle and work items by key, as the other tools take them.
 func (p *place) history(ctx context.Context, item *models.WorkItem) ([]result, error) {
 	changes, err := model.Query[models.WorkItemChange]().WhereEq("work_item_id", item.ID).OrderByDesc("id").Limit(historySize).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var actorIDs []int64
-	for _, c := range changes {
-		if c.ActorID != nil {
-			actorIDs = append(actorIDs, *c.ActorID)
-		}
-	}
-	handles := map[int64]string{}
-	if len(actorIDs) > 0 {
-		users, err := model.Query[models.User]().WhereIn("id", actorIDs).Get(ctx)
+	people, items := scope.Mentioned(p.config.Project, changes)
+	handles, keys := map[int64]string{}, map[int64]string{}
+	if len(people) > 0 {
+		users, err := model.Query[models.User]().WhereIn("id", people).Get(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -315,9 +312,28 @@ func (p *place) history(ctx context.Context, item *models.WorkItem) ([]result, e
 			handles[u.ID] = u.Handle
 		}
 	}
+	if len(items) > 0 {
+		found, err := model.Query[models.WorkItem]().WhereEq("project_id", p.project.ID).WhereIn("id", items).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range found {
+			keys[t.ID] = t.Key()
+		}
+	}
 	out := make([]result, len(changes))
 	for i, c := range changes {
-		row := result{"kind": c.Kind, "at": c.CreatedAt, "changes": c.Diff.V}
+		diff := make(map[string]models.Diff, len(c.Diff.V))
+		for key, d := range c.Diff.V {
+			switch scope.RefersTo(p.config.Project, key) {
+			case engine.UserKind:
+				d = models.Diff{Old: named(d.Old, handles), New: named(d.New, handles)}
+			case engine.WorkItemKind:
+				d = models.Diff{Old: named(d.Old, keys), New: named(d.New, keys)}
+			}
+			diff[key] = d
+		}
+		row := result{"kind": c.Kind, "at": c.CreatedAt, "changes": diff}
 		if c.FromStatus != nil {
 			row["from"] = *c.FromStatus
 		}
@@ -339,4 +355,21 @@ func (p *place) history(ctx context.Context, item *models.WorkItem) ([]result, e
 		out[i] = row
 	}
 	return out, nil
+}
+
+// named is a diff value with each id, alone or in a list, replaced by what it
+// names, or "(deleted)" when that's gone.
+func named(v any, names map[int64]string) any {
+	ids := scope.IDs(v)
+	if len(ids) == 0 {
+		return v
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = cmp.Or(names[id], "(deleted)")
+	}
+	if _, list := v.([]any); !list {
+		return out[0]
+	}
+	return out
 }
