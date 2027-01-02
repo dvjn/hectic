@@ -353,6 +353,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                 schema={schema}
                 people={people}
                 items={refs}
+                tags={[...new Set(items.flatMap((t) => t.tags))].sort()}
                 action={(t) => `${base}/items/${t.key}/moves`}
                 view={view.name}
             />

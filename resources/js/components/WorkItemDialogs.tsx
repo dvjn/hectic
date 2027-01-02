@@ -212,6 +212,7 @@ export function MoveDialog({
     schema,
     people = [],
     items,
+    tags,
     action,
     view,
 }: {
@@ -220,10 +221,12 @@ export function MoveDialog({
     schema: Schema;
     people?: UserRef[];
     items: WorkItemRef[];
+    /** Tags to offer. */
+    tags: string[];
     action: (item: WorkItem) => string;
     view?: string;
 }) {
-    const form = useForm({ to: '', via: '', comment: '', view: view ?? '' });
+    const form = useForm({ to: '', via: '', comment: '', description: '', tags: [] as string[], view: view ?? '' });
     const [fields, setFields] = useState<Record<string, Json>>({});
     const errors = form.errors as Record<string, string>;
     const { via, comment } = form.data;
@@ -240,22 +243,32 @@ export function MoveDialog({
                 ) as Json;
             }
         }
-        form.setData({ to: move.to, via: move.options[0]?.name ?? '', comment: '', view: view ?? '' });
+        form.setData({
+            to: move.to,
+            via: move.options[0]?.name ?? '',
+            comment: '',
+            description: move.item.description ?? '',
+            tags: (move.attributes?.tags as string[] | undefined) ?? move.item.tags,
+            view: view ?? '',
+        });
         setFields(initial);
     }, [move, schema]);
 
     const transition = move ? (move.options.find((t) => t.name === via) ?? move.options[0]) : undefined;
+    const names = move ? (transition ? moveForm(transition, move.item) : move.names) : [];
     const title = move ? transition?.label || `Move to ${statusLabel(schema, move.item.type, move.to)}` : '';
     const known = move ? [...items, ...refsIn(move.item)] : items;
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!move || form.processing) return;
-        form.transform((d) => ({
+        form.transform(({ description, tags, ...d }) => ({
             ...d,
             via: transition?.name ?? '',
             fields: { ...move.fields, ...fields },
             ...move.attributes,
+            ...(names.includes('description') && { description }),
+            ...(names.includes('tags') && { tags }),
             ...move.place,
         }));
         form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });
@@ -282,7 +295,7 @@ export function MoveDialog({
                             />
                         </Field>
                     )}
-                    {(transition ? moveForm(transition, move.item) : move.names).map((name) => {
+                    {names.map((name) => {
                         if (name === 'comment') {
                             return (
                                 <Field key={name} label="Comment" error={errors.comment}>
@@ -290,6 +303,27 @@ export function MoveDialog({
                                         data-autofocus
                                         value={comment}
                                         onChange={(e) => form.setData('comment', e.target.value)}
+                                    />
+                                </Field>
+                            );
+                        }
+                        if (name === 'description') {
+                            return (
+                                <Field key={name} label="Description" error={errors.description}>
+                                    <TextArea
+                                        value={form.data.description}
+                                        onChange={(e) => form.setData('description', e.target.value)}
+                                    />
+                                </Field>
+                            );
+                        }
+                        if (name === 'tags') {
+                            return (
+                                <Field key={name} label="Tags" error={errors.tags}>
+                                    <TagsInput
+                                        value={form.data.tags}
+                                        onChange={(v) => form.setData('tags', v)}
+                                        known={tags}
                                     />
                                 </Field>
                             );

@@ -364,6 +364,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                 onClose={() => setPending(null)}
                 schema={schema}
                 items={known}
+                tags={tags}
                 action={() => `${url}/moves`}
             />
         </AppShell>
