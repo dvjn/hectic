@@ -4,7 +4,7 @@ import type { Command, Json, Schema, WorkItem, WorkItemRef, Transition, UserRef 
 import { FieldInput, peopleIn, refOptions, refsIn, toInput } from './FieldInput';
 import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
 import { Button } from './ui/button';
-import { Picker } from './ui/combobox';
+import { MultiPicker, Picker } from './ui/combobox';
 import { Modal } from './ui/dialog';
 import { Field, TextArea, TextInput } from './ui/field';
 import { Select } from './ui/select';
@@ -12,13 +12,14 @@ import { toast } from './ui/toast';
 import { useWorkItemSearch } from './useWorkItemSearch';
 
 // A work item to create: of one of `types` (every type when left out), starting
-// with the fields and parent of where it was started.
+// with the fields, parent and tags of where it was started.
 export interface NewWorkItemDraft {
     type: string;
     title: string;
     types?: string[];
     fields?: Record<string, Json>;
     parent_id?: number;
+    tags?: string[];
 }
 
 export function NewWorkItemDialog({
@@ -44,6 +45,7 @@ export function NewWorkItemDialog({
         title: '',
         description: '',
         parent_id: null as number | null,
+        tags: [] as string[],
     });
     // Field values stay out of the form's data: its types can't take Json.
     const [fields, setFields] = useState<Record<string, Json>>({});
@@ -57,6 +59,7 @@ export function NewWorkItemDialog({
                 title: draft?.title ?? '',
                 description: '',
                 parent_id: draft?.parent_id ?? null,
+                tags: draft?.tags ?? [],
             });
             setFields(draft?.fields ?? {});
             form.clearErrors();
@@ -128,6 +131,11 @@ export function NewWorkItemDialog({
                         />
                     </Field>
                 ))}
+                {draft?.tags && (
+                    <Field label="Tags" error={errors.tags}>
+                        <TagsInput value={form.data.tags} onChange={(v) => form.setData('tags', v)} />
+                    </Field>
+                )}
                 {errors.change && <p className="text-danger">{errors.change}</p>}
                 <div className="flex justify-end">
                     <Button type="submit" variant="primary" disabled={form.processing}>
@@ -136,6 +144,27 @@ export function NewWorkItemDialog({
                 </div>
             </form>
         </Modal>
+    );
+}
+
+function TagsInput({
+    value,
+    onChange,
+    known = [],
+}: {
+    value: string[];
+    onChange: (v: string[]) => void;
+    /** Tags to offer. */
+    known?: string[];
+}) {
+    return (
+        <MultiPicker
+            create
+            placeholder="Add a tag…"
+            options={[...new Set([...known, ...value])].map((t) => ({ value: t, label: t }))}
+            value={value}
+            onChange={onChange}
+        />
     );
 }
 
@@ -173,8 +202,8 @@ export interface PendingMove {
     place?: { after: number } | { before: number } | null;
     // Fields the drop sets, like a board lane's assignee.
     fields?: Record<string, Json>;
-    // The parent the drop sets or removes, as the request sends it.
-    parent?: Record<string, Json>;
+    // The tags and parent the drop sets, as the request sends them.
+    attributes?: Record<string, Json>;
 }
 
 export function MoveDialog({
@@ -226,7 +255,7 @@ export function MoveDialog({
             ...d,
             via: transition?.name ?? '',
             fields: { ...move.fields, ...fields },
-            ...move.parent,
+            ...move.attributes,
             ...move.place,
         }));
         form.post(action(move.item), { preserveScroll: true, onSuccess: onClose });

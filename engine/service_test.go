@@ -223,6 +223,29 @@ func TestEngineKeepsAConfigPerVersion(t *testing.T) {
 	}
 }
 
+func TestAStoredConfigLoadsWithoutWhatASaveRefuses(t *testing.T) {
+	e := engine.New(engine.Settings{MaxWorkers: 1})
+	defer e.Close()
+	src := config(`  views = {
+    list = h.view { label = "List", layout = "list", sort = { "tags", "-title" } },
+    board = h.view { label = "Board", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { tags = 1, parent = "APP-1" } } } },
+  },`)
+	if _, err := e.Load(context.Background(), src, clock()); err == nil {
+		t.Fatal("a save must refuse a sort by tags")
+	}
+
+	cfg, err := e.Config(context.Background(), "APP", 1, func(context.Context) (string, error) { return src, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sort := cfg.Project.View("list").Sort; fmt.Sprint(sort) != "[-title]" {
+		t.Fatalf("sort %v", sort)
+	}
+	if drop := cfg.Project.View("board").Columns.Columns[0].Drop; fmt.Sprint(drop.Attrs) != "map[parent:APP-1]" {
+		t.Fatalf("drop %+v", drop)
+	}
+}
+
 func TestEngineConfigReportsProblems(t *testing.T) {
 	e := engine.New(engine.Settings{MaxWorkers: 2})
 	defer e.Close()

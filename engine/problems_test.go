@@ -589,6 +589,13 @@ func TestViewProblems(t *testing.T) {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { status = "gone" } } } },`,
 			[]want{{"v = h.view", "views.v.columns[1].drop.status", "comes from the column's where"}},
 		},
+		"drop tags and parent": {
+			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { tags = { 1 }, parent = 2 } } } },`,
+			[]want{
+				{"v = h.view", "views.v.columns[1].drop.parent", "must be a work item's key"},
+				{"v = h.view", "views.v.columns[1].drop.tags", "must be a list of tags"},
+			},
+		},
 		"drop field": {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { fields = { age = 1, lane = 2 } } } } },`,
 			[]want{

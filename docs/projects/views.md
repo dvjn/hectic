@@ -154,7 +154,7 @@ columns = {
 | --- | --- | --- |
 | `label` | string | Column heading. |
 | `where` | query | Which of the view's work items go in this column. |
-| `drop` | table | Attributes or `fields` that dropping a card here sets, such as `fields = { area = "api" }`. |
+| `drop` | table | What dropping a card here sets: `fields`, `tags` and `parent`. See below. |
 
 A work item that matches no column is not shown. A work item that matches several shows in the first.
 
@@ -166,7 +166,18 @@ Statuses come from `where`. A card dropped on a column can move into any status 
 
 Dropping a card in its own column offers moves into the column's other statuses, so Doing → Review works within In Progress. A column that doesn't name statuses never changes a card's status.
 
-When `where` holds a single value for a field, `drop` can be left out: dropping sets that value. `drop` can't set `status`.
+When `where` holds a single value for a field, `drop` can be left out: dropping sets that value. Otherwise `drop` says what to set:
+
+```lua
+{ label = "Checkout", where = { parent = "APP-12" }, drop = { parent = "APP-12", tags = { "shop" }, fields = { area = "web" } } },
+```
+
+- `tags` replaces the card's tags.
+- `parent` takes a work item's key.
+- `q.none` clears either one.
+- `drop` can't set `status`.
+
+A work item created with a column's "+" starts with the same values.
 
 ### Rules for One Board
 

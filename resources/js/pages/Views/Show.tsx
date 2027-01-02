@@ -21,7 +21,7 @@ import {
     type Plan,
     type Place,
     choices,
-    parentIn,
+    attributesIn,
     type Board,
     type Create,
     type Section,
@@ -59,25 +59,27 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const [creating, setCreating] = useState<NewWorkItemDraft | null>(null);
     const [pending, setPending] = useState<PendingMove | null>(null);
     const [choosing, setChoosing] = useState<{ item: WorkItem; plan: Plan } | null>(null);
+    const groups = useMemo(
+        () => [...(board?.columns ?? []), ...(board?.lanes ?? []), ...(sections ?? [])],
+        [board, sections],
+    );
     // Work items the page shows, to show prefilled ids in the New dialog by.
     const refs = useMemo(
         () =>
-            [...items, ...(sections ?? []).flatMap((x) => (x.item ? [x.item] : []))].map((t) => ({
+            [
+                ...items,
+                ...(sections ?? []).flatMap((x) => (x.item ? [x.item] : [])),
+                ...groups.flatMap((g) => (g.drop?.parent ? [g.drop.parent] : [])),
+            ].map((t) => ({
                 id: t.id,
                 key: t.key,
                 title: t.title,
                 type: t.type,
             })),
-        [items, sections],
+        [items, sections, groups],
     );
     // The people its groups stand for, to show a prefilled person in the New dialog by.
-    const people = useMemo(
-        () =>
-            [...(board?.columns ?? []), ...(board?.lanes ?? []), ...(sections ?? [])].flatMap((g) =>
-                g.user ? [g.user] : [],
-            ),
-        [board, sections],
-    );
+    const people = useMemo(() => groups.flatMap((g) => (g.user ? [g.user] : [])), [groups]);
     const firstType =
         schema.types.find((t) => items.some((x) => x.type === t.name))?.name ?? schema.types[0]?.name ?? '';
 
@@ -90,6 +92,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
             types: view.new.length ? view.new : undefined,
             fields: at?.fields,
             parent_id: at?.parent_id ?? undefined,
+            tags: at?.tags,
         });
     const canEdit = useCan('editor');
     const create: Create | null =
@@ -152,7 +155,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const ordered = canEdit && (view.layout === 'backlog' || view.layout === 'board');
 
     const edit = (item: WorkItem, d: Drop, at?: Place | null) => {
-        const body: Record<string, Json> = { view: view.name, ...parentIn(d) };
+        const body: Record<string, Json> = { view: view.name, ...attributesIn(d) };
         if (d.fields) body.fields = d.fields;
         if (Object.keys(body).length > 1) {
             router.patch(
@@ -166,12 +169,12 @@ export default function Show({ view, schema, items, board, sections, paging, cal
     const move = (item: WorkItem, d: Drop, { t, to }: Way, at?: Place | null) => {
         const names = moveForm(t, item);
         if (names.length > 0) {
-            setPending({ item, to, options: [t], names, place: at, fields: d.fields, parent: parentIn(d) });
+            setPending({ item, to, options: [t], names, place: at, fields: d.fields, attributes: attributesIn(d) });
             return;
         }
         router.post(
             `${base}/items/${item.key}/moves`,
-            { to, via: t.name, fields: d.fields ?? {}, ...parentIn(d), view: view.name, ...at },
+            { to, via: t.name, fields: d.fields ?? {}, ...attributesIn(d), view: view.name, ...at },
             {
                 preserveScroll: true,
                 onError: fail(`move ${item.key} to ${statusLabel(schema, item.type, to)}`),

@@ -123,6 +123,7 @@ export function BoardView({
         if (lane !== fromLane && row.drop) {
             edit.fields = { ...edit.fields, ...row.drop.fields };
             if (row.drop.parent_id !== undefined) edit.parent_id = row.drop.parent_id;
+            if (row.drop.tags) edit.tags = row.drop.tags;
         }
         // The statuses the card may end in: the column's, narrowed by the lane's
         // when the card changes lane.
@@ -200,6 +201,7 @@ export function BoardView({
         onCreate({
             fields: { ...board.columns[j].drop?.fields, ...board.lanes[i].drop?.fields },
             parent_id: board.lanes[i].drop?.parent_id ?? board.columns[j].drop?.parent_id,
+            tags: board.lanes[i].drop?.tags ?? board.columns[j].drop?.tags,
         });
 
     return (

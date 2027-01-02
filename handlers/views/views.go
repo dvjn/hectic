@@ -771,7 +771,11 @@ func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engin
 	}
 	out := make([]group, len(cols))
 	for i, c := range cols {
-		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: dropProps(c.Drop), match: func(t *models.WorkItem) bool {
+		drop, err := dropProps(r, s, c.Drop)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: drop, match: func(t *models.WorkItem) bool {
 			at, ok := first[t.ID]
 			return ok && at == i
 		}}
@@ -779,11 +783,31 @@ func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engin
 	return out, nil
 }
 
-func dropProps(d *engine.Drop) map[string]any {
+// dropProps are what a declared column's drop sets, as a change to a work item
+// sends it, and the parent, to show it by in the form of a work item started in
+// the column. A parent that isn't there is 0, which the change refuses.
+func dropProps(r *web.Request, s *scope.Project, d *engine.Drop) (map[string]any, error) {
 	if d == nil {
-		return nil
+		return nil, nil
 	}
 	out := map[string]any{}
+	if tags, ok := d.Attrs["tags"]; ok {
+		out["tags"] = tags
+	}
+	if parent, ok := d.Attrs["parent"]; ok {
+		out["parent_id"] = nil
+		if key, ok := parent.(string); ok {
+			found, err := actions.FindWorkItemsByKey(r, s.Project, []string{key})
+			if err != nil {
+				return nil, err
+			}
+			item := found[key]
+			out["parent_id"] = item.ID
+			if item.ID != 0 {
+				out["parent"] = map[string]any{"id": item.ID, "key": key, "title": item.Title, "type": item.Type}
+			}
+		}
+	}
 	if len(d.Fields) > 0 {
 		fields := map[string]any{}
 		for k, v := range d.Fields {
@@ -798,7 +822,7 @@ func dropProps(d *engine.Drop) map[string]any {
 		}
 		out["fields"] = fields
 	}
-	return out
+	return out, nil
 }
 
 func ids(stored any) []int64 {

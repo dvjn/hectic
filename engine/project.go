@@ -206,6 +206,8 @@ type Column struct {
 }
 
 type Drop struct {
+	// Attrs are the tags it sets, a []string, and the parent, a work item's key,
+	// or nil to take the work item out of its parent.
 	Attrs  map[string]any
 	Fields map[string]any
 }
