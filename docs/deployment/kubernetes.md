@@ -141,7 +141,7 @@ spec:
                 port: { name: http }
 ```
 
-Replace the Secret's values, add the `OIDC_*` settings if the install signs in through its own provider, point `DATABASE_URL` at your Postgres, and generate `APP_KEY` with `echo "base64:$(openssl rand -base64 32)"`. The Ingress uses your cluster's default ingress class and expects a certificate in `hectic-tls`.
+Replace the Secret's values, add the `OIDC_*` settings if the instance signs in through its own provider, point `DATABASE_URL` at your Postgres, and generate `APP_KEY` with `echo "base64:$(openssl rand -base64 32)"`. The Ingress uses your cluster's default ingress class and expects a certificate in `hectic-tls`.
 
 ## Upgrading
 

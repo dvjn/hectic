@@ -90,7 +90,7 @@ export default function Apps({ apps, mcp }: { apps: App[]; mcp: string }) {
                     lead={
                         mcp
                             ? 'Add this URL to an agent as an MCP server. It asks for your consent here.'
-                            : 'Agents are turned off on this install. Connected apps work again once an admin turns them back on.'
+                            : 'Agents are turned off on this instance. Connected apps work again once an admin turns them back on.'
                     }
                 >
                     {mcp && (

@@ -31,7 +31,7 @@ export default function Domains({ claims, q }: { claims: Paged<Claim>; q: string
     return (
         <AppShell section={adminSection} keys={[searchKey]}>
             <PageBody>
-                <PageSection lead="Email domains workspaces claim for SSO. Verify skips the DNS check, for a domain whose DNS this install can't see. Revoke takes a domain back from a workspace.">
+                <PageSection lead="Email domains workspaces claim for SSO. Verify skips the DNS check, for a domain whose DNS this instance can't see. Revoke takes a domain back from a workspace.">
                     <ListSearch q={q} only={only} label="Search domains" />
                     <Table
                         head={['Domain', 'Workspace', 'Status', '']}

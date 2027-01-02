@@ -40,7 +40,7 @@ export default function Workspaces({ workspaces, q }: Props) {
     return (
         <AppShell section={adminSection} keys={[searchKey]}>
             <PageBody>
-                <PageSection lead="Every workspace on this install. You open only the ones you're a member of. Make Admin gives one of a workspace's members the admin role, for a workspace whose admins have gone.">
+                <PageSection lead="Every workspace on this instance. You open only the ones you're a member of. Make Admin gives one of a workspace's members the admin role, for a workspace whose admins have gone.">
                     <ListSearch q={q} only={only} label="Search workspaces" />
                     <Table head={head} empty={workspaces.data.length ? undefined : emptyText(q, 'No workspaces.')}>
                         {workspaces.data.map((w) => (

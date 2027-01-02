@@ -105,7 +105,7 @@ func (*ResetPassword) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 	if !passwords.On {
-		return errors.New("passwords are off on this install; users:code prints a sign-in code")
+		return errors.New("passwords are off on this instance; users:code prints a sign-in code")
 	}
 	password := rand.Text()
 	hashed, err := hash.Make(ctx, password)
