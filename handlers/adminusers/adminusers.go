@@ -51,8 +51,13 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	methods, err := actions.LoadSignInMethods(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
 	return inertia.Render("Admin/Users", inertia.Props{
 		"users": scope.Page(users, search),
+		"codes": methods.EmailsCodes(),
 		"q":     search,
 		"me":    models.CurrentUser(r).ID,
 	})

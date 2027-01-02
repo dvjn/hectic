@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"testing"
 
+	"go.laravel.com/laraveltest"
+
 	"app/actions"
 	"app/database/factories"
 	"app/models"
@@ -45,6 +47,14 @@ func TestAdminUsersAreSearchedAndPaged(t *testing.T) {
 	next, err := url.Parse(as.Get("/admin/users?q=example.test").Prop[string]("users.next_page_url"))
 	if err != nil || next.Query().Get("q") != "example.test" || next.Query().Get("page") != "2" {
 		t.Fatalf("next page is %v, want it to keep the search", next)
+	}
+}
+
+func TestAdminUsersSayWhetherOTPsAreEmailed(t *testing.T) {
+	for env, want := range map[string]bool{"true": true, "false": false} {
+		client := tests.New(t, laraveltest.Env(map[string]string{"EMAIL_OTP_ENABLED": env}))
+		admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
+		client.ActingAs(&admin).Get("/admin/users").AssertOK().AssertProp("codes", want)
 	}
 }
 
