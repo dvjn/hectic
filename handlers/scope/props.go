@@ -2,7 +2,9 @@ package scope
 
 import (
 	"context"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
 
 	"app/engine"
@@ -169,6 +171,21 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 		out[i] = row
 	}
 	return out, nil
+}
+
+// ComputedValue is a computed field's value as the pages show it: a date, a time
+// and a duration, in seconds, say what they are, since as JSON they'd read as
+// text and numbers.
+func ComputedValue(v any) any {
+	switch x := v.(type) {
+	case date.Date:
+		return map[string]any{"kind": "date", "value": x}
+	case time.Time:
+		return map[string]any{"kind": "time", "value": x}
+	case time.Duration:
+		return map[string]any{"kind": "duration", "value": x.Seconds()}
+	}
+	return v
 }
 
 func userProps(u models.User) map[string]any {

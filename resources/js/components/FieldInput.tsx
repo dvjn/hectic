@@ -222,17 +222,41 @@ export function refsIn(item: { fields: Record<string, unknown> }): WorkItemRef[]
     return Object.values(item.fields).flatMap(refsOf);
 }
 
+// A computed date, time or duration, which says what it is: a duration in seconds.
+type Timed = { kind: 'date'; value: string } | { kind: 'time'; value: string } | { kind: 'duration'; value: number };
+
+const timed = (field: Field | undefined, value: unknown) =>
+    field?.kind === 'computed' && value && typeof value === 'object' && 'kind' in value ? (value as Timed) : null;
+
+/** Whether a field's value is a date or a time, which reads better with the field's label. */
+export const isDated = (field: Field | undefined, value: unknown) =>
+    field?.kind === 'date' || ['date', 'time'].includes(timed(field, value)?.kind ?? '');
+
+const day = { day: 'numeric', month: 'short', year: 'numeric' } as const;
+
+const showDate = (date: string) => new Date(`${date}T00:00`).toLocaleDateString(undefined, day);
+
+function showTimed(v: Timed): string {
+    if (v.kind === 'date') return showDate(v.value);
+    if (v.kind === 'time')
+        return new Date(v.value).toLocaleString(undefined, { ...day, hour: 'numeric', minute: '2-digit' });
+    // Its two largest units: 1d 12h.
+    let left = Math.round(Math.abs(v.value));
+    const parts = Object.entries({ d: 86400, h: 3600, m: 60, s: 1 }).flatMap(([unit, seconds]) => {
+        const n = Math.floor(left / seconds);
+        left -= n * seconds;
+        return n ? [`${n}${unit}`] : [];
+    });
+    return (v.value < 0 && parts.length ? '-' : '') + (parts.slice(0, 2).join(' ') || '0m');
+}
+
 /** A field's value as text, for cards, rows and read-only places. */
 export function showValue(field: Field | undefined, value: unknown): string {
     if (value === null || value === undefined) return '';
     if (field?.kind === 'select') return field.options.find((o) => o.name === value)?.label ?? showOne(value);
-    if (field?.kind === 'date' && typeof value === 'string') {
-        return new Date(`${value}T00:00`).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-        });
-    }
+    if (field?.kind === 'date' && typeof value === 'string') return showDate(value);
+    const t = timed(field, value);
+    if (t) return showTimed(t);
     if (Array.isArray(value)) return value.map((v) => showOne(v)).join(', ');
     return showOne(value);
 }

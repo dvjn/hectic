@@ -124,7 +124,7 @@ sections = { by = "sprint", show = { "status", "starts_on", "ends_on", "goal" },
 | Key | Meaning |
 | --- | --- |
 | `by` | The attribute or field to group by. |
-| `show` | What each heading shows of the work item it stands for. |
+| `show` | What each heading shows of the work item it stands for. Computed fields are allowed. |
 | `work_items` | A query choosing the target work items, in place of the open ones. Work items the view's work items point to are always kept, so none goes missing. |
 
 Dropping a card in a column sets that value: a transition for `status`, an update for the rest. The move goes through hooks, guards and `requires` like any other change, and is refused the same way.

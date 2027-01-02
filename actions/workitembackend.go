@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"go.laravel.com/date"
 	"go.laravel.com/model"
@@ -20,9 +21,10 @@ type Computed struct {
 	Err   error
 }
 
-// ComputedFields runs the computed fields that apply to the work item's type,
-// each on every read. viewer is whoever is reading, for q.me() in queries.
-func ComputedFields(ctx context.Context, project *models.Project, item *models.WorkItem, viewer *models.User) (map[string]Computed, error) {
+// ComputedFields runs the computed fields of each work item, each on every read:
+// those named, or every one. viewer is whoever is reading, for q.me() in
+// queries.
+func ComputedFields(ctx context.Context, project *models.Project, items []models.WorkItem, viewer *models.User, names ...string) ([]map[string]Computed, error) {
 	cfg, err := LoadedConfig(ctx, project)
 	if err != nil {
 		return nil, err
@@ -31,22 +33,25 @@ func ComputedFields(ctx context.Context, project *models.Project, item *models.W
 	if err != nil {
 		return nil, err
 	}
-	values, err := workItemValues(ctx, project, cfg, []models.WorkItem{*item})
+	values, err := workItemValues(ctx, project, cfg, items)
 	if err != nil {
 		return nil, err
 	}
 
-	out := map[string]Computed{}
-	for _, f := range cfg.Project.Fields {
-		if f.Kind != engine.Computed || !f.Applies(item.Type, item.Status) {
-			continue
+	out := make([]map[string]Computed, len(items))
+	for i, item := range items {
+		out[i] = map[string]Computed{}
+		for _, f := range cfg.Project.Fields {
+			if f.Kind != engine.Computed || len(names) > 0 && !slices.Contains(names, f.Name) || !f.Applies(item.Type, item.Status) {
+				continue
+			}
+			res, err := workers.Call(ctx, Backend(ctx, project, viewer), f.Value, values[i])
+			var v any
+			if len(res) > 0 {
+				v = res[0]
+			}
+			out[i][f.Name] = Computed{Value: v, Err: err}
 		}
-		res, err := workers.Call(ctx, Backend(ctx, project, viewer), f.Value, values[0])
-		var v any
-		if len(res) > 0 {
-			v = res[0]
-		}
-		out[f.Name] = Computed{Value: v, Err: err}
 	}
 	return out, nil
 }

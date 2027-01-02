@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import { announce, keepFocus } from '@ui-sdk/core';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { refsOf, showValue } from '@/components/FieldInput';
+import { isDated, refsOf, showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
@@ -281,7 +281,7 @@ export interface Section extends Group {
 export function detail(schema: Schema, item: WorkItem, name: string): string {
     const v = attribute(schema, item, name);
     const field = schema.fields.find((f) => f.name === name);
-    return v && field?.kind === 'date' ? `${field.label} ${v}` : v;
+    return v && field && isDated(field, item.fields[name]) ? `${field.label} ${v}` : v;
 }
 
 export function attribute(schema: Schema, item: WorkItem, name: string): string {

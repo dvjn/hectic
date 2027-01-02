@@ -325,11 +325,11 @@ func TestComputedFieldsRunOnEveryRead(t *testing.T) {
 
 	read := func() map[string]actions.Computed {
 		t.Helper()
-		values, err := actions.ComputedFields(ctx, k.project, story, k.user)
+		values, err := actions.ComputedFields(ctx, k.project, []models.WorkItem{*story}, k.user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return values
+		return values[0]
 	}
 	values := read()
 	if values["days_in_status"].Value != 3.0 || values["progress"].Value != 0.0 {
@@ -396,11 +396,11 @@ return h.project {
 		t.Fatal(err)
 	}
 
-	values, err := actions.ComputedFields(ctx, project, item, &user)
+	values, err := actions.ComputedFields(ctx, project, []models.WorkItem{*item}, &user)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := values["summary"]; s.Err != nil || s.Value != "APP-2 under Checkout by Divya, 1 open, 1 mine, true" {
+	if s := values[0]["summary"]; s.Err != nil || s.Value != "APP-2 under Checkout by Divya, 1 open, 1 mine, true" {
 		t.Fatalf("summary %+v", s)
 	}
 }

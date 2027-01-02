@@ -281,7 +281,7 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	if pg.rows, err = scope.WorkItems(r, s.Project, p, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -318,7 +318,7 @@ func loadCalendar(r *web.Request, s *scope.Project, view *engine.View, query eng
 	if pg.rows, err = scope.WorkItems(r, s.Project, s.Config.Project, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -408,9 +408,10 @@ type cell struct {
 	Count     int     `json:"count"`
 }
 
-func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, rows []map[string]any) error {
+// addComputed puts the computed fields among show in the items' rows.
+func addComputed(r *web.Request, s *scope.Project, show []string, items []models.WorkItem, rows []map[string]any) error {
 	var computed []string
-	for _, name := range view.Show {
+	for _, name := range show {
 		if f := s.Config.Project.Field(name); f != nil && f.Kind == engine.Computed {
 			computed = append(computed, name)
 		}
@@ -418,15 +419,15 @@ func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []mo
 	if len(computed) == 0 {
 		return nil
 	}
+	values, err := actions.ComputedFields(r, s.Project, items, models.CurrentUser(r), computed...)
+	if err != nil {
+		return err
+	}
 	for i := range items {
-		values, err := actions.ComputedFields(r, s.Project, &items[i], models.CurrentUser(r))
-		if err != nil {
-			return err
-		}
 		fields := rows[i]["fields"].(map[string]any)
-		for _, name := range computed {
-			if c, ok := values[name]; ok && c.Err == nil {
-				fields[name] = c.Value
+		for name, c := range values[i] {
+			if c.Err == nil {
+				fields[name] = scope.ComputedValue(c.Value)
 			}
 		}
 	}
@@ -694,6 +695,9 @@ func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64,
 	if len(g.Show) > 0 && len(found) > 0 {
 		list, err := scope.WorkItems(r, s.Project, p, found)
 		if err != nil {
+			return nil, nil, err
+		}
+		if err := addComputed(r, s, g.Show, found, list); err != nil {
 			return nil, nil, err
 		}
 		for i, t := range found {
