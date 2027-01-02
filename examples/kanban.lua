@@ -104,14 +104,16 @@ end
 return h.project {
   key = "SHOP", -- work item keys: SHOP-1, SHOP-2, …
   name = "Online Shop",
-  icon = "shopping-cart", -- a name from lucide.dev/icons, as every icon below;
-  --                         a `color` beside one colors it, gray without
+  icon = "shopping-cart", -- a name from lucide.dev/icons, as every icon below
+
+  --  • `color` beside an icon: for what should stand out · gray without one
+  --      red bugs, critical · orange high · blue in progress · purple in review
 
   -- ── Types ──────────────────────────────────────────────────────────────
   --  • `children`  types allowed directly underneath
   --  • `workflow`  bugs use `triage`; the rest use `default`
   types = {
-    story = { label = "Story", icon = "book", color = "teal", children = { "task" } },
+    story = { label = "Story", icon = "book", children = { "task" } },
     bug = { label = "Bug", icon = "bug", color = "red", children = { "task" }, workflow = "triage" },
     task = { label = "Task", icon = "check" },
   },
@@ -205,7 +207,7 @@ return h.project {
         { "todo", label = "To Do", icon = "circle" },
         { "doing", label = "Doing", icon = "circle-dot", color = "blue" },
         { "review", label = "Review", icon = "eye", color = "purple" },
-        { "done", label = "Done", icon = "circle-check", color = "green" },
+        { "done", label = "Done", icon = "circle-check" },
         { "wontdo", label = "Won't Do", icon = "circle-slash" },
       },
       transitions = {
@@ -234,7 +236,7 @@ return h.project {
         { "new", label = "New", icon = "circle-dashed" },
         { "confirmed", label = "Confirmed", icon = "circle" },
         { "fixing", label = "Fixing", icon = "circle-dot", color = "blue" },
-        { "fixed", label = "Fixed", icon = "circle-check", color = "green" },
+        { "fixed", label = "Fixed", icon = "circle-check" },
         { "invalid", label = "Invalid", icon = "circle-slash" },
       },
       transitions = {
@@ -279,7 +281,7 @@ return h.project {
       columns = {
         { label = "To Do", icon = "circle", where = { status = "todo" } },
         { label = "In Progress", icon = "circle-dot", color = "blue", where = { status = IN_PROGRESS } },
-        { label = "Done", icon = "circle-check", color = "green", where = { status = FINISHED } },
+        { label = "Done", icon = "circle-check", where = { status = FINISHED } },
       },
       swimlanes = "assignee",
       show = { "assignee", "estimate", "tags" },

@@ -59,9 +59,13 @@ These take an `icon` and a `color`, shown beside the label or name:
 ```
 
 - `icon` is a name from [lucide.dev/icons](https://lucide.dev/icons).
-- `color` is `"gray"`, `"red"`, `"orange"`, `"green"`, `"teal"`, `"blue"`, `"purple"` or `"pink"`. It colors the icon, never the text, and an icon without one is gray. A `color` without an `icon` is a dot. The icon of what's open, such as the view in the sidebar, is amber whatever its color.
+- `color` is `"gray"`, `"red"`, `"orange"`, `"green"`, `"teal"`, `"blue"`, `"purple"` or `"pink"`. It colors the icon, never the text, and an icon without one is gray. A `color` without an `icon` is a dot.
 
 Saving a config with any other name is an error.
+
+Colors show on pages, in menus and in the command palette. In the sidebar and the header every icon is gray, and amber for what's open.
+
+Color what should stand out, such as bugs, the highest priority and work in progress, and leave the rest gray: the types and statuses most work items have, and finished work. When everything has a color, nothing stands out.
 
 Without either, the label stands alone, or keeps the app's own icon where it has one, as a command's button does. Status, type, tags, parent and the timestamps get icons from the app, in a project where at least one field has one.
 

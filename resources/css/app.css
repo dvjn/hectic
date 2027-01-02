@@ -60,14 +60,16 @@
     --syn-string: #4f7a28;
     --syn-atom: #2f6f9f;
     --syn-builtin: #8a4fa8;
-    /* A config's colours, for icons only: 3:1 or more on every fill, --line-strong included. */
-    --red: #b82c43;
-    --orange: #b95115;
-    --green: #327737;
-    --teal: #02787d;
-    --blue: #2769b7;
-    --purple: #7750b1;
-    --pink: #b13f8b;
+    /* A config's colours, for icons only. Near --mute in lightness, so they sit in its text, and
+       low in chroma, so amber stays the strongest; red has the most, and the cool ones the
+       least. 3:1 or more on every fill, --line-strong included. */
+    --red: #9e4046;
+    --orange: #9e5a3b;
+    --green: #516d39;
+    --teal: #2a706b;
+    --blue: #3b678e;
+    --purple: #6f5787;
+    --pink: #8a4b6e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -90,13 +92,13 @@
         --syn-string: #a3c77a;
         --syn-atom: #79b4e0;
         --syn-builtin: #c79be0;
-        --red: #e86370;
-        --orange: #ee814d;
-        --green: #6db979;
-        --teal: #53babc;
-        --blue: #64a2e7;
-        --purple: #af89e1;
-        --pink: #e382bf;
+        --red: #de797c;
+        --orange: #d28a69;
+        --green: #88a76f;
+        --teal: #66aaa3;
+        --blue: #72a0cb;
+        --purple: #a88fc3;
+        --pink: #c783a7;
     }
 }
 
@@ -127,33 +129,32 @@ body {
     font-family: var(--font-mono);
 }
 
-/* The colour a config gives an icon (gray is the muted text it's in). Outside the
-   layers, so it wins over text-mute. */
+/* The colour a config gives an icon, which shows on a page, not in the frame around it,
+   nor where amber says the person is. Gray is the muted text it's in. Outside the layers,
+   so it wins over text-mute. */
 [data-color='red'] {
-    color: var(--red);
+    --own: var(--red);
 }
 [data-color='orange'] {
-    color: var(--orange);
+    --own: var(--orange);
 }
 [data-color='green'] {
-    color: var(--green);
+    --own: var(--green);
 }
 [data-color='teal'] {
-    color: var(--teal);
+    --own: var(--teal);
 }
 [data-color='blue'] {
-    color: var(--blue);
+    --own: var(--blue);
 }
 [data-color='purple'] {
-    color: var(--purple);
+    --own: var(--purple);
 }
 [data-color='pink'] {
-    color: var(--pink);
+    --own: var(--pink);
 }
-
-/* Where the person is, is amber, its icon too. */
-.text-accent-text [data-color] {
-    color: inherit;
+[data-color]:not([data-color='gray'], .chrome *, .text-accent-text *) {
+    color: var(--own);
 }
 
 /* On body, not html: rem stays 16px so Tailwind's spacing steps are whole 4px. */
