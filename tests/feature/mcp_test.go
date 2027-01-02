@@ -3,6 +3,7 @@ package feature_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -262,7 +263,7 @@ func TestAnAgentWorksOnWorkItems(t *testing.T) {
 	if task["key"] != "APP-2" || task["parent"].(map[string]any)["key"] != "APP-1" {
 		t.Fatalf("task = %v", task)
 	}
-	if owner := task["fields"].(map[string]any)["owner"].(map[string]any); owner["handle"] != handle {
+	if owner := task["fields"].(map[string]any)["owner"].(map[string]any); owner["handle"] != "@"+handle {
 		t.Fatalf("owner = %v", owner)
 	}
 
@@ -282,8 +283,29 @@ func TestAnAgentWorksOnWorkItems(t *testing.T) {
 
 	history := tm.ok(t, "get_work_item", map[string]any{"key": "APP-2"})["history"].([]any)
 	latest := history[0].(map[string]any)
-	if latest["to"] != "done" || latest["by"] != handle || latest["via"] != "Test Agent" {
+	if latest["to"] != "done" || latest["by"] != "@"+handle || latest["via"] != "Test Agent" {
 		t.Fatalf("latest change = %v", latest)
+	}
+}
+
+func TestHistoryNamesPeopleByHandleAndWorkItemsByKey(t *testing.T) {
+	tm := newAgentTeam(t)
+	handle := tm.user.Handle
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Checkout"})
+	tm.ok(t, "create_work_item", map[string]any{"type": "story", "title": "Payment"})
+	tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Cart", "parent": "APP-1"})
+	tm.ok(t, "update_work_item", map[string]any{"key": "APP-3", "parent": "APP-2", "fields": map[string]any{"owner": "@" + handle, "size": "small"}})
+
+	history := tm.ok(t, "get_work_item", map[string]any{"key": "APP-3"})["history"].([]any)
+	changes := history[0].(map[string]any)["changes"].(map[string]any)
+	for key, want := range map[string]map[string]any{
+		"parent":       {"old": "APP-1", "new": "APP-2"},
+		"fields.owner": {"old": nil, "new": "@" + handle},
+		"fields.size":  {"old": nil, "new": "small"},
+	} {
+		if got, _ := changes[key].(map[string]any); !maps.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", key, changes[key], want)
+		}
 	}
 }
 

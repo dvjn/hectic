@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strconv"
-	"strings"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -208,7 +207,7 @@ func links(ctx context.Context, s *scope.Project, item *models.WorkItem) ([]map[
 		return f.Kind != engine.WorkItemKind || !f.Multiple || !f.Applies(item.Type, item.Status) || item.Fields.V[f.Name] == nil
 	})
 	for _, f := range fields {
-		all = append(all, ids(item.Fields.V[f.Name])...)
+		all = append(all, scope.IDs(item.Fields.V[f.Name])...)
 	}
 	out := []map[string]any{}
 	if len(all) == 0 {
@@ -224,7 +223,7 @@ func links(ctx context.Context, s *scope.Project, item *models.WorkItem) ([]map[
 	}
 	for _, f := range fields {
 		var items []map[string]any
-		for _, id := range ids(item.Fields.V[f.Name]) {
+		for _, id := range scope.IDs(item.Fields.V[f.Name]) {
 			if r, ok := rows[id]; ok {
 				items = append(items, r)
 			}
@@ -258,20 +257,7 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 	}
 	older := len(changes) > historyPage
 	changes = changes[:min(len(changes), historyPage)]
-	var people, named []int64
-	for _, c := range changes {
-		people = append(people, peopleIn(s.Config.Project, c)...)
-		if c.ActorID != nil {
-			people = append(people, *c.ActorID)
-		}
-		for key, d := range c.Diff.V {
-			f := s.Config.Project.Field(strings.TrimPrefix(key, "fields."))
-			if key == "parent" || f != nil && f.Kind == engine.WorkItemKind {
-				named = append(named, ids(d.Old)...)
-				named = append(named, ids(d.New)...)
-			}
-		}
-	}
+	people, named := scope.Mentioned(s.Config.Project, changes)
 	users := []map[string]any{}
 	if len(people) > 0 {
 		found, err := model.Query[models.User]().WhereIn("id", people).OrderBy("id").Get(ctx)
@@ -307,32 +293,4 @@ func history(ctx context.Context, s *scope.Project, item *models.WorkItem, befor
 		out[i] = row
 	}
 	return map[string]any{"changes": out, "items": refs, "people": users, "older": older}, nil
-}
-
-// peopleIn are the ids of the people a change's user fields went from and to.
-func peopleIn(p *engine.Project, c models.WorkItemChange) []int64 {
-	var out []int64
-	for key, d := range c.Diff.V {
-		if f := p.Field(strings.TrimPrefix(key, "fields.")); f != nil && f.Kind == engine.UserKind {
-			out = append(append(out, ids(d.Old)...), ids(d.New)...)
-		}
-	}
-	return out
-}
-
-// ids are the ids a diff value holds: one, a list, or none.
-func ids(v any) []int64 {
-	switch x := v.(type) {
-	case float64:
-		return []int64{int64(x)}
-	case int64:
-		return []int64{x}
-	case []any:
-		var out []int64
-		for _, e := range x {
-			out = append(out, ids(e)...)
-		}
-		return out
-	}
-	return nil
 }
