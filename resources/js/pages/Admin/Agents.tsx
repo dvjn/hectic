@@ -1,7 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { CopyValue } from '@/components/CopyValue';
 import { PageBody, PageSection } from '@/components/PageBody';
-import { ReadOnly } from '@/components/ReadOnly';
 import { adminSection } from '@/components/shell/sections';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -18,7 +17,7 @@ export default function Agents({ agents }: { agents: AgentsSwitch }) {
     const form = useForm({ enabled: agents.enabled });
     const locked = agents.locked !== '';
     return (
-        <AppShell section={adminSection} actions={locked && <ReadOnly why="Set by the environment" />}>
+        <AppShell section={adminSection}>
             <PageBody>
                 <PageSection lead="Agents connect through MCP and act as the person who lets them in, with that person's roles. Each person connects theirs under Account → Connected Apps.">
                     <form

@@ -3,7 +3,6 @@ import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CopyValue } from '@/components/CopyValue';
 import { PageBody, PageSection } from '@/components/PageBody';
-import { ReadOnly } from '@/components/ReadOnly';
 import { adminSection } from '@/components/shell/sections';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -52,9 +51,9 @@ export default function SignIn(props: Props) {
     const { passwords, codes, sso } = props;
     const readOnly = passwords.locked !== '' && codes.locked !== '' && sso.read_only;
     return (
-        <AppShell section={adminSection} actions={readOnly && <ReadOnly why="Set by the environment" />}>
+        <AppShell section={adminSection}>
             <PageBody>
-                <PageSection>
+                <PageSection lead={readOnly && 'Read only · Set by the environment'}>
                     <Ways {...props} readOnly={readOnly} />
                 </PageSection>
             </PageBody>
