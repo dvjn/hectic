@@ -253,7 +253,7 @@ func TestSwitchingTheWorkspacesSSOOffKeepsItsSettingsButStopsSendingPeopleToIt(t
 	page := "/w/" + s.workspace.Slug + "/settings/sso"
 
 	s.client.ActingAs(&s.creator).Get(page).AssertProp("provider.enabled", true)
-	s.turn(false, false).AssertValid()
+	s.client.ActingAs(&s.creator).Put(page, url.Values{"enabled": {"false"}}).AssertValid()
 	s.client.AssertDatabaseHas("identity_providers", db.Values{"workspace_id": s.workspace.ID, "enabled": false, "client_id": "hectic"})
 	s.client.ActingAs(&s.creator).Get(page).
 		AssertProp("provider.enabled", false).AssertProp("provider.issuer", s.issuer)

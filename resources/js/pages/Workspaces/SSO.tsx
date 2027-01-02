@@ -45,7 +45,7 @@ export default function SSO({ provider, domains, callback, workspace }: Props) {
     return (
         <AppShell section={workspaceSection(workspace.slug)}>
             <PageBody>
-                <ProviderForm key={provider ? 'saved' : 'new'} base={base} provider={provider} callback={callback} />
+                <ProviderForm base={base} provider={provider} callback={callback} />
                 <Domains base={base} domains={domains} />
             </PageBody>
         </AppShell>
@@ -61,7 +61,6 @@ function ProviderForm({ base, provider, callback }: { base: string; provider: Pr
         require_sso: provider?.require_sso ?? false,
         enabled: provider?.enabled ?? false,
     });
-    const open = !!provider || form.data.enabled;
     return (
         <PageSection title="Provider" lead="An OpenID Connect provider.">
             <form
@@ -79,7 +78,7 @@ function ProviderForm({ base, provider, callback }: { base: string; provider: Pr
                 }}
             >
                 <Switch label="SSO" checked={form.data.enabled} onChange={(on) => form.setData('enabled', on)} />
-                {open && (
+                {form.data.enabled && (
                     <>
                         <CopyValue caption="Redirect URI" label="redirect URI" value={callback} />
                         <Field label="Issuer URL" error={form.errors.issuer}>
@@ -124,25 +123,13 @@ function ProviderForm({ base, provider, callback }: { base: string; provider: Pr
                             checked={form.data.require_sso}
                             onChange={(on) => form.setData('require_sso', on)}
                         />
-                        <div className="flex gap-2">
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                disabled={form.processing || (!!provider && !form.isDirty)}
-                            >
-                                {provider ? 'Save' : 'Add Provider'}
-                            </Button>
-                            {provider && (
-                                <Button
-                                    variant="danger"
-                                    onClick={() => router.delete(`${base}/sso`, { preserveScroll: true })}
-                                >
-                                    Remove Provider
-                                </Button>
-                            )}
-                        </div>
                     </>
                 )}
+                <div>
+                    <Button type="submit" variant="primary" disabled={form.processing || !form.isDirty}>
+                        Save
+                    </Button>
+                </div>
             </form>
         </PageSection>
     );
