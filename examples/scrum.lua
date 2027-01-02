@@ -37,6 +37,7 @@
 --  Shows
 --    • a time-box as a work item type: fields, a workflow, `h.timed`
 --    • a field pointing at sprints, and queries through it
+--    • its `inverse`: a sprint lists the work planned into it
 --    • a type with keys of its own, and naming from them in a hook
 --    • a guard keeping sprints apart
 --    • a `work_item.transition` hook changing many work items at once
@@ -85,13 +86,21 @@ return h.project {
   -- ── Fields ─────────────────────────────────────────────────────────────
   --    field       kind      on            notes
   --    points      number    story, bug    the estimate
-  --    sprint      work_item work          the sprint it's planned into
+  --    sprint      work_item work          the sprint it's planned into · ⇄ work
+  --    work        work_item sprint        what's planned into it · ⇄ sprint
   --    starts_on   date      sprint        required
   --    ends_on     date      sprint        required
   --    goal        text      sprint        why it matters · asked on start
   fields = {
     points = f.number { label = "Points", min = 0, types = { "story", "bug" } },
-    sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = WORK, choices = { status = { "planned", "active" } } },
+    sprint = f.work_item {
+      label = "Sprint",
+      to = { "sprint" },
+      types = WORK,
+      choices = { status = { "planned", "active" } },
+      inverse = "work",
+    },
+    work = f.work_item { label = "Work", multiple = true },
     starts_on = f.date { label = "Starts", types = { "sprint" }, required = true },
     ends_on = f.date { label = "Ends", types = { "sprint" }, required = true },
     goal = f.text { label = "Goal", multiline = true, types = { "sprint" } },

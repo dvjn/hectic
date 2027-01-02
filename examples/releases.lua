@@ -38,6 +38,7 @@
 --
 --  Shows
 --    • a release as a type: keys of its own, named "2.n" by a hook
+--    • a field pointing at releases, and its `inverse`: a release lists its work
 --    • a workflow moved by dates: `h.timed` with three moves
 --    • a date set from another in a hook (the freeze)
 --    • a backlog split into a section per release, to plan by dragging
@@ -96,12 +97,17 @@ return h.project {
 
   fields = {
     assignee = f.assignee { types = WORK },
+
+    -- work ⇄ its release · change either one and both change
     release = f.work_item {
       label = "Release",
       to = { "release" },
       types = WORK,
       choices = { status = { "planned", "open", "frozen" } },
+      inverse = "work",
     },
+    work = f.work_item { label = "Work", multiple = true },
+
     priority = f.select {
       label = "Priority",
       types = WORK,

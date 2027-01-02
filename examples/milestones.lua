@@ -26,6 +26,7 @@
 --
 --  Shows
 --    • a work item field pointing at another type: work → its milestone
+--    • its `inverse`: a milestone lists its work
 --    • a backlog split into a section per open milestone
 --    • a board with a lane per milestone
 --    • a computed field counting other work items
@@ -51,8 +52,17 @@ return h.project {
 
   fields = {
     assignee = f.assignee { types = WORK },
-    milestone = f.work_item { label = "Milestone", to = { "milestone" }, types = WORK, choices = { status = "open" } },
     due = f.date { label = "Due", types = { "milestone" } },
+
+    -- work ⇄ its milestone · change either one and both change
+    milestone = f.work_item {
+      label = "Milestone",
+      to = { "milestone" },
+      types = WORK,
+      choices = { status = "open" },
+      inverse = "work",
+    },
+    work = f.work_item { label = "Work", multiple = true },
 
     -- how much of a milestone's work is done, 0–1
     progress = f.computed {
