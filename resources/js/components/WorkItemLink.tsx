@@ -17,15 +17,16 @@ interface Preview {
 
 interface Previewed {
     item: Pick<WorkItemRef, 'key' | 'title'>;
-    /** Opens beside it, not under the pointer, so what's below it stays in view. */
-    beside?: boolean;
 }
+
+// The height of the pointer's arrow, which the card opens below.
+const cursor = 16;
 
 const card = createHoverCardController<Previewed>();
 
 /** A row or card that shows a work item, as `render`. Resting the pointer on it previews the work item. */
-export function WorkItemPreview({ item, beside, ...props }: ComponentProps<typeof HoverCardTrigger> & Previewed) {
-    return <HoverCardTrigger data-preview="row" {...props} controller={card} payload={{ item, beside }} />;
+export function WorkItemPreview({ item, ...props }: ComponentProps<typeof HoverCardTrigger> & Previewed) {
+    return <HoverCardTrigger data-preview="row" {...props} controller={card} payload={{ item }} />;
 }
 
 /** A link to a work item by key. Pausing on it, or keyboard focus, previews the work item. */
@@ -53,7 +54,7 @@ export function WorkItemCard() {
     const [delay, setDelay] = useState(400);
     const [shown, setShown] = useState<Previewed & { anchor: { getBoundingClientRect: () => DOMRect } }>();
     const [loaded, setLoaded] = useState<Preview | null>(null);
-    const pointer = useRef({ x: 0, movedAt: 0 });
+    const pointer = useRef({ x: 0, y: 0, movedAt: 0 });
     const usedAt = useRef(0);
 
     useEffect(() => {
@@ -78,7 +79,7 @@ export function WorkItemCard() {
             card.close();
         });
         on('pointermove', (e) => {
-            pointer.current = { x: e.clientX, movedAt: e.timeStamp };
+            pointer.current = { x: e.clientX, y: e.clientY, movedAt: e.timeStamp };
         });
         on('pointerover', (e) => {
             const over = (e.target as Element).closest<HTMLElement>('[data-preview]');
@@ -126,19 +127,19 @@ export function WorkItemCard() {
                     return;
                 }
                 const next = card.getPayload()!;
-                // Under the pointer, since a row is wide.
-                const x = pointer.current.x - trigger.getBoundingClientRect().left;
+                // At the pointer, over part of the work item, and along with it when it scrolls.
+                const from = trigger.getBoundingClientRect();
+                const { x, y } = pointer.current;
                 const spot = () => {
                     const box = trigger.getBoundingClientRect();
-                    return new DOMRect(box.left + x, box.top, 0, box.height);
+                    return new DOMRect(box.left + x - from.left, box.top + y - from.top, 0, cursor);
                 };
-                const atTrigger = next.beside || details.reason === 'trigger-focus';
-                setShown({ ...next, anchor: atTrigger ? trigger : { getBoundingClientRect: spot } });
+                const focused = details.reason === 'trigger-focus';
+                setShown({ ...next, anchor: focused ? trigger : { getBoundingClientRect: spot } });
                 load(next.item.key);
             }}
         >
             <HoverCardContent
-                side={shown?.beside ? 'right' : 'bottom'}
                 align="start"
                 anchor={shown?.anchor}
                 collisionPadding={16}

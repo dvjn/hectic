@@ -285,7 +285,6 @@ export function BoardView({
                                                 render={
                                                     <WorkItemPreview
                                                         item={t}
-                                                        beside
                                                         render={<Link href={`${base}/items/${t.key}`} />}
                                                     />
                                                 }
