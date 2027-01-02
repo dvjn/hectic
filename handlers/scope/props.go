@@ -98,7 +98,7 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 		}
 		for name, v := range t.Fields.V {
 			if f := p.Field(name); f != nil && (f.Kind == engine.UserKind || f.Kind == engine.WorkItemKind) {
-				ids := idsOf(v)
+				ids := IDs(v)
 				if f.Kind == engine.UserKind {
 					userIDs = append(userIDs, ids...)
 				} else {
@@ -144,7 +144,7 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 					lookup = refs
 				}
 				var list []map[string]any
-				for _, id := range idsOf(v) {
+				for _, id := range IDs(v) {
 					if x, ok := lookup[id]; ok {
 						list = append(list, x)
 					}
@@ -173,22 +173,6 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 
 func userProps(u models.User) map[string]any {
 	return map[string]any{"id": u.ID, "handle": u.Handle, "name": u.Name}
-}
-
-func idsOf(v any) []int64 {
-	switch x := v.(type) {
-	case float64:
-		return []int64{int64(x)}
-	case int64:
-		return []int64{x}
-	case []any:
-		var out []int64
-		for _, el := range x {
-			out = append(out, idsOf(el)...)
-		}
-		return out
-	}
-	return nil
 }
 
 func nonNil(s []string) []string {
