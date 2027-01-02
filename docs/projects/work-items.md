@@ -56,7 +56,7 @@ item:update({ fields = { sprint = next_sprint } }, { comment = "Carried over" })
 
 The project's work items matching the query, as a list, oldest first. See [Queries](queries.md). `opts` is optional:
 
-- `sort`: names as a view's `sort` takes them, `"-"` for descending: `{ "starts_on" }`, `{ "-priority", "key" }`. Select fields sort in their options' order; work items without a value come last either way.
+- `sort`: names as a view's [`sort`](views.md#sorting) takes them, `"-"` for descending: `{ "starts_on" }`, `{ "-priority", "key" }`. They sort the same way, and work items without a value come last either way. Computed fields can't be used here.
 - `limit`: at most this many work items.
 
 ```lua

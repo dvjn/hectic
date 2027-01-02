@@ -133,10 +133,10 @@ type ProjectConfig struct {
 // project it returns. Problems with the config are an *Error listing each
 // with its line. The app loads through Engine.Load instead.
 func Load(ctx context.Context, src string, host Backend) (*ProjectConfig, error) {
-	return load(ctx, src, host, DefaultLimits())
+	return load(ctx, src, host, DefaultLimits(), false)
 }
 
-func load(ctx context.Context, src string, host Backend, limits Limits) (*ProjectConfig, error) {
+func load(ctx context.Context, src string, host Backend, limits Limits, stored bool) (*ProjectConfig, error) {
 	l, err := compiled()
 	if err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func load(ctx context.Context, src string, host Backend, limits Limits) (*Projec
 	if err != nil {
 		return nil, err
 	}
-	project, problems := decodeProject(wire)
+	project, problems := decodeProject(wire, stored)
 	if len(problems) > 0 {
 		return nil, &Error{Problems: problems}
 	}

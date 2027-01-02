@@ -34,7 +34,7 @@ home = "board",
 | `label` | string | required | Display name. |
 | `query` | query | every work item | Which work items are in the view. See [Queries](queries.md). |
 | `show` | list of names | title only | Attributes and fields shown on each row or card. Computed fields are allowed. |
-| `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. |
+| `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. See [Sorting](#sorting). |
 | `starts` | name | none | `calendar` only. The day each work item starts on. See [Calendars](#calendars). |
 | `ends` | name | none | `calendar` only. The day each work item ends on. A calendar needs `starts`, `ends` or both. |
 | `columns` | name or list | required for `board` | See [Columns](#columns). |
@@ -66,6 +66,17 @@ plan = h.view {
 - `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
 
 Each view keeps its own order. Moving a work item in one backlog or board does not move it in another.
+
+## Sorting
+
+A list's `sort` takes attributes and fields. Work items equal by the first name are ordered by the next, and in the end by creation, oldest first. Those without a value come last, with `-` too.
+
+- `status` follows the workflow's order, and across several workflows the order of a board's [columns by status](#by-an-attribute-or-field). `type` and select fields follow the order they're listed in.
+- `f.user` fields go by the person's name. `parent` and `f.work_item` fields go by the work item's key.
+- Computed fields go by their value. Every work item in the view has it calculated, so a slow function makes a slow list.
+- `description`, `tags`, `f.list` fields, and fields with `multiple = true` can't be sorted by.
+
+[`work_items.find`](work-items.md#work_itemsfindquery-opts) sorts the same way, except that it doesn't take computed fields.
 
 ## Calendars
 

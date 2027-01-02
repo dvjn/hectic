@@ -246,13 +246,10 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	if view.Ordered() {
 		items, err = actions.FindWorkItemsInOrder(r, s.Project, query, user, view.Name)
 	} else {
-		items, err = actions.FindWorkItems(r, s.Project, query, user)
+		items, err = actions.FindWorkItemsBy(r, s.Project, query, user, engine.FindOptions{Sort: view.Sort})
 	}
 	if err != nil {
 		return nil, err
-	}
-	if view.Layout == engine.ListLayout {
-		sortWorkItems(p, items, view.Sort)
 	}
 
 	pg := &page{}
@@ -561,7 +558,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 	case "status":
 		var out []group
 		seen := map[string]bool{}
-		for _, w := range orderedWorkflows(p, view) {
+		for _, w := range p.WorkflowsOf(view.Query) {
 			for _, st := range w.Statuses {
 				if seen[st.Name] {
 					continue
@@ -826,79 +823,6 @@ func holds(stored any, id int64) bool {
 		return slices.ContainsFunc(x, func(v any) bool { return holds(v, id) })
 	}
 	return false
-}
-
-// orderedWorkflows are the workflows of the types the view's query names, or
-// every workflow, with the default first.
-func orderedWorkflows(p *engine.Project, view *engine.View) []*engine.Workflow {
-	ws := slices.Clone(p.Workflows)
-	for _, c := range view.Query {
-		if c.Key != "type" || c.Op != "in" {
-			continue
-		}
-		ws = slices.DeleteFunc(ws, func(w *engine.Workflow) bool {
-			return !slices.ContainsFunc(c.Values, func(t any) bool {
-				name, _ := t.(string)
-				f := p.WorkflowFor(name)
-				return f != nil && f.Name == w.Name
-			})
-		})
-	}
-	slices.SortStableFunc(ws, func(a, b *engine.Workflow) int {
-		return cmp.Compare(scope.B2i(b.Name == "default"), scope.B2i(a.Name == "default"))
-	})
-	return ws
-}
-
-// sortWorkItems orders a list view by its sort keys; "-" sorts descending.
-func sortWorkItems(p *engine.Project, items []models.WorkItem, keys []string) {
-	slices.SortStableFunc(items, func(a, b models.WorkItem) int {
-		for _, k := range keys {
-			desc := strings.HasPrefix(k, "-")
-			k = strings.TrimPrefix(k, "-")
-			c := compare(p, k, &a, &b)
-			if desc {
-				c = -c
-			}
-			if c != 0 {
-				return c
-			}
-		}
-		return 0
-	})
-}
-
-func compare(p *engine.Project, key string, a, b *models.WorkItem) int {
-	switch key {
-	case "key":
-		return cmp.Or(cmp.Compare(a.Prefix, b.Prefix), cmp.Compare(a.Number, b.Number))
-	case "title":
-		return cmp.Compare(a.Title, b.Title)
-	case "created_at":
-		return a.CreatedAt.Compare(b.CreatedAt)
-	case "updated_at":
-		return a.UpdatedAt.Compare(b.UpdatedAt)
-	case "status_changed_at":
-		return a.StatusChangedAt.Compare(b.StatusChangedAt)
-	}
-	f := p.Field(key)
-	if f == nil {
-		return 0
-	}
-	av, bv := a.Fields.V[key], b.Fields.V[key]
-	if av == nil || bv == nil {
-		return cmp.Compare(scope.B2i(av == nil), scope.B2i(bv == nil))
-	}
-	if f.Kind == engine.Select {
-		at := slices.IndexFunc(f.Options, func(o engine.Option) bool { return o.Name == av })
-		bt := slices.IndexFunc(f.Options, func(o engine.Option) bool { return o.Name == bv })
-		return cmp.Compare(at, bt)
-	}
-	if x, ok := av.(float64); ok {
-		y, _ := bv.(float64)
-		return cmp.Compare(x, y)
-	}
-	return cmp.Compare(fmt.Sprint(av), fmt.Sprint(bv))
 }
 
 // withoutDates is query narrowed to the work items with none of the

@@ -109,6 +109,19 @@ type FindOptions struct {
 	Limit int
 }
 
+// unsortable says why work items can't be sorted by an attribute or field the
+// project has, or is empty when they can.
+func (p *Project) unsortable(name string) string {
+	f := p.Field(name)
+	switch {
+	case name == "tags" || f != nil && (f.Kind == List || f.Multiple):
+		return fmt.Sprintf("can't sort by %s: it holds several values", name)
+	case name == "description":
+		return "can't sort by description"
+	}
+	return ""
+}
+
 // WorkItemFindOptions checks the options a function passed to work_items.find.
 func (p *Project) WorkItemFindOptions(v any) (FindOptions, error) {
 	var o FindOptions
@@ -135,6 +148,9 @@ func (p *Project) WorkItemFindOptions(v any) (FindOptions, error) {
 				f := p.Field(bare)
 				if !slices.Contains(showable, bare) && (f == nil || f.Kind == Computed) {
 					return o, fmt.Errorf("sort: no attribute or stored field named %q", bare)
+				}
+				if why := p.unsortable(bare); why != "" {
+					return o, fmt.Errorf("sort: %s", why)
 				}
 				o.Sort = append(o.Sort, name)
 			}

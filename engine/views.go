@@ -41,10 +41,16 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			o.errf("sort", "only list views are sorted; boards and backlogs keep the order people give them")
 		}
 	}
-	view.Sort = o.names("sort")
-	for _, n := range view.Sort {
-		if !isName(strings.TrimPrefix(n, "-")) {
-			o.errf("sort", "no attribute or field named %q", strings.TrimPrefix(n, "-"))
+	for _, n := range o.names("sort") {
+		name := strings.TrimPrefix(n, "-")
+		why := p.unsortable(name)
+		switch {
+		case !isName(name):
+			o.errf("sort", "no attribute or field named %q", name)
+		case why == "":
+			view.Sort = append(view.Sort, n)
+		case !d.stored:
+			o.errf("sort", "%s", why)
 		}
 	}
 	if c := o.get("columns"); c != nil {
