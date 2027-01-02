@@ -17,7 +17,7 @@ An instance with no SSO at all shows one form, email and password, with **Email 
 
 ### The First Account
 
-The first account is an instance admin. With the instance's SSO already set up, by the environment, the first visit goes to it, and whoever signs in first gets the account, even with **Create accounts** off. Without, the first visit has a form that creates it.
+The first account is an instance admin. With the instance's SSO already set up, by the environment, the first visit goes to it, and whoever signs in first gets the account, even with **Auto-provision accounts** off. Without, the first visit has a form that creates it.
 
 ### Sign-In Codes
 
@@ -78,7 +78,7 @@ The instance can sign people in through its own OpenID Connect provider. An inst
 
 - Issuer URL (`OIDC_ISSUER`), client ID (`OIDC_CLIENT_ID`) and client secret (`OIDC_CLIENT_SECRET`). SSO is on once all three are set, unless switched off. The secret is stored encrypted and never shown again.
 - Redirect URI: `APP_URL` followed by `/auth/oidc/callback`, unless `OIDC_REDIRECT_URI` sets another. Register it with the provider.
-- Create accounts (`OIDC_AUTO_PROVISION`): someone the provider signs in gets an account, if no account uses their email. Turn it on only for a provider that lets in just the people you intend.
+- Auto-provision accounts (`OIDC_AUTO_PROVISION`): someone the provider signs in gets an account, if no account uses their email. Turn it on only for a provider that lets in just the people you intend.
 - SSO (`OIDC_ENABLED`): the switch above the provider's settings, on by default. Switched off and saved, the instance signs in as if it had no provider, and keeps the other settings.
 - Domains (`OIDC_DOMAINS`, separated by commas): the email domains the provider signs in. With none, that is every email not on a workspace's verified domain. With some, an email on another domain goes straight to the password step, and the provider creates no account for it. A workspace's verified domain always goes to that workspace's provider.
 
