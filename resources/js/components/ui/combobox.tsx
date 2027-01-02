@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Plus, Search as SearchIcon, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
     Combobox,
     ComboboxChip,
@@ -221,6 +221,7 @@ export function PickerButton({
     value,
     onChange,
     search,
+    defaultOpen = false,
 }: {
     text: ReactNode;
     label: string;
@@ -228,14 +229,28 @@ export function PickerButton({
     value: string[];
     onChange: (value: string[]) => void;
     search?: Search;
+    /** Opens as it mounts. */
+    defaultOpen?: boolean;
 }) {
     const [button, setButton] = useState<HTMLButtonElement | null>(null);
     const [query, setQuery] = useState('');
+    const [open, setOpen] = useState(false);
+    const toggle = (next: boolean) => {
+        setOpen(next);
+        if (!next) return;
+        setQuery('');
+        if (search?.query === '') search.reload();
+        else search?.setQuery('');
+    };
+    useEffect(() => {
+        if (defaultOpen) toggle(true);
+    }, []);
     const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
     return (
         <Combobox
             multiple
             presentation="auto"
+            open={open}
             value={value}
             onValueChange={(v) => onChange((v as string[]) ?? [])}
             itemToLabel={labelOf}
@@ -244,18 +259,14 @@ export function PickerButton({
             status={search?.status}
             onQueryChange={(q, details) => {
                 setQuery(q);
-                if (search && details.reason === 'input-change') search.setQuery(q, { composing: details.composing });
+                // Choosing one empties the input, so the list starts over too.
+                if (open) search?.setQuery(q, { composing: details.composing });
             }}
-            onOpenChange={(open) => {
-                if (!open) return;
-                setQuery('');
-                if (search?.query === '') search.reload();
-                else search?.setQuery('');
-            }}
+            onOpenChange={toggle}
             onOpenChangeComplete={(open) => !open && button?.focus()}
         >
             <ComboboxTrigger ref={setButton} className={`${buttonClass()} flex-none`}>
-                {text}
+                <span className="max-w-72 truncate">{text}</span>
                 <ChevronDown size={14} aria-hidden="true" className="text-mute" />
             </ComboboxTrigger>
             <ComboboxContent

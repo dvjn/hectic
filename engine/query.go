@@ -12,7 +12,7 @@ import (
 type Query []Cond
 
 // Cond is one condition. With Op "in", the value matches any of Values,
-// which may include None and Me. The comparisons ("ne", "lt", "lte", "gt",
+// which may include None, Me and a Range. The comparisons ("ne", "lt", "lte", "gt",
 // "gte") hold their operand in Values[0]. "where" is a query on the linked
 // work item, in Sub.
 type Cond struct {
@@ -26,6 +26,14 @@ type Cond struct {
 // case: a search typed into a view or a picker, which no config writes.
 func Contains(text string) Cond {
 	return Cond{Op: "contains", Values: []any{text}}
+}
+
+// A Range matches the values from From to To, both included, with at most one
+// of them nil for an open end. It's a value a view's filter bar narrows by,
+// which no config writes.
+type Range struct {
+	From any
+	To   any
 }
 
 type valueKind int

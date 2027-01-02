@@ -173,6 +173,27 @@ func ProjectTags(ctx context.Context, project *models.Project) ([]string, error)
 	return db.Select[string](ctx, "select distinct jsonb_array_elements_text(tags) as tag from work_items where project_id = ? order by tag", project.ID)
 }
 
+// SearchHeldTexts are the texts the project's work items hold in key, `tags` or a
+// list field, that contain text, in order, cut at limit.
+func SearchHeldTexts(ctx context.Context, project *models.Project, key, text string, limit int) ([]string, error) {
+	cfg, err := LoadedConfig(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	col, err := columnFor(cfg.Project, key)
+	if err != nil {
+		return nil, err
+	}
+	if !col.multi || col.kind != "text" {
+		return nil, fmt.Errorf("%s: doesn't hold a list of texts", key)
+	}
+	// A field that was of another kind may still hold a value that's no list.
+	list := "case when jsonb_typeof(" + col.expr + ") = 'array' then " + col.expr + " end"
+	return db.Select[string](ctx, "select distinct held from work_items, jsonb_array_elements_text("+list+") as held"+
+		" where project_id = ? and held ilike ? order by held limit ?",
+		slices.Concat(col.args, col.args, []any{project.ID, containing(text), limit})...)
+}
+
 // sortExpr is what a sort key orders by: select options in their declared
 // order, everything else by its value.
 func sortExpr(p *engine.Project, key string) (string, []any, error) {
@@ -255,7 +276,7 @@ type column struct {
 func condition(ctx context.Context, project *models.Project, resolve func(string) (column, error), c engine.Cond, viewer *models.User) (string, []any, error) {
 	if c.Op == "contains" {
 		text, _ := c.Values[0].(string)
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
+		like := containing(text)
 		return "(title ilike ? or prefix || '-' || number ilike ?)", []any{like, like}, nil
 	}
 	col, err := resolve(c.Key)
@@ -303,6 +324,11 @@ func condition(ctx context.Context, project *models.Project, resolve func(string
 	return "", nil, fmt.Errorf("%s: unknown operator %s", c.Key, c.Op)
 }
 
+// containing is the ilike pattern of what contains text.
+func containing(text string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
+}
+
 // noValue stands for q.none once a query value is turned into SQL.
 type noValue struct{}
 
@@ -312,6 +338,19 @@ func (col column) equals(v any) (string, []any) {
 			return "coalesce(jsonb_array_length(" + col.expr + "), 0) = 0", col.args
 		}
 		return col.expr + " is null", col.args
+	}
+	if r, ok := v.(engine.Range); ok {
+		var parts []string
+		var args []any
+		if r.From != nil {
+			parts = append(parts, col.expr+" >= ?")
+			args = append(append(args, col.args...), r.From)
+		}
+		if r.To != nil {
+			parts = append(parts, col.expr+" <= ?")
+			args = append(append(args, col.args...), r.To)
+		}
+		return strings.Join(parts, " and "), args
 	}
 	if col.multi {
 		list, _ := json.Marshal([]any{v})
@@ -376,6 +415,17 @@ func sqlValue(ctx context.Context, project *models.Project, col column, v any, v
 		return viewer.ID, nil
 	case engine.Relative:
 		return sqlValue(ctx, project, col, x.At(date.Now(ctx)), viewer)
+	case engine.Range:
+		for _, end := range []*any{&x.From, &x.To} {
+			if *end == nil {
+				continue
+			}
+			var err error
+			if *end, err = sqlValue(ctx, project, col, *end, viewer); err != nil {
+				return nil, err
+			}
+		}
+		return x, nil
 	case engine.User:
 		return x.ID, nil
 	case engine.WorkItemRef:
@@ -433,4 +483,32 @@ func FindWorkItemByKey(ctx context.Context, project *models.Project, key string)
 		return models.WorkItem{}, sql.ErrNoRows
 	}
 	return model.Query[models.WorkItem]().WhereEq("project_id", project.ID).WhereEq("prefix", prefix).WhereEq("number", n).First(ctx)
+}
+
+// FindWorkItemsByKey are the project's work items with these keys, by key. A
+// key that names none is left out.
+func FindWorkItemsByKey(ctx context.Context, project *models.Project, keys []string) (map[string]models.WorkItem, error) {
+	var pairs []string
+	var args []any
+	for _, key := range keys {
+		if prefix, n, ok := ParseKey(key); ok {
+			pairs = append(pairs, "(?, ?::bigint)")
+			args = append(args, prefix, n)
+		}
+	}
+	out := map[string]models.WorkItem{}
+	if len(pairs) == 0 {
+		return out, nil
+	}
+	found, err := model.Query[models.WorkItem]().
+		WhereEq("project_id", project.ID).
+		WhereRaw("(prefix, number) in ("+strings.Join(pairs, ", ")+")", args...).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range found {
+		out[t.Key()] = t
+	}
+	return out, nil
 }
