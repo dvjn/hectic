@@ -86,6 +86,12 @@ func share(r *web.Request) (inertia.Props, error) {
 			s, err := actions.LoadPasswordsSwitch(ctx)
 			return s.On, err
 		})
+		props["signIn"] = inertia.Lazy(func(ctx context.Context) (bool, error) {
+			if s, err := actions.LoadPasswordsSwitch(ctx); err != nil || s.On {
+				return s.On, err
+			}
+			return actions.OffersSSO(ctx, user.ID)
+		})
 	}
 	return props, nil
 }

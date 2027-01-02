@@ -44,6 +44,16 @@ The code goes in at the address printed with it, which works even while codes by
 - While the install's SSO is off, codes go out by email again, so there's always a way in.
 - If the provider breaks, `hectic users:code` prints a code that signs in.
 
+### Connecting SSO to an Account
+
+**Account → Sign-In** holds a person's password and the SSO connected to their account. An account with no password, such as one SSO created, sets its first one there.
+
+**Connect** goes to a provider and connects whoever signs in there, even with another email: the install's provider, or that of a workspace they belong to. From then on that sign-in opens this account. It never makes an account or joins a workspace, and it's refused when another account already uses the sign-in. Connecting a workspace's provider also counts as signing in through it, for **Require SSO**. Whoever runs a provider can sign in to the accounts connected to it, so connect only ones you trust.
+
+**Disconnect** stops a sign-in from opening the account, unless nothing else would: a password while passwords are on, codes by email, or other connected SSO that the sign-in page offers for the account's email. SSO whose provider is gone is listed by its issuer URL, and can be disconnected too. Signing in through a provider again reconnects an account whose email it gives, as on the first sign-in.
+
+An account with a password confirms it before either, while passwords are on.
+
 ## Instance Admins
 
 Instance admins manage the install's accounts under **Admin → Users**: create one, which shows a generated password once, reset a password, suspend or restore an account, and make others admins. Only instance admins create accounts. From a shell, the same is:

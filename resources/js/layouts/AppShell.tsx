@@ -201,7 +201,7 @@ export function AppShell({
                         className="flex h-control flex-none items-stretch overflow-x-auto border-b border-line px-2 [scrollbar-width:none]"
                     >
                         {section.links
-                            .filter((l) => !l.passwords || page.props.passwords !== false)
+                            .filter((l) => !l.signIn || page.props.signIn !== false)
                             .map((l) => (
                                 <Link
                                     key={l.href}
