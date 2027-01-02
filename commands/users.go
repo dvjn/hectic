@@ -70,7 +70,7 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		return nil
 	}
 	if password == "" {
-		c.Line("It signs in with codes sent by email; users:code prints one.")
+		c.Line("It signs in with an OTP sent by email; users:otp prints one.")
 		return nil
 	}
 	c.Line(password)
@@ -105,7 +105,7 @@ func (*ResetPassword) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 	if !passwords.On {
-		return errors.New("passwords are off on this instance; users:code prints a sign-in code")
+		return errors.New("passwords are off on this instance; users:otp prints an OTP")
 	}
 	password := rand.Text()
 	hashed, err := hash.Make(ctx, password)
@@ -125,9 +125,13 @@ func (*ResetPassword) Run(ctx context.Context, c *console.Console) error {
 // send email, or a way in when it can't.
 type SignInCode struct{}
 
-func (*SignInCode) Name() string { return "users:code" }
+func (*SignInCode) Name() string { return "users:otp" }
+
+// Aliases has the name it was first released with.
+func (*SignInCode) Aliases() []string { return []string{"users:code"} }
+
 func (*SignInCode) Description() string {
-	return "Print a sign-in code for an account, which works once for 10 minutes"
+	return "Print an OTP for an account, which works once for 10 minutes"
 }
 
 func (*SignInCode) Arguments() []laravel.Argument {
@@ -147,8 +151,8 @@ func (*SignInCode) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	c.Successf("Sign-in code for %s:", email)
+	c.Successf("OTP for %s:", email)
 	c.Line(code)
-	c.Line("Enter it at " + config.From(ctx).App.URL + "/login/code?email=" + url.QueryEscape(email))
+	c.Line("Enter it at " + config.From(ctx).App.URL + "/login/otp?email=" + url.QueryEscape(email))
 	return nil
 }

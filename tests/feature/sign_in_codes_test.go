@@ -38,12 +38,12 @@ func TestSigningInWithACode(t *testing.T) {
 	emails := mailtest.New(client)
 	user := withPassword(t, client, "correct horse")
 
-	client.Post("/login/code", url.Values{"email": {user.Email}}).AssertRedirect("/login")
+	client.Post("/login/otp", url.Values{"email": {user.Email}}).AssertRedirect("/login")
 	client.Get("/login").AssertProp("methods.step", "code").AssertProp("methods.email", user.Email)
 	code := sentCode(t, emails, user.Email)
 
 	client.Post("/login", url.Values{"email": {user.Email}, "code": {"000000x"}}).
-		AssertInvalidMessage("code", "Wrong or expired code.").AssertGuest()
+		AssertInvalidMessage("code", "Wrong or expired OTP.").AssertGuest()
 	client.Post("/login", url.Values{"email": {user.Email}, "code": {code}}).
 		AssertRedirect("/").AssertAuthenticatedAs(&user)
 	client.Post("/logout", nil)
@@ -56,7 +56,7 @@ func TestACodeToNoAccountSendsNothingAndLooksTheSame(t *testing.T) {
 	client := tests.New(t, noSSO)
 	emails := mailtest.New(client)
 
-	client.Post("/login/code", url.Values{"email": {unknown}}).AssertRedirect("/login")
+	client.Post("/login/otp", url.Values{"email": {unknown}}).AssertRedirect("/login")
 	client.Get("/login").AssertProp("methods.step", "code")
 	emails.AssertNothingSent()
 }
@@ -68,7 +68,7 @@ func TestACodeIsQueuedForAnyEmail(t *testing.T) {
 	user := client.Create(factories.User)
 
 	for _, email := range []string{user.Email, unknown} {
-		client.Post("/login/code", url.Values{"email": {email}}).AssertRedirect("/login")
+		client.Post("/login/otp", url.Values{"email": {email}}).AssertRedirect("/login")
 		queued.AssertPushed(func(job queuetest.Job[jobs.SendSignInCode]) bool { return job.Job.Email == email })
 	}
 	emails.AssertNothingSent()
@@ -79,7 +79,7 @@ func TestACodeStopsAfterFiveWrongTries(t *testing.T) {
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
 
-	client.Post("/login/code", url.Values{"email": {user.Email}})
+	client.Post("/login/otp", url.Values{"email": {user.Email}})
 	code := sentCode(t, emails, user.Email)
 	for range 4 {
 		client.Post("/login", url.Values{"email": {user.Email}, "code": {"bad"}}).AssertInvalid("code")
@@ -95,9 +95,9 @@ func TestCodesAreThrottled(t *testing.T) {
 	user := client.Create(factories.User)
 
 	for range 3 {
-		client.Post("/login/code", url.Values{"email": {user.Email}}).AssertRedirect("/login")
+		client.Post("/login/otp", url.Values{"email": {user.Email}}).AssertRedirect("/login")
 	}
-	client.Post("/login/code", url.Values{"email": {user.Email}}).AssertInvalid("email")
+	client.Post("/login/otp", url.Values{"email": {user.Email}}).AssertInvalid("email")
 	emails.AssertSentTimes[mails.SignInCode](3)
 }
 
@@ -181,6 +181,6 @@ func TestTheEnvironmentLocksEveryWayToSignIn(t *testing.T) {
 		laraveltest.Env(map[string]string{"OIDC_DOMAINS": "example.test", "OIDC_ENABLED": "true"}))
 	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
 	client.ActingAs(&admin).Get("/admin/sign-in").
-		AssertProp("codes.locked", "EMAIL_CODES_ENABLED").AssertProp("sso.read_only", true)
+		AssertProp("codes.locked", "EMAIL_OTP_ENABLED").AssertProp("sso.read_only", true)
 	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"true"}, "codes": {"true"}}).AssertForbidden()
 }

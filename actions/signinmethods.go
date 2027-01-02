@@ -21,8 +21,8 @@ type SignInSwitch struct {
 }
 
 const (
-	passwordsSetting  = "passwords.enabled"
-	emailCodesSetting = "email_codes.enabled"
+	passwordsSetting = "passwords.enabled"
+	emailOTPSetting  = "email_otp.enabled"
 )
 
 // SignInMethods are the ways into the install, as they stand now.
@@ -52,7 +52,7 @@ func LoadSignInMethods(ctx context.Context) (SignInMethods, error) {
 	if m.Passwords, err = LoadPasswordsSwitch(ctx); err != nil {
 		return m, err
 	}
-	if m.Codes, err = loadSignInSwitch(ctx, services.From(ctx).EmailCodesEnabled, "EMAIL_CODES_ENABLED", emailCodesSetting); err != nil {
+	if m.Codes, err = loadSignInSwitch(ctx, services.From(ctx).EmailOTPEnabled, "EMAIL_OTP_ENABLED", emailOTPSetting); err != nil {
 		return m, err
 	}
 	m.SSO, err = LoadInstallSSO(ctx)
@@ -101,7 +101,7 @@ func SaveSignInMethods(ctx context.Context, admin *models.User, passwords, codes
 		return on
 	}
 	passwords = set(m.Passwords, passwordsSetting, passwords)
-	codes = set(m.Codes, emailCodesSetting, codes)
+	codes = set(m.Codes, emailOTPSetting, codes)
 	if len(rows) > 0 && !passwords && !codes {
 		if !m.SSO.Enabled() {
 			return invalid("codes", "Keep one way to sign in on.")

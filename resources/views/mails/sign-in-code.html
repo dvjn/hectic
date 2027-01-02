@@ -2,7 +2,7 @@
 
 {{define "content"}}
 <p>Hi {{.Name}},</p>
-<p>Your sign-in code is:</p>
+<p>Your OTP is:</p>
 {{template "mail::panel" (render "code" .)}}
 <p>It expires in 10 minutes. If you didn't ask for it, ignore this email.</p>
 {{end}}

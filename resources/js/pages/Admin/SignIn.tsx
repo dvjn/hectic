@@ -113,15 +113,15 @@ function Ways({ passwords, codes, sso, fallback, mailer, readOnly }: Props & { r
                 onChange={(on) => form.setData('passwords', on)}
             />
             <Switch
-                label="Email codes"
+                label="Email OTP"
                 hint={codes.locked && <SetBy variable={codes.locked} />}
                 disabled={codes.locked !== ''}
                 checked={form.data.codes}
                 onChange={(on) => form.setData('codes', on)}
             />
-            {fallback && <Warning>SSO is off, so email codes still work.</Warning>}
+            {fallback && <Warning>SSO is off, so email OTP still works.</Warning>}
             {mailer === 'log' && (form.data.codes || fallback) && (
-                <Warning>Email hasn’t been set up, so codes will only be logged.</Warning>
+                <Warning>Email hasn’t been set up, so OTPs will only be logged.</Warning>
             )}
             <Switch
                 label="SSO"

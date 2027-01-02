@@ -15,7 +15,7 @@ import (
 	"app/tests"
 )
 
-var onlySSO = laraveltest.Env(map[string]string{"PASSWORDS_ENABLED": "false", "EMAIL_CODES_ENABLED": "false"})
+var onlySSO = laraveltest.Env(map[string]string{"PASSWORDS_ENABLED": "false", "EMAIL_OTP_ENABLED": "false"})
 
 func withEmail(client *laraveltest.Client, email string) models.User {
 	return client.Create(factories.User, func(u *models.User) { u.Email = email })
@@ -29,7 +29,7 @@ func TestWithOnlySSOTheSignInPageGoesStraightToIt(t *testing.T) {
 
 	client.Get("/login").AssertProp("sso", "/auth/oidc").AssertProp("setup", false).
 		AssertProp("codes", false).AssertProp("passwords", false)
-	client.Post("/login/code", url.Values{"email": {user.Email}}).AssertInvalid("email")
+	client.Post("/login/otp", url.Values{"email": {user.Email}}).AssertInvalid("email")
 	emails.AssertNothingSent()
 
 	client.Get(signInAtProvider(t, client, issuer, "priya")).AssertRedirect("/").AssertAuthenticatedAs(&user)
@@ -43,7 +43,7 @@ func TestWithOnlySSOACodeFromTheConsoleStillSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Get("/login/code?email=" + url.QueryEscape(user.Email)).AssertRedirect("/login")
+	client.Get("/login/otp?email=" + url.QueryEscape(user.Email)).AssertRedirect("/login")
 	client.Get("/login").AssertProp("methods.step", "code").AssertProp("methods.email", user.Email)
 	client.Post("/login", url.Values{"email": {user.Email}, "code": {code}}).AssertAuthenticatedAs(&user)
 }
@@ -115,7 +115,7 @@ func TestEmailCodesTurnOffWithPasswordsOn(t *testing.T) {
 	client.Post("/logout", nil)
 
 	client.Get("/login").AssertProp("passwords", true).AssertProp("codes", false)
-	client.Post("/login/code", url.Values{"email": {admin.Email}}).AssertInvalid("email")
+	client.Post("/login/otp", url.Values{"email": {admin.Email}}).AssertInvalid("email")
 }
 
 func TestTheFirstAccountComesFromSSOWhenItsSetUp(t *testing.T) {
