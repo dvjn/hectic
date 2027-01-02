@@ -11,6 +11,7 @@ Sprints, Shape Up cycles and cool-downs, releases and milestones are work items 
 | Upcoming, running, over | A workflow: its statuses and transitions, with `ask`, `requires` and guards. |
 | Starting and ending on its dates | `h.timed`, below. |
 | Work planned into it | A work item field pointing at the type: `f.work_item { to = { "sprint" } }`. |
+| A list of that work on its page | The field's `inverse`. See [Fields](fields.md#fwork_item). |
 | Rules such as "one at a time" | Hooks and guards. |
 | A board of the running one | A view query through the work item field: `{ sprint = { status = "active" } }`. |
 | A backlog per sprint | A view split into sections by the work item field. See [Views](views.md#sections). |
@@ -24,7 +25,8 @@ types = {
 },
 
 fields = {
-  sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = { "story" } },
+  sprint = f.work_item { label = "Sprint", to = { "sprint" }, types = { "story" }, inverse = "stories" },
+  stories = f.work_item { label = "Stories", multiple = true },
   starts_on = f.date { label = "Starts", types = { "sprint" }, required = true },
   ends_on = f.date { label = "Ends", types = { "sprint" }, required = true },
   goal = f.text { label = "Goal", types = { "sprint" } },

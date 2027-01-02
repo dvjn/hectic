@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 	"app/actions"
 	"app/database/factories"
+	"app/examples"
 	"app/models"
 	"app/tests"
 )
@@ -68,6 +70,12 @@ type pairs struct {
 
 func newPairs(t *testing.T) pairs {
 	t.Helper()
+	return pairsIn(t, inverseConfig)
+}
+
+// pairsIn is a project with the given config.
+func pairsIn(t *testing.T, config string) pairs {
+	t.Helper()
 	client := tests.New(t)
 	ctx := client.Context()
 	user := client.Create(factories.User)
@@ -75,11 +83,11 @@ func newPairs(t *testing.T) pairs {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := actions.CreateProject(ctx, workspace, &user, inverseConfig)
+	project, err := actions.CreateProject(ctx, workspace, &user, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pairs{paged{kanban{client: client, project: project, user: &user}, "/w/" + workspace.Slug + "/APP"}, t}
+	return pairs{paged{kanban{client: client, project: project, user: &user}, "/w/" + workspace.Slug + "/" + project.Key}, t}
 }
 
 func (p pairs) add(typ, title string, fields map[string]any) *models.WorkItem {
@@ -262,4 +270,28 @@ func TestAddingAndRemovingLinksOnAPage(t *testing.T) {
 	p.must(actions.AddMember(p.client.Context(), &workspace, viewer.ID, models.Member))
 	client.PutJSON(p.base+"/members/"+id(viewer), map[string]any{"role": "viewer"}).AssertValid()
 	p.client.ActingAs(&viewer).PostJSON(url(a)+"/links", map[string]any{"field": "blocks", "item": b.ID}).AssertForbidden()
+}
+
+func TestTheScrumExamplesSprintsListTheirWork(t *testing.T) {
+	source, _ := fs.ReadFile(examples.Configs, "scrum.lua")
+	p := pairsIn(t, string(source))
+	first := p.add("sprint", "", map[string]any{"starts_on": "2027-01-04", "ends_on": "2027-01-15", "goal": "Ship"})
+	story := p.add("story", "story", map[string]any{"points": 3})
+	p.must(p.set(story, "sprint", first.ID))
+	p.holds(first, "work", "story")
+	p.client.ActingAs(p.user).Get(p.base+"/items/SPRINT-1").AssertOK().
+		AssertProp("links.0.field", "work").
+		AssertProp("links.0.items.0.key", "MOBILE-1")
+
+	bug := p.add("bug", "bug", nil)
+	p.refused(p.set(first, "work", []any{story.ID, bug.ID}), "Estimate before planning into a sprint")
+
+	ctx := p.client.Context()
+	for _, to := range []string{"active", "done"} {
+		p.must(actions.TransitionWorkItem(ctx, p.project, p.user, first, actions.Move{To: to}))
+	}
+	next, err := model.Query[models.WorkItem]().WhereEq("title", "Sprint 2").First(ctx)
+	p.must(err)
+	p.holds(first, "work", "")
+	p.holds(&next, "work", "story")
 }
