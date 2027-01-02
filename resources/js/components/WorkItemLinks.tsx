@@ -4,7 +4,8 @@ import { useState } from 'react';
 
 import { useCan } from '@/components/access';
 import { refOptions } from '@/components/FieldInput';
-import { fieldsFor } from '@/components/schema';
+import { type IconSource, Named } from '@/components/Icon';
+import { fieldIcon, fieldsFor } from '@/components/schema';
 import { Button, IconButton } from '@/components/ui/button';
 import { Picker } from '@/components/ui/combobox';
 import { Field } from '@/components/ui/field';
@@ -56,11 +57,12 @@ export function Links({
                     </Button>
                 )}
             </div>
-            {adding && <AddLink fields={fields} url={url} onClose={() => setAdding(false)} />}
+            {adding && <AddLink schema={schema} fields={fields} url={url} onClose={() => setAdding(false)} />}
             {links.map((l) => (
                 <LinkList
                     key={l.field}
                     label={schema.fields.find((f) => f.name === l.field)?.label ?? l.field}
+                    icon={fieldIcon(schema, l.field)}
                     schema={schema}
                     items={l.items}
                     base={base}
@@ -73,12 +75,14 @@ export function Links({
 
 function LinkList({
     label,
+    icon,
     schema,
     items,
     base,
     url,
 }: {
     label: string;
+    icon?: IconSource;
     schema: Schema;
     items: WorkItemRow[];
     base: string;
@@ -93,7 +97,9 @@ function LinkList({
         });
     return (
         <section className="flex flex-col pt-2">
-            <h3 className="text-mute">{label}</h3>
+            <h3 className="text-mute">
+                <Named icon={icon}>{label}</Named>
+            </h3>
             <WorkItemRows
                 label={label}
                 schema={schema}
@@ -118,7 +124,17 @@ function LinkList({
     );
 }
 
-function AddLink({ fields, url, onClose }: { fields: SchemaField[]; url: string; onClose: () => void }) {
+function AddLink({
+    schema,
+    fields,
+    url,
+    onClose,
+}: {
+    schema: Schema;
+    fields: SchemaField[];
+    url: string;
+    onClose: () => void;
+}) {
     const form = useForm({ field: fields[0].name, item: null as number | null });
     const errors = form.errors as Record<string, string>;
     const search = useWorkItemSearch(`field:${form.data.field}`);
@@ -141,7 +157,7 @@ function AddLink({ fields, url, onClose }: { fields: SchemaField[]; url: string;
                 <div className="w-full md:w-48">
                     <Field label="Link">
                         <Select
-                            options={fields.map((f) => ({ value: f.name, label: f.label }))}
+                            options={fields.map((f) => ({ value: f.name, label: f.label, icon: f.icon }))}
                             value={form.data.field}
                             onChange={(v) => {
                                 if (!v) return;
@@ -157,6 +173,7 @@ function AddLink({ fields, url, onClose }: { fields: SchemaField[]; url: string;
             <div className="min-w-0 flex-1 max-md:basis-full">
                 <Field
                     label={fields.length > 1 ? 'Work item' : fields[0].label}
+                    icon={fields.length > 1 ? undefined : fieldIcon(schema, fields[0].name)}
                     error={errors[`fields.${form.data.field}`] ?? errors.change}
                 >
                     <Picker

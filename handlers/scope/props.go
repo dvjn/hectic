@@ -23,12 +23,12 @@ func Schema(p *engine.Project) map[string]any {
 	for i, w := range p.Workflows {
 		statuses := make([]map[string]any, len(w.Statuses))
 		for j, s := range w.Statuses {
-			statuses[j] = map[string]any{"name": s.Name, "label": s.Label}
+			statuses[j] = map[string]any{"name": s.Name, "label": s.Label, "icon": s.Icon}
 		}
 		transitions := make([]map[string]any, len(w.Transitions))
 		for j, t := range w.Transitions {
 			transitions[j] = map[string]any{
-				"name": t.Name, "label": t.Label, "from": orAll(t.From), "to": orAll(t.To),
+				"name": t.Name, "label": t.Label, "icon": t.Icon, "from": orAll(t.From), "to": orAll(t.To),
 				"ask": nonNil(t.Ask), "requires": nonNil(t.Requires),
 			}
 		}
@@ -52,10 +52,10 @@ func fieldProps(list []*engine.Field) []map[string]any {
 func fieldProp(f *engine.Field) map[string]any {
 	options := make([]map[string]any, len(f.Options))
 	for j, o := range f.Options {
-		options[j] = map[string]any{"name": o.Name, "label": o.Label}
+		options[j] = map[string]any{"name": o.Name, "label": o.Label, "icon": o.Icon}
 	}
 	return map[string]any{
-		"name": f.Name, "label": f.Label, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
+		"name": f.Name, "label": f.Label, "icon": f.Icon, "kind": f.Kind, "types": orAll(f.Types), "statuses": orAll(f.Statuses), "required": f.Required,
 		"multiline": f.Multiline, "options": options, "multiple": f.Multiple,
 		"min": f.Min, "max": f.Max, "integer": f.Integer, "to": orAll(f.To), "inverse": f.Inverse,
 	}
@@ -64,7 +64,7 @@ func fieldProp(f *engine.Field) map[string]any {
 func commandProps(list []*engine.Command) []map[string]any {
 	out := make([]map[string]any, len(list))
 	for i, c := range list {
-		cmd := map[string]any{"name": c.Name, "description": c.Description, "types": orAll(c.Types), "input": nil}
+		cmd := map[string]any{"name": c.Name, "icon": c.Icon, "description": c.Description, "types": orAll(c.Types), "input": nil}
 		if c.Input != nil {
 			cmd["input"] = fieldProp(c.Input)
 		}

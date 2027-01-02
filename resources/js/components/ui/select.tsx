@@ -7,11 +7,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@ui-sdk/react/select';
+import { Icon, IconColumn } from '@/components/Icon';
 import { control, fade, item, popup } from './styles';
 
 export interface Option {
     value: string;
     label: string;
+    /** The name of an icon the config gives it. */
+    icon?: string;
     // Options with a group are listed under its name, in the order given.
     group?: string;
 }
@@ -35,6 +38,7 @@ export function Select({
     className?: string;
 }) {
     const items = clearable ? [{ value: '', label: placeholder }, ...options] : options;
+    const lead = items.some((o) => o.icon);
     return (
         <BaseSelect
             items={items}
@@ -46,7 +50,10 @@ export function Select({
                 aria-label={label}
                 className={`${control} flex cursor-pointer items-center justify-between gap-2 text-left data-open:border-accent data-placeholder:text-mute ${className}`}
             >
-                <SelectValue className="truncate" />
+                <span className="flex min-w-0 items-center gap-2">
+                    <Icon icon={options.find((o) => o.value === value)?.icon} className="text-mute" />
+                    <SelectValue className="truncate" />
+                </span>
                 <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />
             </SelectTrigger>
             <SelectContent
@@ -55,6 +62,7 @@ export function Select({
             >
                 {items.map((o) => (
                     <SelectItem key={o.value} value={o.value} className={item}>
+                        {lead && <IconColumn icon={o.icon} />}
                         <span className="flex-1 truncate">{o.label}</span>
                         <SelectItemIndicator className="text-accent-text">
                             <Check size={14} aria-hidden="true" />

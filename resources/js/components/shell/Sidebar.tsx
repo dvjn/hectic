@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Ellipsis, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
+import { IconColumn } from '@/components/Icon';
 import { mod } from '@/components/keys';
 import { lastView } from '@/components/lastView';
 import { IconButton, Kbd } from '@/components/ui/button';
@@ -30,6 +31,9 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
     const [dialog, setDialog] = useState<'workspace' | 'project' | null>(null);
     const base = workspace ? `/w/${workspace.slug}` : '';
     const level = section?.at;
+    // Names line up after the icons once any project has one, and what's under a
+    // name moves along with it.
+    const icons = projects.some((p) => p.icon);
     return (
         <aside className={`chrome flex w-64 flex-none flex-col border-r border-line ${className}`}>
             <Switchers level={level} onNewWorkspace={() => setDialog('workspace')} />
@@ -69,6 +73,7 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                             ? views.map((v, i) => ({
                                   href: `${home}/views/${v.name}`,
                                   label: v.label,
+                                  icon: v.icon,
                                   hint: i < 9 ? String(i + 1) : '',
                                   on:
                                       !section &&
@@ -77,6 +82,7 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                                           v.name === back),
                               }))
                             : [];
+                        const lead = links.some((l) => l.icon);
                         const on = open && !section && !links.some((l) => l.on);
                         const settings =
                             workspace && open && role === 'maintainer'
@@ -93,6 +99,12 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                                         aria-current={on ? 'page' : undefined}
                                         className={`flex h-row min-w-0 flex-1 items-center gap-2 pl-4 ${settings.length > 0 ? 'pr-11 md:pr-4' : 'pr-4'} ${focusRing} ${open ? 'font-semibold' : ''} ${on || (open && level === 'project') ? here : ''}`}
                                     >
+                                        {icons && (
+                                            <IconColumn
+                                                icon={p.icon}
+                                                className={on || (open && level === 'project') ? '' : 'text-mute'}
+                                            />
+                                        )}
                                         <span className="min-w-0 flex-1 truncate">{p.name}</span>
                                         <span
                                             className={`text-meta font-normal text-mute ${settings.length > 0 ? 'md:group-hover/project:invisible md:group-has-[button:focus-visible]/project:invisible md:group-has-[button[data-open]]/project:invisible' : ''}`}
@@ -126,8 +138,9 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                                         href={l.href}
                                         aria-current={l.on ? (inItem ? 'true' : 'page') : undefined}
                                         aria-keyshortcuts={l.hint || undefined}
-                                        className={`flex h-row items-center pr-4 pl-8 hover:bg-soft ${focusRing} ${l.on ? here : away}`}
+                                        className={`flex h-row items-center gap-2 pr-4 ${icons ? (lead ? 'pl-9.5' : 'pl-13.5') : lead ? 'pl-4' : 'pl-8'} hover:bg-soft ${focusRing} ${l.on ? here : away}`}
                                     >
+                                        {lead && <IconColumn icon={l.icon} className="" />}
                                         <span className="truncate">{l.label}</span>
                                     </Link>
                                 ))}

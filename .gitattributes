@@ -4,3 +4,4 @@
 *.go diff=golang
 *.html diff=html
 *.md diff=markdown
+engine/icons.json linguist-generated

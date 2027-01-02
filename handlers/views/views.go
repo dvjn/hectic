@@ -436,6 +436,7 @@ func addComputed(r *web.Request, s *scope.Project, show []string, items []models
 // drop sets.
 type group struct {
 	Label    string         `json:"label"`
+	Icon     string         `json:"icon,omitempty"`
 	Statuses []string       `json:"statuses,omitempty"`
 	Drop     map[string]any `json:"drop"`
 	// WorkItem is the work item the group stands for, when grouped by parent or a
@@ -565,7 +566,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 				}
 				seen[st.Name] = true
 				name := st.Name
-				out = append(out, group{Label: st.Label, Statuses: []string{name}, match: func(t *models.WorkItem) bool { return t.Status == name }})
+				out = append(out, group{Label: st.Label, Icon: st.Icon, Statuses: []string{name}, match: func(t *models.WorkItem) bool { return t.Status == name }})
 			}
 		}
 		return trimStatuses(out, view, items), nil
@@ -598,7 +599,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 		var out []group
 		for _, pt := range parents {
 			id := pt.ID
-			out = append(out, group{Label: pt.Title, Drop: map[string]any{"parent_id": id}, WorkItem: rows[id],
+			out = append(out, group{Label: pt.Title, Icon: p.TypeIcon(pt.Type), Drop: map[string]any{"parent_id": id}, WorkItem: rows[id],
 				match: func(t *models.WorkItem) bool { return t.ParentID != nil && *t.ParentID == id }})
 		}
 		return append(out, group{Label: "No Parent", Drop: map[string]any{"parent_id": nil}, match: func(t *models.WorkItem) bool { return t.ParentID == nil }}), nil
@@ -615,7 +616,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 	case engine.Select:
 		for _, o := range f.Options {
 			name := o.Name
-			out = append(out, group{Label: o.Label, Drop: map[string]any{"fields": map[string]any{f.Name: name}},
+			out = append(out, group{Label: o.Label, Icon: o.Icon, Drop: map[string]any{"fields": map[string]any{f.Name: name}},
 				match: func(t *models.WorkItem) bool { return t.Fields.V[f.Name] == name }})
 		}
 	case engine.UserKind:
@@ -646,7 +647,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 			if f.Multiple {
 				drop = nil
 			}
-			out = append(out, group{Label: pt.Title, Drop: drop, WorkItem: rows[id],
+			out = append(out, group{Label: pt.Title, Icon: p.TypeIcon(pt.Type), Drop: drop, WorkItem: rows[id],
 				match: func(t *models.WorkItem) bool { return holds(t.Fields.V[f.Name], id) }})
 		}
 	default:
@@ -775,7 +776,7 @@ func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engin
 		if err != nil {
 			return nil, err
 		}
-		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: drop, match: func(t *models.WorkItem) bool {
+		out[i] = group{Label: c.Label, Icon: c.Icon, Statuses: c.Statuses, Drop: drop, match: func(t *models.WorkItem) bool {
 			at, ok := first[t.ID]
 			return ok && at == i
 		}}

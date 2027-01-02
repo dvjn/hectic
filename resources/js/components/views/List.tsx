@@ -8,7 +8,7 @@ import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema, WorkItem } from '@/types';
 
-import { Attribute, columnHead, Details, labelOf, RowLink, openRow, type Place } from './shared';
+import { Attribute, columnHead, ColumnName, Details, Key, leads, RowLink, openRow, type Place } from './shared';
 
 export function ListView({
     schema,
@@ -25,6 +25,7 @@ export function ListView({
     onMove?: (item: WorkItem, place: Place) => void;
 }) {
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
+    const lead = leads(schema, items);
     const ids = items.map((t) => String(t.id));
     // The order on screen runs ahead of the server's until its answer arrives.
     const [order, setOrder] = useState(ids);
@@ -52,8 +53,8 @@ export function ListView({
     });
     const cells = (t: WorkItem) => (
         <>
-            <WorkItemPreview item={t} render={<td />} className="pr-6 pl-4 whitespace-nowrap text-mute">
-                {t.key}
+            <WorkItemPreview item={t} render={<td />} className="pr-6 pl-4">
+                <Key schema={schema} item={t} lead={lead} />
             </WorkItemPreview>
             <WorkItemPreview item={t} render={<td />} className="pr-6 max-md:py-1 md:min-w-64">
                 <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
@@ -77,7 +78,7 @@ export function ListView({
                     <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
                         <th key={n} className={`pr-6 whitespace-nowrap max-md:hidden ${columnHead}`}>
-                            {labelOf(schema, n)}
+                            <ColumnName schema={schema} name={n} />
                         </th>
                     ))}
                 </tr>

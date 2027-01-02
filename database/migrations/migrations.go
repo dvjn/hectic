@@ -23,4 +23,5 @@ var All = []db.Migration{
 	{Name: "2026_12_22_000000_create_view_positions_table", Run: createViewPositionsTable},
 	{Name: "2027_01_01_000000_create_work_item_links_table", Run: createWorkItemLinksTable},
 	{Name: "2027_01_02_000000_drop_work_item_links_table", Run: dropWorkItemLinksTable},
+	{Name: "2027_01_03_000000_add_icon_to_projects_table", Run: addIconToProjectsTable},
 }

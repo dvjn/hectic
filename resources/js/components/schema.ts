@@ -1,3 +1,5 @@
+import { CalendarClock, CalendarPlus, CalendarSync, CircleDotDashed, CornerLeftUp, Shapes, Tag } from 'lucide-react';
+import type { IconSource } from '@/components/Icon';
 import type { Field, Schema, WorkItem, Transition, Workflow } from '@/types';
 
 export function workflowFor(schema: Schema, type: string): Workflow | undefined {
@@ -13,12 +15,39 @@ export function fieldsFor(schema: Schema, type: string, status: string): Field[]
     return [...fields.filter((f) => f.required), ...fields.filter((f) => !f.required)];
 }
 
-export function statusLabel(schema: Schema, type: string, status: string): string {
-    return workflowFor(schema, type)?.statuses.find((s) => s.name === status)?.label ?? status;
-}
+const statusOf = (schema: Schema, type: string, status: string) =>
+    workflowFor(schema, type)?.statuses.find((s) => s.name === status);
+
+export const statusLabel = (schema: Schema, type: string, status: string) =>
+    statusOf(schema, type, status)?.label ?? status;
+
+export const statusIcon = (schema: Schema, type: string, status: string) => statusOf(schema, type, status)?.icon ?? '';
 
 export function typeLabel(schema: Schema, type: string): string {
     return schema.types.find((t) => t.name === type)?.label ?? type;
+}
+
+export const typeIcon = (schema: Schema, type: string) => schema.types.find((t) => t.name === type)?.icon ?? '';
+
+// What every work item has besides its fields, which a config can't name icons for.
+const attributeIcons: Record<string, IconSource> = {
+    status: CircleDotDashed,
+    type: Shapes,
+    tags: Tag,
+    parent: CornerLeftUp,
+    created_at: CalendarPlus,
+    updated_at: CalendarClock,
+    status_changed_at: CalendarSync,
+};
+
+/**
+ * The icon by the name of a field or one of the app's own attributes: '' when it
+ * has none, and undefined in a project whose config gives no field one, where
+ * the attributes go without theirs too.
+ */
+export function fieldIcon(schema: Schema, name: string): IconSource | undefined {
+    if (!schema.fields.some((f) => f.icon)) return undefined;
+    return attributeIcons[name] ?? schema.fields.find((f) => f.name === name)?.icon ?? '';
 }
 
 function allows(list: string[] | null, s: string): boolean {

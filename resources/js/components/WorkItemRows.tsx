@@ -1,7 +1,8 @@
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import { statusLabel } from '@/components/schema';
+import { IconColumn, Named } from '@/components/Icon';
+import { statusIcon, statusLabel, typeIcon } from '@/components/schema';
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 import { WorkItemPreview } from '@/components/WorkItemLink';
@@ -31,6 +32,7 @@ export function WorkItemRows({
     /** A button at the end of each row. */
     action?: (item: WorkItemRow) => ReactNode;
 }) {
+    const lead = items.some((t) => typeIcon(schema, t.type));
     return (
         <WorkItemNav
             aria-label={label}
@@ -44,10 +46,15 @@ export function WorkItemRows({
                         render={<WorkItemPreview item={t} render={<Link href={`${base}/items/${t.key}`} />} />}
                         className={`col-span-2 grid min-h-row grid-cols-subgrid items-center max-md:py-1 md:col-span-3 ${focusRing}`}
                     >
-                        <span className="whitespace-nowrap text-mute">{t.key}</span>
+                        <span className="flex items-center gap-2 whitespace-nowrap text-mute">
+                            {lead && <IconColumn icon={typeIcon(schema, t.type)} />}
+                            {t.key}
+                        </span>
                         <span className="truncate">{t.title}</span>
                         <span className="truncate text-mute max-md:col-start-2">
-                            {statusLabel(schema, t.type, t.status)}
+                            <Named icon={statusIcon(schema, t.type, t.status)}>
+                                {statusLabel(schema, t.type, t.status)}
+                            </Named>
                         </span>
                     </WorkItemNavItem>
                     {action?.(t)}

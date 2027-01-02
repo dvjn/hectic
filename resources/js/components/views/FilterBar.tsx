@@ -5,7 +5,9 @@ import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import { Check, ChevronDown, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { showValue } from '@/components/FieldInput';
+import { Icon, type IconSource } from '@/components/Icon';
 import { useKeys } from '@/components/keys';
+import { fieldIcon } from '@/components/schema';
 import { Button, buttonClass, Kbd } from '@/components/ui/button';
 import { PickerButton, type Search } from '@/components/ui/combobox';
 import { Field as FormField, TextInput } from '@/components/ui/field';
@@ -26,7 +28,7 @@ export interface Bar {
     people: UserRef[];
     items: WorkItemRef[];
     /** The quick filters the view offers, and the names of those that are on. */
-    filters: { name: string; label: string }[];
+    filters: { name: string; label: string; icon: string }[];
     on: string[];
 }
 
@@ -120,6 +122,7 @@ export function FilterBar({ bar, schema, total }: { bar: Bar; schema: Schema; to
                     }
                     actions={more.map((name) => ({
                         label: fieldLabel({ name, schema }),
+                        icon: fieldIcon(schema, name),
                         onSelect: () => setAdded([...added, name]),
                     }))}
                 />
@@ -141,6 +144,7 @@ export function FilterBar({ bar, schema, total }: { bar: Bar; schema: Schema; to
                             value={f.name}
                             className={`${buttonClass()} data-pressed:border-accent data-pressed:bg-accent-soft`}
                         >
+                            <Icon icon={f.icon} className="text-mute" />
                             {f.label}
                         </Toggle>
                     ))}
@@ -218,15 +222,16 @@ const none: Option = { value: 'none', label: 'None' };
 
 interface FilterProps {
     label: string;
+    icon?: IconSource;
     value: string[];
     onChange: (next: string[], replace?: boolean) => void;
     /** Opens as it appears, when it was just picked from More. */
     defaultOpen?: boolean;
 }
 
-function FieldFilter({ name, schema, bar, ...rest }: Omit<FilterProps, 'label'> & FieldOf & { bar: Bar }) {
+function FieldFilter({ name, schema, bar, ...rest }: Omit<FilterProps, 'label' | 'icon'> & FieldOf & { bar: Bar }) {
     const field = schema.fields.find((f) => f.name === name);
-    const props = { ...rest, label: fieldLabel({ name, schema }) };
+    const props = { ...rest, label: fieldLabel({ name, schema }), icon: fieldIcon(schema, name) };
     if (name === 'parent' || field?.kind === 'work_item') {
         return <WorkItemFilter {...props} name={name} items={bar.items} />;
     }
@@ -237,8 +242,8 @@ function FieldFilter({ name, schema, bar, ...rest }: Omit<FilterProps, 'label'> 
         name === 'status'
             ? statusOptions(schema)
             : name === 'type'
-              ? schema.types.map((t) => ({ value: t.name, label: t.label }))
-              : [...(field?.options ?? []).map((o) => ({ value: o.name, label: o.label })), none];
+              ? schema.types.map((t) => ({ value: t.name, label: t.label, icon: t.icon }))
+              : [...(field?.options ?? []).map((o) => ({ value: o.name, label: o.label, icon: o.icon })), none];
     return (
         <PickerButton
             {...props}
@@ -264,7 +269,7 @@ function fieldLabel({ name, schema }: FieldOf) {
 function statusOptions(schema: Schema) {
     const seen = new Map<string, Option>();
     for (const s of schema.workflows.flatMap((w) => w.statuses)) {
-        if (!seen.has(s.name)) seen.set(s.name, { value: s.name, label: s.label });
+        if (!seen.has(s.name)) seen.set(s.name, { value: s.name, label: s.label, icon: s.icon });
     }
     return [...seen.values()];
 }
@@ -276,6 +281,7 @@ type Choice = Option & { short?: string };
 // server. `known` names chosen values, and `name` the ones nothing does.
 function SearchFilter({
     label,
+    icon,
     value,
     onChange,
     defaultOpen,
@@ -306,6 +312,7 @@ function SearchFilter({
                 label,
                 value.map(choice).map((c) => c.short ?? c.label),
             )}
+            icon={icon}
             label={label}
             options={options}
             value={value}
@@ -335,7 +342,12 @@ function UserFilter({ people, ...props }: FilterProps & { people: UserRef[] }) {
 
 function WorkItemFilter({ name, items, ...props }: FilterProps & { name: string; items: WorkItemRef[] }) {
     const search = useWorkItemSearch(`filter:${name}`);
-    const choice = (t: WorkItemRef) => ({ value: t.key, label: `${t.key} ${t.title}`, short: t.key });
+    const choice = (t: WorkItemRef) => ({
+        value: t.key,
+        label: `${t.key} ${t.title}`,
+        short: t.key,
+        icon: t.icon,
+    });
     return <SearchFilter {...props} search={search} known={items.map(choice)} found={search.items.map(choice)} />;
 }
 
@@ -372,7 +384,7 @@ function rangeLabel(field: Field, range: string) {
 
 // A date or number: values by name to tick, and a range to type, which applies
 // once typing pauses or the popup closes.
-function RangeFilter({ label, value, onChange, defaultOpen = false, field }: FilterProps & { field: Field }) {
+function RangeFilter({ label, icon, value, onChange, defaultOpen = false, field }: FilterProps & { field: Field }) {
     const numeric = field.kind === 'number';
     const options: Option[] = numeric ? noValue : days;
     const held = value.find(isRange) ?? anyRange;
@@ -435,6 +447,7 @@ function RangeFilter({ label, value, onChange, defaultOpen = false, field }: Fil
             }}
         >
             <PopoverTrigger ref={trigger} className={`${buttonClass()} flex-none`}>
+                <Icon icon={icon} className="text-mute" />
                 <span className="max-w-72 truncate">
                     {summary(
                         label,

@@ -6,8 +6,8 @@ import {
     MenuTrigger,
     createMenuController,
 } from '@ui-sdk/react/menu';
-import type { LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
+import { IconColumn, type IconSource } from '@/components/Icon';
 import { Kbd } from './button';
 import { fade, item, popup } from './styles';
 
@@ -18,7 +18,7 @@ export interface MenuAction {
     current?: boolean;
     separated?: boolean;
     danger?: boolean;
-    icon?: LucideIcon;
+    icon?: IconSource;
     /** The command's shortcut key, shown as a keycap at the end. */
     hint?: string;
 }
@@ -71,12 +71,10 @@ export function Menu({
                             className={`${item} ${a.danger ? 'text-danger' : a.current ? 'text-accent-text' : ''}`}
                         >
                             {lead && (
-                                <span
-                                    aria-hidden="true"
-                                    className={`flex w-4 flex-none items-center ${a.current ? 'text-accent-text' : a.danger ? '' : 'text-mute'}`}
-                                >
-                                    {a.icon && <a.icon size={14} />}
-                                </span>
+                                <IconColumn
+                                    icon={a.icon}
+                                    className={a.current ? 'text-accent-text' : a.danger ? '' : 'text-mute'}
+                                />
                             )}
                             <span className="flex-1 truncate">{a.label}</span>
                             {a.hint && (

@@ -15,7 +15,7 @@ func TestALinkPreviewsItsWorkItem(t *testing.T) {
 
 	b.client.ActingAs(b.user).Get(page+"?preview="+item.Key()).ReloadOnly("preview").
 		AssertProp("preview", map[string]any{
-			"key": item.Key(), "title": "Cart", "type": "Story", "status": "To Do", "description": "",
+			"key": item.Key(), "title": "Cart", "type": "Story", "typeIcon": "", "status": "To Do", "statusIcon": "", "description": "",
 		}).
 		AssertPropMissing("items")
 

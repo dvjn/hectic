@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/model"
 )
 
-// Project is a project of a workspace. Key and Name are copied from its
+// Project is a project of a workspace. Key, Name and Icon are copied from its
 // config, whose versions are its ProjectConfigs; ConfigVersion is the one in
 // effect.
 type Project struct {
@@ -17,6 +17,7 @@ type Project struct {
 	WorkspaceID   int64  `json:"workspace_id"`
 	Key           string `json:"key"`
 	Name          string `json:"name"`
+	Icon          string `json:"icon"`
 	ConfigVersion int    `json:"config_version"`
 	// NextNumbers is the number the next work item numbered under each key
 	// gets, for every key the project has numbered under. A key keeps its

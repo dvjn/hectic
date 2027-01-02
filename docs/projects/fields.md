@@ -33,6 +33,7 @@ A field name may not repeat a built-in attribute name (`status`, `title`, `tags`
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `label` | string | required | Display name. |
+| `icon` | string | none | See [Icons](project.md#icons). |
 | `types` | list of type names | all types | Types that have this field. Other types never hold a value for it. |
 | `statuses` | list of status names | all statuses | Statuses in which a work item has this field. In any other status it never holds a value: setting one is refused, and moving out clears it, which the move's history records. Can't be combined with `required`. |
 | `required` | boolean | `false` | Must have a value when a work item is created, and cannot be cleared. |
@@ -58,7 +59,7 @@ A number. `min` and `max` bound it, inclusive. `integer = true` rejects fraction
 
 ### `f.select{...}`
 
-One of a fixed list of options. Each option is an entry: its key first, then a required `label`.
+One of a fixed list of options. Each option is an entry: its key first, then a required `label` and optionally an [`icon`](project.md#icons).
 
 ```lua
 area = f.select {
@@ -155,7 +156,7 @@ progress = f.computed {
 },
 ```
 
-`f.computed{ label, value }` declares a field whose value is `value(item)`. `label` is required, as on every field. The function may return a string, number, boolean, date, time, duration or `nil`.
+`f.computed{ label, value }` declares a field whose value is `value(item)`. `label` is required and `icon` optional, as on every field. The function may return a string, number, boolean, date, time, duration or `nil`.
 
 - Values are calculated when a work item is read. They are never stored.
 - Computed fields are read-only: assigning `item.fields.<name>` is an error.

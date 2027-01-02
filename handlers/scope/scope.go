@@ -6,13 +6,17 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -43,25 +47,30 @@ func (s *Project) Allow(r *web.Request, min models.ProjectRole) error {
 // Workspace is the {workspace} in the path, by slug, if the user belongs
 // to it.
 func Workspace(r *web.Request) (*models.Workspace, error) {
+	workspace, _, err := openWorkspace(r)
+	return workspace, err
+}
+
+func openWorkspace(r *web.Request) (*models.Workspace, projectList, error) {
 	workspace, err := model.FromRouteBy[models.Workspace](r, "workspace", "slug")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	role, err := models.RoleIn(r, workspace.ID, models.CurrentUser(r).ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if role == "" {
-		return nil, auth.DenyAsNotFound()
+		return nil, nil, auth.DenyAsNotFound()
 	}
 	if err := requireSSO(r, &workspace, role); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if last, _ := r.Session().Value[int64](lastWorkspaceKey); last != workspace.ID {
 		r.Session().Put(lastWorkspaceKey, workspace.ID)
 	}
-	shareWorkspace(r, &workspace, role)
-	return &workspace, nil
+	projects, err := shareWorkspace(r, &workspace, role)
+	return &workspace, projects, err
 }
 
 const lastWorkspaceKey = "last_workspace"
@@ -108,8 +117,8 @@ func Outside(r *web.Request) error {
 		}
 		return err
 	}
-	shareWorkspace(r, workspace, role)
-	return nil
+	_, err = shareWorkspace(r, workspace, role)
+	return err
 }
 
 // Around shares the sidebar of an error page: that of the workspace and project
@@ -228,7 +237,7 @@ func (to movedTo) Respond(r *web.Request) *web.Response {
 
 // Locate finds the project without loading its config, which may not load.
 func Locate(r *web.Request) (*Project, error) {
-	workspace, err := Workspace(r)
+	workspace, projects, err := openWorkspace(r)
 	if err != nil {
 		return nil, err
 	}
@@ -247,51 +256,116 @@ func Locate(r *web.Request) (*Project, error) {
 	if err := s.Allow(r, models.Viewer); err != nil {
 		return nil, err
 	}
-	s.share(r)
-	return s, nil
+	return s, s.share(r, projects)
 }
 
 // shareWorkspace shares the sidebar of a workspace page: the workspace and its
-// projects, with none open.
-func shareWorkspace(r *web.Request, workspace *models.Workspace, role models.WorkspaceRole) {
+// projects, with none open. It returns those projects, still unloaded.
+func shareWorkspace(r *web.Request, workspace *models.Workspace, role models.WorkspaceRole) (projectList, error) {
+	projects := projectList(sync.OnceValues(func() ([]models.Project, error) {
+		list, err := models.VisibleProjects(workspace.ID, models.CurrentUser(r).ID).OrderBy("name").Get(r)
+		for i, p := range list {
+			if engine.IconShapes(p.Icon) == nil {
+				list[i].Icon = ""
+			}
+		}
+		return list, err
+	}))
 	inertia.Share(r, "workspace", map[string]any{"name": workspace.Name, "slug": workspace.Slug, "role": role})
-	inertia.Share(r, "projects", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
-		projects, err := models.VisibleProjects(workspace.ID, models.CurrentUser(r).ID).OrderBy("name").Get(ctx)
+	inertia.Share(r, "projects", inertia.Lazy(func(context.Context) ([]map[string]any, error) {
+		projects, err := projects()
 		if err != nil {
 			return nil, err
 		}
 		list := make([]map[string]any, len(projects))
 		for i, p := range projects {
-			list[i] = map[string]any{"key": p.Key, "name": p.Name}
+			list[i] = map[string]any{"key": p.Key, "name": p.Name, "icon": p.Icon}
 		}
 		return list, nil
 	}))
 	inertia.Share(r, "current", "")
 	inertia.Share(r, "views", []map[string]any{})
+	return projects, shareIcons(r, projects, nil)
 }
 
-// share opens the project in the sidebar. Its views come from the config the
-// handler loaded, read when the page renders, or else from the config in
-// effect; a config that doesn't load has none.
-func (s *Project) share(r *web.Request) {
+// A projectList reads the projects the sidebar lists, once a request.
+type projectList func() ([]models.Project, error)
+
+// shareIcons shares the shapes of the icons a page may draw: those of the
+// projects the sidebar lists, and those the config of the open one, if any,
+// names. The browser keeps them until another project opens or any of them
+// changes.
+func shareIcons(r *web.Request, projects projectList, open *Project) error {
+	icons := inertia.Lazy(func(ctx context.Context) (map[string]json.RawMessage, error) {
+		shapes := map[string]json.RawMessage{}
+		listed, err := projects()
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range listed {
+			if p.Icon != "" {
+				shapes[p.Icon] = engine.IconShapes(p.Icon)
+			}
+		}
+		if open == nil {
+			return shapes, nil
+		}
+		config, err := open.loaded(ctx)
+		if config == nil {
+			return shapes, err
+		}
+		for _, name := range config.Project.Icons {
+			shapes[name] = engine.IconShapes(name)
+		}
+		return shapes, nil
+	})
+	// A partial reload never asks for them, so it needs no key, which takes a query.
+	if r.Header.Get("X-Inertia-Partial-Data") == "" {
+		listed, err := projects()
+		if err != nil {
+			return err
+		}
+		names := fnv.New64a()
+		for _, p := range listed {
+			fmt.Fprintln(names, p.Icon)
+		}
+		key := fmt.Sprintf("icons.%x", names.Sum64())
+		if open != nil {
+			key += fmt.Sprintf(".%d.%d", open.Project.ID, open.Project.ConfigVersion)
+		}
+		icons = icons.As(key)
+	}
+	inertia.Share(r, "icons", icons)
+	return nil
+}
+
+// share opens the project in the sidebar, with the views of its config.
+func (s *Project) share(r *web.Request, projects projectList) error {
 	inertia.Share(r, "current", s.Project.Key)
 	inertia.Share(r, "role", s.Role)
 	inertia.Share(r, "views", inertia.Lazy(func(ctx context.Context) ([]map[string]any, error) {
-		config := s.Config
+		config, err := s.loaded(ctx)
 		if config == nil {
-			var err error
-			config, err = actions.LoadedConfig(ctx, s.Project)
-			if errors.As(err, new(*engine.Error)) {
-				return []map[string]any{}, nil
-			}
-			if err != nil {
-				return nil, err
-			}
+			return []map[string]any{}, err
 		}
 		return viewLinks(Views(config.Project)), nil
 	}))
 	inertia.Share(r, "found", found(r, s))
 	inertia.Share(r, "preview", preview(r, s))
+	return shareIcons(r, projects, s)
+}
+
+// loaded is the config the handler loaded, or else the one in effect, or nil
+// when that doesn't load.
+func (s *Project) loaded(ctx context.Context) (*engine.ProjectConfig, error) {
+	if s.Config != nil {
+		return s.Config, nil
+	}
+	config, err := actions.LoadedConfig(ctx, s.Project)
+	if errors.As(err, new(*engine.Error)) {
+		return nil, nil
+	}
+	return config, err
 }
 
 // found is what the command palette offers for ?find=: the project's work
@@ -311,9 +385,16 @@ func found(r *web.Request, s *Project) *inertia.Prop {
 		slices.SortStableFunc(items, func(a, b models.WorkItem) int {
 			return cmp.Compare(B2i(!strings.EqualFold(a.Key(), find)), B2i(!strings.EqualFold(b.Key(), find)))
 		})
+		config, err := s.loaded(ctx)
+		if err != nil {
+			return nil, err
+		}
 		list := make([]map[string]any, len(items))
 		for i, t := range items {
-			list[i] = map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type}
+			list[i] = map[string]any{"id": t.ID, "key": t.Key(), "title": t.Title, "type": t.Type, "icon": ""}
+			if config != nil {
+				list[i]["icon"] = config.Project.TypeIcon(t.Type)
+			}
 		}
 		out["items"] = list
 		return out, nil
@@ -337,16 +418,14 @@ func preview(r *web.Request, s *Project) *inertia.Prop {
 		p := s.Config.Project
 		out := map[string]any{
 			"key": item.Key(), "title": item.Title, "type": item.Type, "status": item.Status,
-			"description": excerpt(item.Description),
+			"typeIcon": "", "statusIcon": "", "description": excerpt(item.Description),
 		}
 		if t := p.Type(item.Type); t != nil {
-			out["type"] = t.Label
+			out["type"], out["typeIcon"] = t.Label, t.Icon
 		}
 		if w := p.WorkflowFor(item.Type); w != nil {
-			for _, status := range w.Statuses {
-				if status.Name == item.Status {
-					out["status"] = status.Label
-				}
+			if status, ok := w.Status(item.Status); ok {
+				out["status"], out["statusIcon"] = status.Label, status.Icon
 			}
 		}
 		return out, nil
@@ -396,7 +475,7 @@ func B2i(b bool) int {
 func viewLinks(views []*engine.View) []map[string]any {
 	out := make([]map[string]any, len(views))
 	for i, v := range views {
-		out[i] = map[string]any{"name": v.Name, "label": v.Label, "layout": v.Layout}
+		out[i] = map[string]any{"name": v.Name, "label": v.Label, "icon": v.Icon, "layout": v.Layout}
 	}
 	return out
 }

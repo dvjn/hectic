@@ -104,6 +104,7 @@ end
 return h.project {
   key = "SHOP", -- work item keys: SHOP-1, SHOP-2, …
   name = "Online Shop",
+  icon = "shopping-cart", -- a name from lucide.dev/icons, as every icon below
 
   -- ── Types ──────────────────────────────────────────────────────────────
   --  • `children`  types allowed directly underneath
@@ -137,12 +138,15 @@ return h.project {
   --  • inverse: the field that shows the same thing from the other work item;
   --    change either one and both change
   --  • computed: recalculated whenever read, never stored, not queryable
+  --  • icon: shown beside the label; Status, Tags and the rest of what every
+  --    work item has get one from the app once a field has one
   fields = {
-    assignee = f.assignee {},
-    estimate = f.estimate { scale = { 1, 2, 3, 5, 8 }, types = { "story", "task" } },
-    due = f.due { overdue_tag = "overdue", done = { "done", "wontdo", "fixed", "invalid" } },
+    assignee = f.assignee { icon = "user" },
+    estimate = f.estimate { icon = "gauge", scale = { 1, 2, 3, 5, 8 }, types = { "story", "task" } },
+    due = f.due { icon = "calendar", overdue_tag = "overdue", done = { "done", "wontdo", "fixed", "invalid" } },
     area = f.select {
       label = "Area",
+      icon = "layers",
       options = {
         { "api", label = "API" },
         { "web", label = "Web" },
@@ -151,12 +155,13 @@ return h.project {
     },
     severity = f.select {
       label = "Severity",
+      icon = "flame",
       types = { "bug" },
       required = true,
       options = {
-        { "low", label = "Low" },
-        { "high", label = "High" },
-        { "critical", label = "Critical" },
+        { "low", label = "Low", icon = "arrow-down" },
+        { "high", label = "High", icon = "arrow-up" },
+        { "critical", label = "Critical", icon = "triangle-exclamation-point" },
       },
     },
     reason = f.text { label = "Close Reason", statuses = { "wontdo" } },
@@ -196,21 +201,22 @@ return h.project {
     default = h.workflow {
       initial = "todo",
       statuses = {
-        { "todo", label = "To Do" },
-        { "doing", label = "Doing" },
-        { "review", label = "Review" },
-        { "done", label = "Done" },
-        { "wontdo", label = "Won't Do" },
+        { "todo", label = "To Do", icon = "circle" },
+        { "doing", label = "Doing", icon = "circle-dot" },
+        { "review", label = "Review", icon = "eye" },
+        { "done", label = "Done", icon = "circle-check" },
+        { "wontdo", label = "Won't Do", icon = "circle-slash" },
       },
       transitions = {
         { from = "todo", to = "doing", guard = not_blocked },
         { from = "doing", to = "todo" },
         { "block", label = "Block", from = "doing", to = "todo", ask = { "comment" }, requires = { "comment" } },
         { "submit", label = "Submit for Review", from = "doing", to = "review" },
-        { "approve", label = "Approve", from = "review", to = "done", guard = no_open_children },
+        { "approve", label = "Approve", icon = "check", from = "review", to = "done", guard = no_open_children },
         {
           "send_back",
           label = "Send Back",
+          icon = "undo-2",
           from = "review",
           to = "doing",
           ask = { "comment" },
@@ -224,11 +230,11 @@ return h.project {
     triage = h.workflow {
       initial = "new",
       statuses = {
-        { "new", label = "New" },
-        { "confirmed", label = "Confirmed" },
-        { "fixing", label = "Fixing" },
-        { "fixed", label = "Fixed" },
-        { "invalid", label = "Invalid" },
+        { "new", label = "New", icon = "circle-dashed" },
+        { "confirmed", label = "Confirmed", icon = "circle" },
+        { "fixing", label = "Fixing", icon = "circle-dot" },
+        { "fixed", label = "Fixed", icon = "circle-check" },
+        { "invalid", label = "Invalid", icon = "circle-slash" },
       },
       transitions = {
         { "confirm", label = "Confirm", from = "new", to = "confirmed", ask = { "severity" } },
@@ -256,6 +262,7 @@ return h.project {
   views = {
     backlog = h.view {
       label = "Backlog",
+      icon = "list-ordered",
       layout = "backlog",
       new = { "story", "bug" },
       query = { type = "story", status = "todo" },
@@ -264,13 +271,14 @@ return h.project {
 
     board = h.view {
       label = "Board",
+      icon = "square-kanban",
       layout = "board",
       new = { "story", "bug" },
       query = { type = { "story", "task" } },
       columns = {
-        { label = "To Do", where = { status = "todo" } },
-        { label = "In Progress", where = { status = IN_PROGRESS } },
-        { label = "Done", where = { status = FINISHED } },
+        { label = "To Do", icon = "circle", where = { status = "todo" } },
+        { label = "In Progress", icon = "circle-dot", where = { status = IN_PROGRESS } },
+        { label = "Done", icon = "circle-check", where = { status = FINISHED } },
       },
       swimlanes = "assignee",
       show = { "assignee", "estimate", "tags" },
@@ -278,6 +286,7 @@ return h.project {
 
     bugs = h.view {
       label = "Bugs",
+      icon = "bug",
       layout = "backlog",
       new = { "bug" },
       query = { type = "bug", status = { "new", "confirmed" } },
@@ -287,6 +296,7 @@ return h.project {
     -- q.me() = whoever is looking → one view, everyone's own work
     mine = h.view {
       label = "My Work",
+      icon = "user",
       layout = "list",
       query = { assignee = q.me(), status = OPEN },
       show = { "status", "due", "progress" },
@@ -394,6 +404,7 @@ return h.project {
     --    result: one task per item, under the story
     h.command {
       name = "Split into Subtasks",
+      icon = "list-tree",
       types = { "story" },
       input = f.list { label = "Subtasks", min = 1 },
       run = function(story, subtasks)

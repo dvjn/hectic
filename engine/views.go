@@ -15,6 +15,7 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 	}
 	view := &View{Name: name, Line: o.line}
 	view.Label = o.str("label", true)
+	view.Icon = o.icon()
 	layout := o.str("layout", true)
 	switch Layout(layout) {
 	case ListLayout, BoardLayout, BacklogLayout, CalendarLayout:
@@ -215,7 +216,7 @@ func (d *decoder) quickFilter(p *Project, path string, line int, name string, v 
 	if o == nil {
 		return nil
 	}
-	f := &Filter{Name: name, Line: o.line, Label: o.str("label", true)}
+	f := &Filter{Name: name, Line: o.line, Label: o.str("label", true), Icon: o.icon()}
 	if w := o.get("where"); w != nil {
 		f.Where = d.query(p, o.at("where"), o.line, w, queryContext{view: true})
 	} else {
@@ -285,7 +286,7 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 		if o == nil {
 			continue
 		}
-		c := Column{Label: o.str("label", true)}
+		c := Column{Label: o.str("label", true), Icon: o.icon()}
 		if w := o.get("where"); w != nil {
 			c.Where = d.query(p, o.at("where"), line, w, queryContext{view: true})
 		} else {

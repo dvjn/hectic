@@ -83,6 +83,7 @@ type decoder struct {
 	// stored is a config saved earlier, which loads even when it says something a
 	// save now refuses: that part is left out.
 	stored bool
+	icons  []string
 }
 
 func (d *decoder) addf(line int, path, format string, args ...any) {
@@ -231,6 +232,22 @@ func (o *obj) str(key string, required bool) string {
 		o.errf(key, "must not be empty")
 	}
 	return s
+}
+
+// icon reads the name of a Lucide icon.
+func (o *obj) icon() string {
+	name := o.str("icon", false)
+	if name == "" {
+		return ""
+	}
+	if IconShapes(name) == nil {
+		if !o.d.stored {
+			o.errf("icon", "no icon named %q: use a name from https://lucide.dev/icons", name)
+		}
+		return ""
+	}
+	o.d.icons = append(o.d.icons, name)
+	return name
 }
 
 func (o *obj) boolean(key string) bool {
@@ -385,6 +402,7 @@ func (d *decoder) project(v any) *Project {
 		o.errf("key", "must be 2 to 10 uppercase letters, got %q", p.Key)
 	}
 	p.Name = o.str("name", true)
+	p.Icon = o.icon()
 
 	o.byName("types", true, "types", func(name, path string, v any) {
 		if t := d.typ(path, o.line, name, v); t != nil {
@@ -437,6 +455,7 @@ func (d *decoder) project(v any) *Project {
 	for _, check := range d.later {
 		check()
 	}
+	p.Icons = d.icons
 	o.done()
 	return p
 }
@@ -491,9 +510,7 @@ func (d *decoder) typ(path string, line int, name string, v any) *Type {
 	}
 	t := &Type{Name: name}
 	t.Label = o.str("label", true)
-	if t.Icon = o.str("icon", false); t.Icon == "" {
-		t.Icon = "circle"
-	}
+	t.Icon = o.icon()
 	t.Children = o.names("children")
 	if t.Workflow = o.str("workflow", false); t.Workflow == "" {
 		t.Workflow = "default"
@@ -588,10 +605,10 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 		} else if _, dup := w.Status(sname); dup {
 			so.errf("", "status %q is declared twice", sname)
 		}
-		label := so.str("label", true)
+		label, icon := so.str("label", true), so.icon()
 		so.done()
 		if ok {
-			w.Statuses = append(w.Statuses, Status{Name: sname, Label: label})
+			w.Statuses = append(w.Statuses, Status{Name: sname, Label: label, Icon: icon})
 		}
 	}
 	if o.has("statuses") && len(w.Statuses) == 0 && len(o.list("statuses", false)) == 0 {
@@ -664,10 +681,13 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 				to.errf("", "transition %q is declared twice", n)
 			}
 			tr.Name = n
-			tr.Label = to.str("label", true)
-		} else if to.has("label") {
-			to.str("label", false)
-			to.errf("label", "only named transitions take a label")
+			tr.Label, tr.Icon = to.str("label", true), to.icon()
+		} else {
+			for key, what := range map[string]string{"label": "a label", "icon": "an icon"} {
+				if to.get(key) != nil {
+					to.errf(key, "only named transitions take %s", what)
+				}
+			}
 		}
 		tr.From = statusList(to.at("from"), to.get("from"))
 		tr.To = statusList(to.at("to"), to.get("to"))
@@ -703,6 +723,7 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 	o := d.object(path, line, v, "a field")
 	f := &Field{Name: name, Kind: FieldKind(kind), Line: o.line}
 	f.Label = o.str("label", true)
+	f.Icon = o.icon()
 
 	if f.Kind == Computed {
 		if place != workItemField {
@@ -766,10 +787,10 @@ func (d *decoder) field(p *Project, path string, line int, name string, v any, p
 			case slices.ContainsFunc(f.Options, func(x Option) bool { return x.Name == key }):
 				oo.errf("", "option %q is declared twice", key)
 			}
-			label := oo.str("label", true)
+			label, icon := oo.str("label", true), oo.icon()
 			oo.done()
 			if ok {
-				f.Options = append(f.Options, Option{Name: key, Label: label})
+				f.Options = append(f.Options, Option{Name: key, Label: label, Icon: icon})
 			}
 		}
 		if o.has("options") && len(f.Options) == 0 && len(o.list("options", false)) == 0 {

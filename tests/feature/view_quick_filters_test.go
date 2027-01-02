@@ -10,8 +10,8 @@ func TestQuickFiltersAreInTheBar(t *testing.T) {
 	b := newBarred(t)
 	b.client.ActingAs(b.user).Get(b.base+"/views/list").AssertOK().
 		AssertProp("bar.filters", []any{
-			map[string]any{"name": "mine", "label": "Mine"},
-			map[string]any{"name": "urgent", "label": "Urgent"},
+			map[string]any{"name": "mine", "label": "Mine", "icon": ""},
+			map[string]any{"name": "urgent", "label": "Urgent", "icon": ""},
 		}).
 		AssertProp("bar.on", []any{})
 }
@@ -22,7 +22,7 @@ func TestAViewOffersOnlyTheQuickFiltersItNames(t *testing.T) {
 	b.create(t, actions.NewWorkItem{Type: "story", Title: "Low", Fields: map[string]any{"priority": "low"}})
 
 	res := b.client.ActingAs(b.user).Get(b.base+"/views/urgent?filters=mine,urgent").AssertOK().
-		AssertProp("bar.filters", []any{map[string]any{"name": "urgent", "label": "Urgent"}}).
+		AssertProp("bar.filters", []any{map[string]any{"name": "urgent", "label": "Urgent", "icon": ""}}).
 		AssertProp("bar.on", []any{"urgent"})
 	if got := len(res.Prop[[]any]("items")); got != 1 {
 		t.Fatalf("urgent, with mine ignored = %d", got)

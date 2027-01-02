@@ -6,7 +6,7 @@ import { Empty } from '@/components/Empty';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
 
-import { moveForm, statusLabel, transitionsTo, typeLabel, workflowFor } from '@/components/schema';
+import { moveForm, statusLabel, transitionsTo, typeIcon, typeLabel, workflowFor } from '@/components/schema';
 import { MoveDialog, NewWorkItemDialog, type NewWorkItemDraft, type PendingMove } from '@/components/WorkItemDialogs';
 
 import { useKeys } from '@/components/keys';
@@ -210,7 +210,7 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                               label: 'Create',
                               items: view.new.map((type) => ({
                                   label: `New ${typeLabel(schema, type)}`,
-                                  icon: Plus,
+                                  icon: typeIcon(schema, type) || Plus,
                                   onSelect: () =>
                                       setCreating({
                                           type,
