@@ -536,6 +536,16 @@ func TestViewProblems(t *testing.T) {
 			`v = h.view { label = "V", layout = "list", filters = { "mine" } },`,
 			[]want{{"v = h.view", "views.v.filters[1]", `no filter named "mine"`}},
 		},
+		"filter by": {
+			`v = h.view { label = "V", layout = "list", filter_by = { "nope", "status", "title", more = { "status", 3 }, extra = 1 } },`,
+			[]want{
+				{"v = h.view", "views.v.filter_by[1]", `no field named "nope"`},
+				{"v = h.view", "views.v.filter_by[3]", `no field named "title"`},
+				{"v = h.view", "views.v.filter_by.more[1]", `"status" is listed twice`},
+				{"v = h.view", "views.v.filter_by.more[2]", "must be a name, got"},
+				{"v = h.view", "views.v.filter_by.extra", "unknown key"},
+			},
+		},
 		"sort on a board": {
 			`v = h.view { label = "V", layout = "board", columns = "status", sort = { "title" } },`,
 			[]want{{"v = h.view", "views.v.sort", "only list views are sorted"}},

@@ -154,6 +154,9 @@ type View struct {
 	Sections  *Grouping
 	New       []string // the types it creates, the first by default
 	Filters   []string // the quick filters it offers; nil means every one
+	// FilterBy are the fields its filter bar narrows by; nil means every one
+	// that can be, in the order of Filterable.
+	FilterBy *FilterBy
 	// Starts and Ends place a calendar's work items on days, at least one of
 	// them set: Starts a date field or a timestamp attribute, Ends a date
 	// field. A work item with one of the two is on that day alone.
@@ -164,6 +167,13 @@ type View struct {
 
 // Ordered says the view's work items are in the order people give them.
 func (v *View) Ordered() bool { return v.Layout == BacklogLayout || v.Layout == BoardLayout }
+
+// FilterBy are the fields a view's filter bar narrows by: Main on the bar, and
+// More in its menu.
+type FilterBy struct {
+	Main []string
+	More []string
+}
 
 // Filter is a quick filter: a named narrowing the project's views offer as a
 // toggle in their filter bar.
@@ -253,6 +263,53 @@ func (p *Project) FiltersOf(v *View) []*Filter {
 		out[i] = p.Filter(name)
 	}
 	return out
+}
+
+// reserved are the query params a view's page reads for itself, so a field by
+// one of these names has no place in the filter bar.
+var reserved = []string{"rows", "after", "lane", "column", "section", "month", "q", "pick", "filters"}
+
+// mainFilters is how many fields are on the filter bar of a view that doesn't
+// choose them.
+const mainFilters = 5
+
+// Filterable are the fields a filter bar can narrow by, those people reach for
+// most first: status, type when the project has several, its select and user
+// fields, tags, parent when a type has children, then its work item, date,
+// number and list fields.
+func (p *Project) Filterable() []string {
+	out := []string{"status"}
+	if len(p.Types) > 1 {
+		out = append(out, "type")
+	}
+	add := func(kinds ...FieldKind) {
+		for _, f := range p.Fields {
+			if slices.Contains(kinds, f.Kind) && !slices.Contains(reserved, f.Name) {
+				out = append(out, f.Name)
+			}
+		}
+	}
+	add(Select, UserKind)
+	out = append(out, "tags")
+	if slices.ContainsFunc(p.Types, func(t *Type) bool { return len(t.Children) > 0 }) {
+		out = append(out, "parent")
+	}
+	add(WorkItemKind)
+	add(DateKind)
+	add(Number)
+	add(List)
+	return out
+}
+
+// FilterByOf are the fields a view's filter bar narrows by: those it names, or
+// every one.
+func (p *Project) FilterByOf(v *View) FilterBy {
+	if v.FilterBy != nil {
+		return *v.FilterBy
+	}
+	all := p.Filterable()
+	n := min(len(all), mainFilters)
+	return FilterBy{Main: all[:n], More: all[n:]}
 }
 
 func (p *Project) View(name string) *View {

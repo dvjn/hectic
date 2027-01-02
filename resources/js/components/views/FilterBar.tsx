@@ -19,6 +19,8 @@ import type { Field, Schema, UserRef, WorkItemRef } from '@/types';
 /** What the filter bar narrows a view by, as the server read it from the URL. */
 export interface Bar {
     fields: string[];
+    /** Those of the fields under More until used. */
+    more: string[];
     values: Record<string, string[]>;
     q: string;
     people: UserRef[];
@@ -67,9 +69,6 @@ export const narrowed = (bar: Bar) => barParams(bar).size > 0;
 
 export const clearBar = (bar: Bar) => visit(bar, {}, '', []);
 
-// How many fields the bar starts with; the rest are under More until used.
-const inline = 5;
-
 /**
  * Narrows a view by its fields' values, by text in the title or key, and by
  * the view's quick filters, on top of its query. The URL holds it, so
@@ -90,7 +89,7 @@ export function FilterBar({ bar, schema, total }: { bar: Bar; schema: Schema; to
         setValues(all);
         visit(bar, all, bar.q, on, replace);
     };
-    const more = bar.fields.slice(inline).filter((name) => !values[name] && !added.includes(name));
+    const more = bar.more.filter((name) => !values[name] && !added.includes(name));
     const anything = Object.keys(values).length > 0 || bar.q !== '' || on.length > 0;
 
     return (
