@@ -184,7 +184,7 @@ function Ways({ passwords, codes, sso, fallback, mailer, readOnly }: Props & { r
                         />
                     </Field>
                     <Checkbox
-                        label="Create accounts"
+                        label="Auto-provision accounts"
                         hint={hint(
                             'auto_provision',
                             'Someone the provider signs in gets an account, if no account uses their email. Turn on only for a provider that lets in just the people you intend.',
