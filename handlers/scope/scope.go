@@ -265,9 +265,8 @@ func shareWorkspace(r *web.Request, workspace *models.Workspace, role models.Wor
 	projects := projectList(sync.OnceValues(func() ([]models.Project, error) {
 		list, err := models.VisibleProjects(workspace.ID, models.CurrentUser(r).ID).OrderBy("name").Get(r)
 		for i, p := range list {
-			if engine.IconShapes(p.Icon) == nil {
-				list[i].Icon = ""
-			}
+			icon := engine.Icon{Name: p.Icon, Color: p.Color}.Known()
+			list[i].Icon, list[i].Color = icon.Name, icon.Color
 		}
 		return list, err
 	}))
@@ -279,7 +278,7 @@ func shareWorkspace(r *web.Request, workspace *models.Workspace, role models.Wor
 		}
 		list := make([]map[string]any, len(projects))
 		for i, p := range projects {
-			list[i] = map[string]any{"key": p.Key, "name": p.Name, "icon": p.Icon}
+			list[i] = map[string]any{"key": p.Key, "name": p.Name, "icon": engine.Icon{Name: p.Icon, Color: p.Color}}
 		}
 		return list, nil
 	}))

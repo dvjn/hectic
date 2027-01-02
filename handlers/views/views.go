@@ -436,7 +436,7 @@ func addComputed(r *web.Request, s *scope.Project, show []string, items []models
 // drop sets.
 type group struct {
 	Label    string         `json:"label"`
-	Icon     string         `json:"icon,omitempty"`
+	Icon     engine.Icon    `json:"icon,omitzero"`
 	Statuses []string       `json:"statuses,omitempty"`
 	Drop     map[string]any `json:"drop"`
 	// WorkItem is the work item the group stands for, when grouped by parent or a

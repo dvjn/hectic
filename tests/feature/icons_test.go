@@ -20,22 +20,22 @@ local f = require("hectic.fields")
 return h.project {
   key = "ICON",
   name = "Icons",
-  types = { task = { label = "Task", icon = "check" } },
+  types = { task = { label = "Task", icon = "check", color = "red" } },
   fields = {
-    area = f.select { label = "Area", options = { { "api", label = "API", icon = "equal" }, { "web", label = "Web" } } },
+    area = f.select { label = "Area", options = { { "api", label = "API", icon = "equal" }, { "web", label = "Web", color = "blue" } } },
   },
   workflows = {
     default = h.workflow {
       initial = "todo",
-      statuses = { { "todo", label = "To Do", icon = "minus" } },
+      statuses = { { "todo", label = "To Do", icon = "minus", color = "gray" } },
       transitions = {},
     },
   },
-  filters = { api = h.filter { label = "API", icon = "check", where = { area = "api" } } },
+  filters = { api = h.filter { label = "API", icon = "check", color = "pink", where = { area = "api" } } },
   views = {
-    board = h.view { label = "Board", icon = "x", layout = "board", columns = "status" },
+    board = h.view { label = "Board", icon = "x", color = "teal", layout = "board", columns = "status" },
     areas = h.view { label = "Areas", layout = "list", sections = "area" },
-    now = h.view { label = "Now", layout = "board", columns = { { label = "Now", icon = "equal", where = { status = "todo" } } } },
+    now = h.view { label = "Now", layout = "board", columns = { { label = "Now", icon = "equal", color = "green", where = { status = "todo" } } } },
   },
 }`
 
@@ -73,19 +73,20 @@ func TestAPageGetsTheIconsItsProjectUses(t *testing.T) {
 		b.client.ActingAs(b.user).Get(b.base+page).AssertOK().
 			AssertProp("icons", icons).
 			AssertProp("views.0.icon", "").
-			AssertProp("views.1.icon", "x")
+			AssertProp("views.1.icon", "x:teal")
 	}
 	b.client.ActingAs(b.user).Get(b.base+"/views/now").
-		AssertProp("board.columns.0.icon", "equal").
-		AssertProp("bar.filters.0.icon", "check")
-	b.client.ActingAs(b.user).Get(b.base+"/views/board").AssertProp("board.columns.0.icon", "minus")
+		AssertProp("board.columns.0.icon", "equal:green").
+		AssertProp("bar.filters.0.icon", "check:pink")
+	b.client.ActingAs(b.user).Get(b.base+"/views/board").AssertProp("board.columns.0.icon", "minus:gray")
 	b.client.ActingAs(b.user).Get(b.base+"/views/areas").
 		AssertProp("sections.0.icon", "equal").
-		AssertPropMissing("sections.1.icon")
+		AssertProp("sections.1.icon", ":blue").
+		AssertPropMissing("sections.2.icon")
 	b.client.ActingAs(b.user).Get(b.base+"/views/board?preview="+item.Key()).ReloadOnly("preview").
-		AssertProp("preview.typeIcon", "check").
-		AssertProp("preview.statusIcon", "minus")
-	b.client.ActingAs(b.user).Get(b.base+"/access?find=cart").ReloadOnly("found").AssertProp("found.items.0.icon", "check")
+		AssertProp("preview.typeIcon", "check:red").
+		AssertProp("preview.statusIcon", "minus:gray")
+	b.client.ActingAs(b.user).Get(b.base+"/access?find=cart").ReloadOnly("found").AssertProp("found.items.0.icon", "check:red")
 }
 
 func TestEveryPageOfAWorkspaceGetsItsProjectsIcons(t *testing.T) {
@@ -96,7 +97,7 @@ func TestEveryPageOfAWorkspaceGetsItsProjectsIcons(t *testing.T) {
 		t.Fatal(err)
 	}
 	named := func(icon string) string {
-		return strings.Replace(actions.StarterConfig("OPS", "Ops"), `name = "Ops",`, `name = "Ops", icon = "`+icon+`",`, 1)
+		return strings.Replace(actions.StarterConfig("OPS", "Ops"), `name = "Ops",`, `name = "Ops", color = "blue", icon = "`+icon+`",`, 1)
 	}
 	ops, err := actions.CreateProject(ctx, &workspace, b.user, named("minus"))
 	if err != nil {
@@ -106,7 +107,7 @@ func TestEveryPageOfAWorkspaceGetsItsProjectsIcons(t *testing.T) {
 	members := "/w/" + workspace.Slug + "/settings/members"
 	for _, page := range []string{members, "/account", b.base + "/views/board"} {
 		client.Get(page).AssertOK().
-			AssertProp("projects", []map[string]any{{"key": "ICON", "name": "Icons", "icon": ""}, {"key": "OPS", "name": "Ops", "icon": "minus"}}).
+			AssertProp("projects", []map[string]any{{"key": "ICON", "name": "Icons", "icon": ""}, {"key": "OPS", "name": "Ops", "icon": "minus:blue"}}).
 			AssertProp("icons.minus", shape("M5 12h14"))
 	}
 
@@ -138,10 +139,10 @@ func TestEveryPageOfAWorkspaceGetsItsProjectsIcons(t *testing.T) {
 	}
 }
 
-func TestAStoredConfigWithAnUnknownIconKeepsWorking(t *testing.T) {
+func TestAStoredConfigWithAnUnknownIconOrColorKeepsWorking(t *testing.T) {
 	b := newIconned(t)
 	ctx := b.client.Context()
-	unknown := strings.Replace(iconned, `"check"`, `"tick"`, 1)
+	unknown := strings.NewReplacer(`icon = "check", color = "red"`, `icon = "tick"`, `"teal"`, `"cyan"`).Replace(iconned)
 	stored := models.ProjectConfig{ProjectID: b.project.ID, Version: 2, Source: unknown}
 	if err := model.Create(ctx, &stored); err != nil {
 		t.Fatal(err)
@@ -156,17 +157,20 @@ func TestAStoredConfigWithAnUnknownIconKeepsWorking(t *testing.T) {
 		AssertProp("views.1.icon", "x")
 
 	problems := configProblems(t, actions.SaveProjectConfig(ctx, b.project, b.user, unknown))
-	if len(problems) != 1 || problems[0].Path != "types.task.icon" {
+	if len(problems) != 2 || problems[0].Path != "types.task.icon" || problems[1].Path != "views.board.color" {
 		t.Fatalf("problems %v", problems)
 	}
 }
 
-func TestAnAgentGetsNoIconsPastTheTypes(t *testing.T) {
+func TestAnAgentGetsNoIconsPastTheNamesOfTheTypes(t *testing.T) {
 	tm := newAgentTeam(t)
 	project := tm.ok(t, "check_project_config", map[string]any{"source": iconned})["project"].(map[string]any)
 	for _, key := range []string{"workflows", "fields", "views"} {
 		if got := fmt.Sprint(project[key]); strings.Contains(got, "icon") {
 			t.Fatalf("%s = %s", key, got)
 		}
+	}
+	if got := project["types"].([]any)[0].(map[string]any)["icon"]; got != "check" {
+		t.Fatalf("type icon %v", got)
 	}
 }

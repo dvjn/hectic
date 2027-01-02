@@ -8,7 +8,8 @@ The value a configuration returns.
 | --- | --- | --- | --- |
 | `key` | string | yes | Uppercase letters, 2–10 long. Prefixes work item keys: `APP-12`, unless a type has a key of its own. |
 | `name` | string | yes | Display name. |
-| `icon` | string | no | See [Icons](#icons). |
+| `icon` | string | no | See [Icons and Colors](#icons-and-colors). |
+| `color` | string | no | See [Icons and Colors](#icons-and-colors). |
 | `types` | table | yes | Work types, by name. See below. |
 | `fields` | table | no | Custom fields, by name. See [Fields](fields.md). |
 | `workflows` | table | yes | Workflows, by name. Must include `default`. See [Workflows](workflows.md). |
@@ -35,16 +36,17 @@ types = {
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `label` | string | required | Display name. |
-| `icon` | string | none | See [Icons](#icons). |
+| `icon` | string | none | See [Icons and Colors](#icons-and-colors). |
+| `color` | string | none | See [Icons and Colors](#icons-and-colors). |
 | `children` | list of type names | `{}` | Types allowed as direct children. |
 | `workflow` | workflow name | `"default"` | The workflow work items of this type follow. |
 | `key` | string | the project's | Uppercase letters, 2–10 long. Work items of this type are keyed and numbered on their own: `SPRINT-1`, `SPRINT-2`. Types with the same key share its numbers; the project's key numbers them with the project. |
 
 A work item's number is given when it's created, before its `before` hooks run, so a hook can name it from `item.number`.
 
-### Icons
+### Icons and Colors
 
-These take an `icon`, shown beside the label or name: a name from [lucide.dev/icons](https://lucide.dev/icons), such as `"circle-dot"`. Saving a config with a name that isn't there is an error.
+These take an `icon` and a `color`, shown beside the label or name:
 
 - the project, and its types
 - [fields](fields.md), and a select's options
@@ -52,7 +54,20 @@ These take an `icon`, shown beside the label or name: a name from [lucide.dev/ic
 - [commands](automations.md#commands)
 - [views](views.md), [columns, swimlanes and sections](views.md#columns) declared one by one, and [quick filters](views.md#quick-filters)
 
-Without one, the label stands alone, or keeps the app's own icon where it has one, as a command's button does. Status, type, tags, parent and the timestamps get icons from the app, in a project where at least one field has one.
+```lua
+{ "doing", label = "Doing", icon = "circle-dot", color = "blue" },
+```
+
+- `icon` is a name from [lucide.dev/icons](https://lucide.dev/icons).
+- `color` is `"gray"`, `"red"`, `"orange"`, `"green"`, `"teal"`, `"blue"`, `"purple"` or `"pink"`. It colors the icon, never the text, and an icon without one is gray. A `color` without an `icon` is a dot.
+
+Saving a config with any other name is an error.
+
+Colors show on pages, in menus and in the command palette. In the sidebar and the header every icon is gray, and amber for what's open.
+
+Color what should stand out, such as bugs, the highest priority and work in progress, and leave the rest gray: the types and statuses most work items have, and finished work. When everything has a color, nothing stands out.
+
+Without either, the label stands alone, or keeps the app's own icon where it has one, as a command's button does. Status, type, tags, parent and the timestamps get icons from the app, in a project where at least one field has one.
 
 ### Changing Keys
 

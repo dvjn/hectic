@@ -106,12 +106,15 @@ return h.project {
   name = "Online Shop",
   icon = "shopping-cart", -- a name from lucide.dev/icons, as every icon below
 
+  --  • `color` beside an icon: for what should stand out · gray without one
+  --      red bugs, critical · orange high · blue in progress · purple in review
+
   -- ── Types ──────────────────────────────────────────────────────────────
   --  • `children`  types allowed directly underneath
   --  • `workflow`  bugs use `triage`; the rest use `default`
   types = {
     story = { label = "Story", icon = "book", children = { "task" } },
-    bug = { label = "Bug", icon = "bug", children = { "task" }, workflow = "triage" },
+    bug = { label = "Bug", icon = "bug", color = "red", children = { "task" }, workflow = "triage" },
     task = { label = "Task", icon = "check" },
   },
 
@@ -160,8 +163,8 @@ return h.project {
       required = true,
       options = {
         { "low", label = "Low", icon = "arrow-down" },
-        { "high", label = "High", icon = "arrow-up" },
-        { "critical", label = "Critical", icon = "triangle-exclamation-point" },
+        { "high", label = "High", icon = "arrow-up", color = "orange" },
+        { "critical", label = "Critical", icon = "triangle-exclamation-point", color = "red" },
       },
     },
     reason = f.text { label = "Close Reason", statuses = { "wontdo" } },
@@ -202,8 +205,8 @@ return h.project {
       initial = "todo",
       statuses = {
         { "todo", label = "To Do", icon = "circle" },
-        { "doing", label = "Doing", icon = "circle-dot" },
-        { "review", label = "Review", icon = "eye" },
+        { "doing", label = "Doing", icon = "circle-dot", color = "blue" },
+        { "review", label = "Review", icon = "eye", color = "purple" },
         { "done", label = "Done", icon = "circle-check" },
         { "wontdo", label = "Won't Do", icon = "circle-slash" },
       },
@@ -232,7 +235,7 @@ return h.project {
       statuses = {
         { "new", label = "New", icon = "circle-dashed" },
         { "confirmed", label = "Confirmed", icon = "circle" },
-        { "fixing", label = "Fixing", icon = "circle-dot" },
+        { "fixing", label = "Fixing", icon = "circle-dot", color = "blue" },
         { "fixed", label = "Fixed", icon = "circle-check" },
         { "invalid", label = "Invalid", icon = "circle-slash" },
       },
@@ -277,7 +280,7 @@ return h.project {
       query = { type = { "story", "task" } },
       columns = {
         { label = "To Do", icon = "circle", where = { status = "todo" } },
-        { label = "In Progress", icon = "circle-dot", where = { status = IN_PROGRESS } },
+        { label = "In Progress", icon = "circle-dot", color = "blue", where = { status = IN_PROGRESS } },
         { label = "Done", icon = "circle-check", where = { status = FINISHED } },
       },
       swimlanes = "assignee",

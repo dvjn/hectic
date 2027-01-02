@@ -98,6 +98,10 @@ func TestTypeProblems(t *testing.T) {
 			`types = { task = { label = "Task", icon = "guage" } },`,
 			[]want{{projectLine, "types.task.icon", `no icon named "guage": use a name from https://lucide.dev/icons`}},
 		},
+		"color": {
+			`types = { task = { label = "Task", icon = "check", color = "amber" } },`,
+			[]want{{projectLine, "types.task.color", `no color named "amber": use gray, red, orange, green, teal, blue, purple or pink`}},
+		},
 		"unknown key": {
 			`types = { task = { label = "Task", colour = "red" } },`,
 			[]want{{projectLine, "types.task.colour", "unknown key"}},
@@ -226,8 +230,11 @@ func TestWorkflowProblems(t *testing.T) {
 			wants:     []want{{workflowLine, "workflows.default.transitions[1].label", "only named transitions take a label"}},
 		},
 		"icon without name": {
-			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { icon = "check", from = "todo", to = "done" } }`),
-			wants:     []want{{workflowLine, "workflows.default.transitions[1].icon", "only named transitions take an icon"}},
+			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { icon = "check", color = "red", from = "todo", to = "done" } }`),
+			wants: []want{
+				{workflowLine, "workflows.default.transitions[1].color", "only named transitions take a color"},
+				{workflowLine, "workflows.default.transitions[1].icon", "only named transitions take an icon"},
+			},
 		},
 		"name twice": {
 			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { "go", label = "Go", from = "todo", to = "done" }, { "go", label = "Go", from = "done", to = "todo" } }`),

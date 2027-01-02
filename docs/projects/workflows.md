@@ -43,7 +43,8 @@ Each status is an entry: its name first, then its options.
 | --- | --- | --- | --- |
 | first item | string | yes | The status name, used by code, queries and transitions. Lowercase `snake_case`. |
 | `label` | string | yes | Display name. |
-| `icon` | string | no | See [Icons](project.md#icons). |
+| `icon` | string | no | See [Icons and Colors](project.md#icons-and-colors). |
+| `color` | string | no | See [Icons and Colors](project.md#icons-and-colors). |
 
 - The list order is the workflow's order: board columns and sorting by `status` follow it.
 - Names are unique within a workflow, and scoped to it: two workflows may both have a `done` status.
@@ -93,7 +94,8 @@ transitions = {
 | --- | --- | --- |
 | first item | string | Optional name. See [Named transitions](#named-transitions). |
 | `label` | string | Required when the transition is named. |
-| `icon` | string | Only for a named transition. See [Icons](project.md#icons). |
+| `icon` | string | Only for a named transition. See [Icons and Colors](project.md#icons-and-colors). |
+| `color` | string | Only for a named transition. See [Icons and Colors](project.md#icons-and-colors). |
 | `from` | status name, list, or `"*"` | Statuses the move starts from. `"*"` is any status. |
 | `to` | status name, list, or `"*"` | Statuses the move goes to. `"*"` is any status. |
 | `ask` | list of names | What the move's form shows, in order. See [`ask`](#ask). |

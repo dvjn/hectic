@@ -171,7 +171,8 @@ A command is an action a user runs on a work item, from its button next to the w
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | required | Its button's label, and in history after the person who ran it. Unique within the project. |
-| `icon` | string | none | See [Icons](project.md#icons). |
+| `icon` | string | none | See [Icons and Colors](project.md#icons-and-colors). |
+| `color` | string | none | See [Icons and Colors](project.md#icons-and-colors). |
 | `description` | string | none | What it does, in a sentence: shown when pointing at its button, and above its input. |
 | `types` | list of type names | all types | Types the command is offered for. |
 | `input` | a field kind | none | Asks the user for one value before running. |

@@ -9,7 +9,7 @@
 @source not '../../target';
 
 /* One monospace face, square corners, hairlines instead of cards, amber as the
-   only colour, and two surfaces: the frame around a page, and the page. */
+   app's only colour, and two surfaces: the frame around a page, and the page. */
 @theme {
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     --color-bg: var(--bg);
@@ -60,6 +60,16 @@
     --syn-string: #4f7a28;
     --syn-atom: #2f6f9f;
     --syn-builtin: #8a4fa8;
+    /* A config's colours, for icons only. Near --mute in lightness, so they sit in its text, and
+       low in chroma, so amber stays the strongest; red has the most, and the cool ones the
+       least. 3:1 or more on every fill, --line-strong included. */
+    --red: #9e4046;
+    --orange: #9e5a3b;
+    --green: #516d39;
+    --teal: #2a706b;
+    --blue: #3b678e;
+    --purple: #6f5787;
+    --pink: #8a4b6e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -82,6 +92,13 @@
         --syn-string: #a3c77a;
         --syn-atom: #79b4e0;
         --syn-builtin: #c79be0;
+        --red: #de797c;
+        --orange: #d28a69;
+        --green: #88a76f;
+        --teal: #66aaa3;
+        --blue: #72a0cb;
+        --purple: #a88fc3;
+        --pink: #c783a7;
     }
 }
 
@@ -110,6 +127,34 @@ body {
     background: var(--bg);
     color: var(--fg);
     font-family: var(--font-mono);
+}
+
+/* The colour a config gives an icon, which shows on a page, not in the frame around it,
+   nor where amber says the person is. Gray is the muted text it's in. Outside the layers,
+   so it wins over text-mute. */
+[data-color='red'] {
+    --own: var(--red);
+}
+[data-color='orange'] {
+    --own: var(--orange);
+}
+[data-color='green'] {
+    --own: var(--green);
+}
+[data-color='teal'] {
+    --own: var(--teal);
+}
+[data-color='blue'] {
+    --own: var(--blue);
+}
+[data-color='purple'] {
+    --own: var(--purple);
+}
+[data-color='pink'] {
+    --own: var(--pink);
+}
+[data-color]:not([data-color='gray'], .chrome *, .text-accent-text *) {
+    color: var(--own);
 }
 
 /* On body, not html: rem stays 16px so Tailwind's spacing steps are whole 4px. */
