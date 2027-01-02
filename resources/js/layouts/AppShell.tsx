@@ -216,7 +216,7 @@ export function AppShell({
                 )}
                 {notice}
                 <Scroller>{children}</Scroller>
-                <footer className="flex chrome h-row flex-none max-md:hidden items-center justify-center gap-4 border-t border-line px-4 text-meta text-mute">
+                <footer className="flex chrome h-row flex-none max-md:hidden items-center gap-4 border-t border-line px-4 text-meta text-mute">
                     {footer.map(([k, label]) => (
                         <span key={k} className="flex items-center gap-1.5">
                             <Kbd>{k}</Kbd>
