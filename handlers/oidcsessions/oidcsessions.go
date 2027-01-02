@@ -276,10 +276,9 @@ func withHTTPClient(ctx context.Context) context.Context {
 // findOrProvision returns the account the identity signs in to, or nil when
 // it has none and may not get one.
 //
-// The install's provider makes an account for a verified email no account
-// uses, when auto-provisioning is on and the email is on one of its domains. A workspace's provider speaks for its
-// verified domains: it links an account that already uses the email, or makes
-// one, and adds the person to the workspace.
+// The provider must have verified the email. A workspace's provider speaks for
+// its verified domains: it links an account that already uses the email, or
+// makes one, and adds the person to the workspace.
 func findOrProvision(ctx context.Context, p *provider, issuer, subject string, profile claims) (*models.User, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (*models.User, error) {
 		user, err := model.Query[models.User]().
@@ -303,9 +302,11 @@ func findOrProvision(ctx context.Context, p *provider, issuer, subject string, p
 		}
 
 		switch {
-		case p.workspace == nil && (!p.autoProvision || found || !p.covers(email)):
-			return nil, nil
-		case p.workspace != nil:
+		case p.workspace == nil:
+			if allowed, err := installSignsIn(ctx, p, issuer, email, existing, found); err != nil || !allowed {
+				return nil, err
+			}
+		default:
 			owner, _, err := actions.ProviderForEmail(ctx, email)
 			if err != nil || owner == nil || owner.ID != p.workspace.ID {
 				return nil, err
@@ -324,6 +325,30 @@ func findOrProvision(ctx context.Context, p *provider, issuer, subject string, p
 		}
 		return &user, join(ctx, p, &user)
 	})
+}
+
+// installSignsIn is whether the install's provider may sign in an identity it
+// hasn't before: by linking the account that uses its email, or by making one,
+// when auto-provisioning is on or the install has no accounts yet.
+//
+// It links no account on a domain a workspace's provider speaks for, nor one
+// that another of its identities signs in to: there the email has passed from
+// one person to another.
+func installSignsIn(ctx context.Context, p *provider, issuer, email string, existing models.User, found bool) (bool, error) {
+	if !p.covers(email) {
+		return false, nil
+	}
+	if !found {
+		if p.autoProvision {
+			return true, nil
+		}
+		return actions.FirstAccount(ctx)
+	}
+	if workspace, _, err := actions.ProviderForEmail(ctx, email); err != nil || workspace != nil {
+		return false, err
+	}
+	linked, err := actions.HasIdentity(ctx, existing.ID, issuer)
+	return !linked, err
 }
 
 func create(ctx context.Context, email string, profile claims) (models.User, error) {

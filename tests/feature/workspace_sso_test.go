@@ -33,7 +33,7 @@ type ssoWorkspace struct {
 func newSSOWorkspace(t *testing.T, requireSSO bool) ssoWorkspace {
 	t.Helper()
 	issuer := startMockSSO(t)
-	client := tests.New(t, laraveltest.Env(map[string]string{"OIDC_ISSUER": "", "APP_URL": "http://localhost:8000"}))
+	client := tests.New(t, installEnv(nil))
 	s := ssoWorkspace{client: client, issuer: issuer, creator: client.Create(factories.User), dns: fakeDNSFor(client)}
 	workspace, err := actions.CreateWorkspace(client.Context(), &s.creator, "Acme")
 	if err != nil {

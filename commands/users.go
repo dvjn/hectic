@@ -8,9 +8,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"strings"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
@@ -20,7 +22,7 @@ import (
 )
 
 // CreateUser adds an account that signs in with a password, and prints the
-// password it was given; with passwords off, one that signs in with codes.
+// password it was given; with passwords off, one that signs in with codes or SSO.
 type CreateUser struct {
 	name  string
 	admin bool
@@ -51,18 +53,22 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		return fmt.Errorf("an account already uses %s", email)
 	}
 
-	passwords, err := actions.LoadPasswordsSwitch(ctx)
+	ways, err := actions.LoadSignInMethods(ctx)
 	if err != nil {
 		return err
 	}
 	password := ""
-	if passwords.On {
+	if ways.Passwords.On {
 		password = rand.Text()
 	}
 	if _, err := actions.CreateUser(ctx, cmp.Or(u.name, local), email, password, u.admin); err != nil {
 		return err
 	}
 	c.Successf("Created %s.", email)
+	if ways.OnlySSO() {
+		c.Line("It signs in with SSO.")
+		return nil
+	}
 	if password == "" {
 		c.Line("It signs in with codes sent by email; users:code prints one.")
 		return nil
@@ -143,5 +149,6 @@ func (*SignInCode) Run(ctx context.Context, c *console.Console) error {
 	}
 	c.Successf("Sign-in code for %s:", email)
 	c.Line(code)
+	c.Line("Enter it at " + config.From(ctx).App.URL + "/login/code?email=" + url.QueryEscape(email))
 	return nil
 }

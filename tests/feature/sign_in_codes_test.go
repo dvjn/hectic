@@ -122,7 +122,7 @@ func TestWithPasswordsOffAnEmailGoesStraightToACode(t *testing.T) {
 	emails.AssertSent(func(m mails.SignInCode, email *mail.Email) bool { return email.HasTo(user.Email) })
 
 	client.Post("/login", url.Values{"email": {user.Email}, "password": {"correct horse"}}).
-		AssertInvalidMessage("password", "Sign in with a code instead.").AssertGuest()
+		AssertInvalidMessage("password", "Passwords are off. Sign in another way.").AssertGuest()
 	client.Post("/login/methods/password", nil)
 	client.Get("/login").AssertProp("methods.step", "code")
 }
@@ -159,15 +159,27 @@ func TestAnAdminTurnsPasswordsOff(t *testing.T) {
 
 	client.ActingAs(&admin).Get("/admin/sign-in").AssertOK().
 		AssertProp("passwords.enabled", true).AssertProp("passwords.locked", "").AssertProp("mailer", "log")
-	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"enabled": {"false"}}).AssertRedirect("/admin/sign-in")
+	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"false"}, "codes": {"true"}}).AssertRedirect("/admin/sign-in")
 	client.Get("/login").AssertProp("passwords", false)
 	client.ActingAs(&admin).Get("/account/password").AssertNotFound()
 
 	member := client.Create(factories.User)
 	client.ActingAs(&member).Get("/admin/sign-in").AssertForbidden()
+}
 
-	locked := tests.New(t, passwordsOff)
-	lockedAdmin := locked.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
-	locked.ActingAs(&lockedAdmin).Get("/admin/sign-in").AssertProp("passwords.locked", "PASSWORDS_ENABLED")
-	locked.ActingAs(&lockedAdmin).Put("/admin/sign-in", url.Values{"enabled": {"true"}}).AssertForbidden()
+func TestTheEnvironmentLocksTheWaysToSignIn(t *testing.T) {
+	client := tests.New(t, passwordsOff)
+	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
+	client.ActingAs(&admin).Get("/admin/sign-in").
+		AssertProp("passwords.locked", "PASSWORDS_ENABLED").AssertProp("codes.locked", "")
+	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"true"}, "codes": {"true"}}).AssertValid()
+	client.ActingAs(&admin).Get("/admin/sign-in").AssertProp("passwords.enabled", false)
+}
+
+func TestTheEnvironmentLocksBothWaysToSignIn(t *testing.T) {
+	client := tests.New(t, noSSO, onlySSO)
+	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
+	client.ActingAs(&admin).Get("/admin/sign-in").
+		AssertProp("codes.locked", "EMAIL_CODES_ENABLED").AssertProp("fallback", true)
+	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"true"}, "codes": {"true"}}).AssertForbidden()
 }

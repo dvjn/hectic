@@ -22,10 +22,11 @@ import (
 
 // Create shows the sign-in page. With single sign-on anywhere on the install
 // it goes by steps: the email, the ways that email's domain can sign in, the
-// password. Without, it's one form; and on a fresh install without its own
-// provider, the form that makes the first account.
+// password. Without, it's one form. Where the install's single sign-on is the
+// only way in, or is there for the first account, it's a button to it. On a
+// fresh install without it, it's the form that makes the first account.
 func Create(r *web.Request) *web.Response {
-	install, err := actions.LoadInstallSSO(r)
+	ways, err := actions.LoadSignInMethods(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -33,27 +34,28 @@ func Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	// Anything on the install that signs in with single sign-on.
-	steps := install.Enabled()
-	if !steps {
-		if steps, err = model.Query[models.IdentityProvider]().WhereEq("enabled", true).Exists(r); err != nil {
-			return web.Fail(err)
-		}
-	}
-
-	passwords, err := actions.LoadPasswordsSwitch(r)
+	workspaces, err := model.Query[models.IdentityProvider]().WhereEq("enabled", true).Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Anything on the install that signs in with single sign-on.
+	steps := ways.SSO.Enabled() || workspaces
+
 	var chosen *methods
-	if m, ok := r.Session().Value[methods](methodsKey); ok && (steps || m.Step == codeStep) {
+	if m, ok := r.Session().Value[methods](methodsKey); ok && (m.Step == codeStep || steps && !ways.OnlySSO()) {
 		chosen = &m
 	}
+	direct := ""
+	if ways.SSO.Enabled() && (!anyone || ways.OnlySSO() && !workspaces) {
+		direct = installSSO
+	}
 	return inertia.Render("SignIn", inertia.Props{
-		"setup":     !anyone && !install.Enabled(),
+		"setup":     !anyone,
+		"sso":       direct,
 		"steps":     steps,
 		"methods":   chosen,
-		"passwords": passwords.On,
+		"passwords": ways.Passwords.On,
+		"codes":     ways.EmailsCodes(),
 	})
 }
 
@@ -66,8 +68,9 @@ func (f *Email) Rules() validation.Rules {
 }
 
 // Methods takes the email step: on to the email's sign-in options, or
-// straight to the password when its domain has no single sign-on, or with
-// passwords off to a code sent by email. That goes by the domain alone, so
+// straight to the only one. That's the password when its domain has no single
+// sign-on, a code sent by email with passwords off, and single sign-on with
+// codes off too. That goes by the domain alone, so
 // the answer doesn't tell whether an account exists or how it signs in.
 func Methods(r *web.Request) *web.Response {
 	form, err := r.Validate[Email]()
@@ -78,15 +81,21 @@ func Methods(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	ways, err := actions.LoadSignInMethods(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if ways.OnlySSO() {
+		if provider == nil {
+			return web.Invalid("email", "SSO isn't set up for this email. Ask an admin.")
+		}
+		return inertia.Location(provider.URL)
+	}
 	if provider != nil {
 		r.Session().Put(methodsKey, methods{Email: form.Email, SSO: provider, Step: optionsStep})
 		return web.RedirectRoute("login")
 	}
-	passwords, err := actions.LoadPasswordsSwitch(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if !passwords.On {
+	if !ways.Passwords.On {
 		return sendCode(r, form.Email, nil)
 	}
 	r.Session().Put(methodsKey, methods{Email: form.Email, Step: passwordStep})
@@ -116,11 +125,29 @@ func SendCode(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	ways, err := actions.LoadSignInMethods(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !ways.EmailsCodes() {
+		return web.Invalid("email", "Email codes are off. Sign in another way.")
+	}
 	provider, err := ssoFor(r, form.Email)
 	if err != nil {
 		return web.Fail(err)
 	}
 	return sendCode(r, form.Email, provider)
+}
+
+// EnterCode opens the step that takes a sign-in code for ?email=, without
+// sending one: users:code prints its address with the code.
+func EnterCode(r *web.Request) *web.Response {
+	form, err := r.Query[Email]()
+	if err != nil {
+		return web.RedirectRoute("login")
+	}
+	r.Session().Put(methodsKey, methods{Email: form.Email, Step: codeStep})
+	return web.RedirectRoute("login")
 }
 
 func sendCode(r *web.Request, email string, provider *sso) *web.Response {
@@ -154,7 +181,7 @@ func ssoFor(r *web.Request, email string) (*sso, error) {
 		return nil, err
 	}
 	if install.Enabled() && install.Covers(email) {
-		return &sso{URL: "/auth/oidc" + hint}, nil
+		return &sso{URL: installSSO + hint}, nil
 	}
 	return nil, nil
 }
@@ -166,6 +193,8 @@ func ForgetMethods(r *web.Request) *web.Response {
 }
 
 const methodsKey = "sign_in_methods"
+
+const installSSO = "/auth/oidc"
 
 const (
 	optionsStep  = "options"
@@ -238,7 +267,7 @@ func Store(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		if !passwords.On {
-			return web.Invalid(field, "Sign in with a code instead.")
+			return web.Invalid(field, "Passwords are off. Sign in another way.")
 		}
 		user, err = auth.Validate[models.User](r, form.Email, form.Password)
 		// Its own message goes on the email, which the password step doesn't edit.

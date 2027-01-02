@@ -13,7 +13,11 @@ On an install with SSO anywhere (its own provider, or any workspace's), the sign
 
 What the page offers depends on the email's domain alone, never on whether an account exists or has a password; a wrong password and an unknown email both get "Wrong email or password."
 
-An install with no SSO at all shows one form, email and password, with **Email Me a Code** under it.
+An install with no SSO at all shows one form, email and password, with **Email Me a Code** under it. One with [SSO only](#sso-only) shows one button.
+
+### The First Account
+
+The first account is an instance admin. With the install's SSO already set up, by the environment, the first visit goes to it, and whoever signs in first gets the account, even with **Create accounts** off. Without, the first visit has a form that creates it.
 
 ### Sign-In Codes
 
@@ -25,11 +29,20 @@ A [queue worker](deployment/README.md#roles) sends codes, through the mailer `MA
 hectic users:code someone@example.com
 ```
 
+The code goes in at the address printed with it, which works even while codes by email are off.
+
 ### Turning Passwords Off
 
-**Admin → Sign-In** turns passwords off for the install, or `PASSWORDS_ENABLED=false` does, which locks the switch. Off, people sign in with codes and SSO only: the sign-in page goes from the email straight to a code (or to the SSO options), the first account and new accounts get no password, **Admin → Users** creates an account by emailing its owner that it's there, and nothing offers to set or reset a password. Passwords already set are kept, and work again once passwords are back on. Set up email before turning passwords off; the page warns while `MAIL_MAILER` is `log`.
+**Admin → Sign-In** turns passwords off for the install, or `PASSWORDS_ENABLED=false` does, which locks the switch. Off, people sign in with codes and SSO: the sign-in page goes from the email straight to a code (or to the SSO options), the first account and new accounts get no password, **Admin → Users** creates an account by emailing its owner that it's there, and nothing offers to set or reset a password. Passwords already set are kept, and work again once passwords are back on. Set up email before turning passwords off; the page warns while `MAIL_MAILER` is `log`.
 
-The first account is an instance admin. On an install without its own provider, the first visit creates it; with one, the first person the provider signs in gets it.
+### SSO Only
+
+**Email codes** on the same page, or `EMAIL_CODES_ENABLED=false`, turns off codes by email. With passwords off too, SSO is the only way in:
+
+- The sign-in page is one button, straight to the install's provider. When a workspace has its own provider, the page asks for an email first, to know which provider to go to.
+- Turning both off needs the install's SSO on, and an admin who has signed in with it.
+- While the install's SSO is off, codes go out by email again, so there's always a way in.
+- If the provider breaks, `hectic users:code` prints a code that signs in.
 
 ## Instance Admins
 
@@ -43,7 +56,7 @@ hectic users:code someone@example.com                        # a sign-in code, f
 
 In a container, run them with `docker compose exec hectic hectic users:create …`.
 
-**Admin → Sign-In** turns passwords on or off; see [Turning Passwords Off](#turning-passwords-off).
+**Admin → Sign-In** turns passwords and email codes on or off; see [Turning Passwords Off](#turning-passwords-off) and [SSO Only](#sso-only).
 
 **Admin → SSO** holds the install's own SSO provider; see [The Install's Provider](#the-installs-provider).
 
@@ -60,6 +73,8 @@ The install can sign people in through its own OpenID Connect provider. An insta
 - Create accounts (`OIDC_AUTO_PROVISION`): someone the provider signs in gets an account, if no account uses their email. Turn it on only for a provider that lets in just the people you intend.
 - SSO (`OIDC_ENABLED`): the switch at the top of the form, on by default. Switched off and saved, the install signs in as if it had no provider, and keeps the other settings.
 - Domains (`OIDC_DOMAINS`, separated by commas): the email domains the provider signs in. With none, that is every email not on a workspace's verified domain. With some, an email on another domain goes straight to the password step, and the provider creates no account for it. A workspace's verified domain always goes to that workspace's provider.
+
+Someone who already has an account signs in to it the first time the provider gives its email as verified. It isn't linked when the account already belongs to someone else at the provider, or its email is on a domain of a workspace with its own provider. Anyone who can set a verified email at the provider can open the account with that email, so use a provider you trust with that.
 
 The environment wins: a setting with its variable set shows locked on the page, with the variable's name, and only the others are saved from there. When the environment sets all of them, the section is read only. Changes saved on the page hold from the next request, with no restart. **Remove Provider** deletes what the page saved, leaving what the environment sets.
 

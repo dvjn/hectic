@@ -36,7 +36,7 @@ Hectic listens on port 8000. Put a TLS proxy in front of it at `APP_URL`.
 
 ## 3. First Project
 
-1. Open `APP_URL` and create the first account, which is the instance admin. With a provider configured, sign in through it instead.
+1. Open `APP_URL` and create the first account, which is the instance admin. With a provider configured, the page goes to it, and whoever signs in first is the admin.
 2. Name your workspace.
 3. Create a project with New Project in the sidebar. It starts from a small working config.
 4. Open Project Settings from the project menu to change it, or paste in one of the [templates](projects/README.md#templates).

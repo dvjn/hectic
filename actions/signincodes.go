@@ -5,19 +5,16 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
-	"strconv"
 	"time"
 
 	"go.laravel.com/cache"
 	"go.laravel.com/date"
-	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 
 	"app/mails"
 	"app/models"
-	"app/services"
 )
 
 // A sign-in code works once, for CodeLifetime, and stops working after
@@ -100,42 +97,4 @@ func activeUser(ctx context.Context, email string) (models.User, bool, error) {
 		return models.User{}, false, err
 	}
 	return users[0], true, nil
-}
-
-// PasswordsSwitch is whether accounts sign in with passwords:
-// PASSWORDS_ENABLED when the environment sets it, else the instance's
-// setting, on unless turned off. Off, sign-in codes and SSO are the only ways
-// in, and nothing offers to set or reset a password.
-type PasswordsSwitch struct {
-	On bool
-	// Locked is the environment variable that sets it, if one does.
-	Locked string
-}
-
-const passwordsSetting = "passwords.enabled"
-
-// LoadPasswordsSwitch reads the switch as it stands now.
-func LoadPasswordsSwitch(ctx context.Context) (PasswordsSwitch, error) {
-	if env := services.From(ctx).PasswordsEnabled; env != nil {
-		return PasswordsSwitch{On: *env, Locked: "PASSWORDS_ENABLED"}, nil
-	}
-	values, err := db.Select[string](ctx, "select value from instance_settings where key = ?", passwordsSetting)
-	if err != nil {
-		return PasswordsSwitch{}, err
-	}
-	on := true
-	if len(values) > 0 {
-		on, _ = strconv.ParseBool(values[0])
-	}
-	return PasswordsSwitch{On: on}, nil
-}
-
-// SavePasswordsSwitch turns passwords on or off for the install. Accounts
-// keep their passwords, which work again once passwords are back on.
-func SavePasswordsSwitch(ctx context.Context, on bool) error {
-	now := date.Now(ctx)
-	_, err := db.Table("instance_settings").Upsert(ctx,
-		[]db.Values{{"key": passwordsSetting, "value": strconv.FormatBool(on), "created_at": now, "updated_at": now}},
-		[]string{"key"}, []string{"value", "updated_at"})
-	return err
 }

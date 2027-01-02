@@ -13,8 +13,8 @@ import (
 	"app/models"
 )
 
-// Edit shows whether accounts sign in with passwords, and the mailer that
-// sends sign-in codes.
+// Edit shows whether accounts sign in with passwords and emailed codes, and
+// the mailer that sends the codes.
 func Edit(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageAccounts()); err != nil {
 		return web.Fail(err)
@@ -22,38 +22,43 @@ func Edit(r *web.Request) *web.Response {
 	if err := scope.Outside(r); err != nil {
 		return web.Fail(err)
 	}
-	passwords, err := actions.LoadPasswordsSwitch(r)
+	ways, err := actions.LoadSignInMethods(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	return inertia.Render("Admin/SignIn", inertia.Props{
-		"passwords": map[string]any{"enabled": passwords.On, "locked": passwords.Locked},
-		"mailer":    config.From(r).Mail.Mailer,
+		"passwords": map[string]any{"enabled": ways.Passwords.On, "locked": ways.Passwords.Locked},
+		"codes":     map[string]any{"enabled": ways.Codes.On, "locked": ways.Codes.Locked},
+		// Codes go out though they're off, since there's no other way in.
+		"fallback": ways.EmailsCodes() && !ways.Codes.On,
+		"mailer":   config.From(r).Mail.Mailer,
 	})
 }
 
-type Switch struct {
-	Enabled bool `json:"enabled"`
+type Switches struct {
+	Passwords bool `json:"passwords"`
+	Codes     bool `json:"codes"`
 }
 
-// Update turns passwords on or off, unless the environment sets it.
+// Update turns passwords and emailed codes on or off, apart from what the
+// environment sets.
 func Update(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageAccounts()); err != nil {
 		return web.Fail(err)
 	}
-	passwords, err := actions.LoadPasswordsSwitch(r)
+	ways, err := actions.LoadSignInMethods(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if passwords.Locked != "" {
+	if ways.Passwords.Locked != "" && ways.Codes.Locked != "" {
 		return web.Abort(http.StatusForbidden)
 	}
-	form, err := r.Bind[Switch]()
+	form, err := r.Bind[Switches]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := actions.SavePasswordsSwitch(r, form.Enabled); err != nil {
-		return web.Fail(err)
+	if err := actions.SaveSignInMethods(r, models.CurrentUser(r), form.Passwords, form.Codes); err != nil {
+		return scope.Fail(err)
 	}
 	return web.Back()
 }
