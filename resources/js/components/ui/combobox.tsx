@@ -5,6 +5,7 @@ import {
     ComboboxChip,
     ComboboxChipRemove,
     ComboboxChips,
+    ComboboxClear,
     ComboboxContent,
     ComboboxCreate,
     ComboboxEmpty,
@@ -20,7 +21,7 @@ import {
 import type { useAsyncOptions } from '@ui-sdk/react/async-options';
 import type { Option } from './select';
 import { buttonClass } from './button';
-import { control, fade, focusRing, item, popup } from './styles';
+import { clearClass, control, fade, focusRing, item, popup } from './styles';
 
 /** A server search, from `useAsyncOptions`: the list shows its results as they are. */
 export type Search = Pick<ReturnType<typeof useAsyncOptions<unknown>>, 'status' | 'query' | 'setQuery' | 'reload'>;
@@ -282,6 +283,7 @@ export function PickerButton({
                         placeholder="Search…"
                         className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-mute"
                     />
+                    {value.length > 0 && <ComboboxClear className={clearClass}>Clear</ComboboxClear>}
                 </div>
                 <ComboboxEmpty className="px-2 py-1.5 text-mute">
                     {search?.status === 'loading' ? 'Searching…' : 'Nothing matches.'}

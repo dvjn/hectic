@@ -12,7 +12,7 @@ import { Field as FormField, TextInput } from '@/components/ui/field';
 import { DateField, NumberField } from '@/components/ui/inputs';
 import { Menu } from '@/components/ui/menu';
 import type { Option } from '@/components/ui/select';
-import { fade, item, popup } from '@/components/ui/styles';
+import { clearClass, fade, item, popup } from '@/components/ui/styles';
 import { useHeldSearch, usePeopleSearch, useWorkItemSearch } from '@/components/useWorkItemSearch';
 import type { Field, Schema, UserRef, WorkItemRef } from '@/types';
 
@@ -87,6 +87,8 @@ export function FilterBar({ bar, schema, total }: { bar: Bar; schema: Schema; to
         const all = { ...values, [name]: next };
         if (!next.length) delete all[name];
         setValues(all);
+        // One from More stays on the bar, and open, once it's empty.
+        if (bar.more.includes(name) && !added.includes(name)) setAdded([...added, name]);
         visit(bar, all, bar.q, on, replace);
     };
     const more = bar.more.filter((name) => !values[name] && !added.includes(name));
@@ -377,6 +379,7 @@ function RangeFilter({ label, value, onChange, defaultOpen = false, field }: Fil
     const [open, setOpen] = useState(false);
     const [range, setRange] = useState(held);
     const trigger = useRef<HTMLButtonElement>(null);
+    const list = useRef<HTMLDivElement>(null);
     const [from, to] = range.split(anyRange);
     // A year reads 0002 after its first digit.
     const whole = numeric || ![from, to].some((d) => d.startsWith('0'));
@@ -449,6 +452,7 @@ function RangeFilter({ label, value, onChange, defaultOpen = false, field }: Fil
             >
                 {numeric && inputs}
                 <Listbox
+                    ref={list}
                     multiple
                     aria-label={label}
                     value={names}
@@ -465,6 +469,22 @@ function RangeFilter({ label, value, onChange, defaultOpen = false, field }: Fil
                     ))}
                 </Listbox>
                 {!numeric && inputs}
+                {value.length > 0 && (
+                    <div className="-mx-1 mt-1 -mb-1 flex justify-end border-t border-line px-3 py-1">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setRange(anyRange);
+                                onChange([]);
+                                // The button goes away, and focus with it.
+                                list.current?.focus();
+                            }}
+                            className={clearClass}
+                        >
+                            Clear
+                        </button>
+                    </div>
+                )}
             </PopoverContent>
         </Popover>
     );

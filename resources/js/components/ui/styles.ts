@@ -18,6 +18,9 @@ export const popup = 'z-50 max-w-[calc(100vw-2rem)] canvas border border-line p-
 
 export const item = `flex h-row cursor-pointer items-center gap-2 px-2 select-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-soft ${focusRing}`;
 
+// Clears what a filter's popup has chosen.
+export const clearClass = `-mr-1 flex h-6 flex-none cursor-pointer items-center px-1 text-meta text-mute hover:bg-soft hover:text-fg ${focusRing}`;
+
 // Names a column, or a part of a page: quieter than what's under it.
 export const heading = 'text-meta font-normal tracking-wider text-mute uppercase';
 
