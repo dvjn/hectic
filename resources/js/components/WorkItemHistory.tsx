@@ -1,7 +1,7 @@
 import { ChevronRight, Clock, Zap } from 'lucide-react';
 import { diffWordsWithSpace } from 'diff';
 
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { initials } from '@/components/initials';
@@ -13,6 +13,7 @@ import { focusRing } from '@/components/ui/styles';
 
 import type { Schema, WorkItem, WorkItemRef } from '@/types';
 import { ago } from '@/components/time';
+import { WorkItemLink } from '@/components/WorkItemLink';
 
 export interface Change {
     id: number;
@@ -142,14 +143,12 @@ export function HistoryEntry({
                     {part.value}
                 </span>
             ) : 'item' in part ? (
-                <Link
+                <WorkItemLink
                     key={i}
-                    href={`${base}/items/${part.item.key}`}
-                    title={part.item.title}
+                    item={part.item}
+                    base={base}
                     className={`text-fg underline decoration-mute underline-offset-4 hover:bg-soft ${focusRing}`}
-                >
-                    {part.item.key}
-                </Link>
+                />
             ) : (
                 <button
                     key={i}

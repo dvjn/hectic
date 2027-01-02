@@ -104,5 +104,6 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 - Filter, de-duplicate and group in SQL, in one query per page section; Go code works on the rows that query returns.
 - Forms use `useForm`, with the submit button disabled while `processing`. Inline field edits save with `router.patch`.
 - What opens a work item is a `<Link>`: cards are links, and table rows carry one on the title, so new tabs and middle clicks work.
+- A link that reads as a work item's key is a `WorkItemLink`, which previews the work item on hover and focus.
 - Key React lists by id or value.
 - Page files hold the page; its parts live in `components/` (view layouts in `components/views/`).
