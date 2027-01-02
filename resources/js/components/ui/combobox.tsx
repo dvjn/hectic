@@ -19,6 +19,7 @@ import {
     ComboboxValue,
 } from '@ui-sdk/react/combobox';
 import type { useAsyncOptions } from '@ui-sdk/react/async-options';
+import { Icon, IconColumn, type IconSource } from '@/components/Icon';
 import type { Option } from './select';
 import { buttonClass } from './button';
 import { clearClass, control, fade, focusRing, item, popup } from './styles';
@@ -26,9 +27,10 @@ import { clearClass, control, fade, focusRing, item, popup } from './styles';
 /** A server search, from `useAsyncOptions`: the list shows its results as they are. */
 export type Search = Pick<ReturnType<typeof useAsyncOptions<unknown>>, 'status' | 'query' | 'setQuery' | 'reload'>;
 
-function Item({ o }: { o: Option }) {
+function Item({ o, lead = false }: { o: Option; lead?: boolean }) {
     return (
         <ComboboxItem value={o.value} label={o.label} className={item}>
+            {lead && <IconColumn icon={o.icon} />}
             <span className="flex-1 truncate">{o.label}</span>
             <ComboboxItemIndicator className="text-accent-text">
                 <Check size={14} aria-hidden="true" />
@@ -46,6 +48,7 @@ function List({
     onCreate?: (query: string) => void;
     search?: Search;
 }) {
+    const lead = options.some((o) => o.icon);
     const groups: { label: string; options: Option[] }[] = [];
     for (const o of options) {
         const last = groups.at(-1);
@@ -69,14 +72,14 @@ function List({
                             {g.label}
                         </ComboboxGroupLabel>
                         {g.options.map((o) => (
-                            <Item key={o.value} o={o} />
+                            <Item key={o.value} o={o} lead={lead} />
                         ))}
                     </ComboboxGroup>
                 ))}
                 {options
                     .filter((o) => !o.group)
                     .map((o) => (
-                        <Item key={o.value} o={o} />
+                        <Item key={o.value} o={o} lead={lead} />
                     ))}
                 {onCreate && (
                     <ComboboxCreate minLength={1} onCreate={(q) => onCreate(q.trim())} className={item}>
@@ -217,6 +220,7 @@ export function MultiPicker({
  */
 export function PickerButton({
     text,
+    icon,
     label,
     options,
     value,
@@ -225,6 +229,7 @@ export function PickerButton({
     defaultOpen = false,
 }: {
     text: ReactNode;
+    icon?: IconSource;
     label: string;
     options: Option[];
     value: string[];
@@ -247,6 +252,7 @@ export function PickerButton({
         if (defaultOpen) toggle(true);
     }, []);
     const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+    const lead = options.some((o) => o.icon);
     return (
         <Combobox
             multiple
@@ -267,6 +273,7 @@ export function PickerButton({
             onOpenChangeComplete={(open) => !open && button?.focus()}
         >
             <ComboboxTrigger ref={setButton} className={`${buttonClass()} flex-none`}>
+                <Icon icon={icon} className="text-mute" />
                 <span className="max-w-72 truncate">{text}</span>
                 <ChevronDown size={14} aria-hidden="true" className="text-mute" />
             </ComboboxTrigger>
@@ -290,7 +297,7 @@ export function PickerButton({
                 </ComboboxEmpty>
                 <ComboboxList className="min-h-0 overflow-auto p-1">
                     {options.map((o) => (
-                        <Item key={o.value} o={o} />
+                        <Item key={o.value} o={o} lead={lead} />
                     ))}
                 </ComboboxList>
             </ComboboxContent>

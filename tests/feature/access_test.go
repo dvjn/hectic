@@ -160,7 +160,7 @@ func TestTheSidebarListsOnlyProjectsTheUserCanOpen(t *testing.T) {
 	}
 	tm.restrict(t)
 
-	tm.client.ActingAs(&tm.member).Get(tm.base+"/OPS").AssertOK().AssertProp("projects", []map[string]any{{"key": "OPS", "name": "Ops"}})
+	tm.client.ActingAs(&tm.member).Get(tm.base+"/OPS").AssertOK().AssertProp("projects", []map[string]any{{"key": "OPS", "name": "Ops", "icon": ""}})
 }
 
 func TestOnlyMaintainersSeeTheConfig(t *testing.T) {

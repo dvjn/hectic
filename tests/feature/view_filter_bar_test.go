@@ -462,7 +462,7 @@ func TestTheFilterBarMatchesWorkItems(t *testing.T) {
 	})
 	client := b.client.ActingAs(b.user)
 	client.Get(b.base+"/views/list?sprint="+one.Key()).AssertOK().
-		AssertProp("bar.items", []any{map[string]any{"id": one.ID, "key": one.Key(), "title": "Sprint 1", "type": "sprint"}})
+		AssertProp("bar.items", []any{map[string]any{"id": one.ID, "key": one.Key(), "title": "Sprint 1", "type": "sprint", "icon": ""}})
 
 	// Narrowing offers every sprint, not only those its picker would set.
 	client.Get(b.base+"/views/list?pick=filter:sprint&q=").ReloadOnly("matches").

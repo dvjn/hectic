@@ -32,6 +32,7 @@ home = "board",
 | --- | --- | --- | --- |
 | `layout` | `"list"`, `"board"`, `"backlog"` or `"calendar"` | required | How the work items are shown. |
 | `label` | string | required | Display name. |
+| `icon` | string | none | See [Icons](project.md#icons). |
 | `query` | query | every work item | Which work items are in the view. See [Queries](queries.md). |
 | `show` | list of names | title only | Attributes and fields shown on each row or card. Computed fields are allowed. |
 | `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. See [Sorting](#sorting). |
@@ -153,6 +154,7 @@ columns = {
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `label` | string | Column heading. |
+| `icon` | string | See [Icons](project.md#icons). |
 | `where` | query | Which of the view's work items go in this column. |
 | `drop` | table | What dropping a card here sets: `fields`, `tags` and `parent`. See below. |
 
@@ -271,6 +273,7 @@ filters = {
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `label` | string | required. The toggle's text. |
+| `icon` | string | See [Icons](project.md#icons). |
 | `where` | query | required. Which work items the filter keeps, in the same language as a view's `query`, `q.me()` included. |
 
 Every view offers all of them, in order of name, unless it names its own:

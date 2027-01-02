@@ -94,6 +94,10 @@ func TestTypeProblems(t *testing.T) {
 			`types = { task = { icon = "check" } },`,
 			[]want{{projectLine, "types.task.label", "is required"}},
 		},
+		"icon": {
+			`types = { task = { label = "Task", icon = "guage" } },`,
+			[]want{{projectLine, "types.task.icon", `no icon named "guage": use a name from https://lucide.dev/icons`}},
+		},
 		"unknown key": {
 			`types = { task = { label = "Task", colour = "red" } },`,
 			[]want{{projectLine, "types.task.colour", "unknown key"}},
@@ -220,6 +224,10 @@ func TestWorkflowProblems(t *testing.T) {
 		"label without name": {
 			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { label = "Finish", from = "todo", to = "done" } }`),
 			wants:     []want{{workflowLine, "workflows.default.transitions[1].label", "only named transitions take a label"}},
+		},
+		"icon without name": {
+			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { icon = "check", from = "todo", to = "done" } }`),
+			wants:     []want{{workflowLine, "workflows.default.transitions[1].icon", "only named transitions take an icon"}},
 		},
 		"name twice": {
 			workflows: wf(`initial = "todo", ` + statuses + ` transitions = { { "go", label = "Go", from = "todo", to = "done" }, { "go", label = "Go", from = "done", to = "todo" } }`),

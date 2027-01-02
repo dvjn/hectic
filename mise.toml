@@ -115,6 +115,10 @@ usage = 'arg "[platform]..." var=#true help="GOOS/GOARCH pairs; defaults to this
 dir = "{{config_root}}/engine/luau"
 run = 'mise run build ${usage_platform:-}'
 
+[tasks."build:icons"]
+description = "Write engine/icons.json, the icons configs can name, from the installed lucide-react"
+run = "node engine/icons.mjs"
+
 [tasks.check]
 description = "Run every check, as CI does"
 depends = ["check:*"]

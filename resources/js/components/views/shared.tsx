@@ -4,7 +4,8 @@ import { announce, keepFocus } from '@ui-sdk/core';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { isDated, refsOf, showValue } from '@/components/FieldInput';
-import { statusLabel, typeLabel } from '@/components/schema';
+import { IconColumn, Named } from '@/components/Icon';
+import { fieldIcon, statusIcon, statusLabel, typeIcon, typeLabel } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
 import { WorkItemLink } from '@/components/WorkItemLink';
@@ -29,6 +30,7 @@ export const attributesIn = ({ parent_id, tags }: Drop): Record<string, Json> =>
 
 export interface Group {
     label: string;
+    icon?: string;
     statuses?: string[] | null;
     drop: Drop | null;
     user?: UserRef;
@@ -320,6 +322,39 @@ export function attribute(schema: Schema, item: WorkItem, name: string): string 
     return showValue(f, item.fields[name]);
 }
 
+/** An attribute as text, or as `text`, with its value's icon when it's a status or an option that has one. */
+export function Shown({
+    schema,
+    item,
+    name,
+    text = attribute(schema, item, name),
+}: {
+    schema: Schema;
+    item: WorkItem;
+    name: string;
+    text?: string;
+}) {
+    const field = schema.fields.find((f) => f.name === name);
+    const icon =
+        name === 'status'
+            ? statusIcon(schema, item.type, item.status)
+            : field?.options.find((o) => o.name === item.fields[name])?.icon;
+    return <Named icon={icon}>{text}</Named>;
+}
+
+/** Whether a list keeps a column for its work items' type icons: one of them has one. */
+export const leads = (schema: Schema, items: WorkItem[]) => items.some((t) => typeIcon(schema, t.type));
+
+/** A work item's key in a list, after its type's icon when the list has a column for them. */
+export function Key({ schema, item, lead }: { schema: Schema; item: WorkItem; lead: boolean }) {
+    return (
+        <span className="flex items-center gap-2 whitespace-nowrap text-mute">
+            {lead && <IconColumn icon={typeIcon(schema, item.type)} />}
+            {item.key}
+        </span>
+    );
+}
+
 /** An attribute in a table's cell: the work items it holds open, and the rest is text. */
 export function Attribute({
     schema,
@@ -339,7 +374,7 @@ export function Attribute({
             : field?.kind === 'work_item'
               ? refsOf(item.fields[name])
               : [];
-    if (refs.length === 0) return attribute(schema, item, name);
+    if (refs.length === 0) return <Shown schema={schema} item={item} name={name} />;
     return refs.map((r, i) => (
         <Fragment key={r.id}>
             {i > 0 && ', '}
@@ -354,16 +389,33 @@ export function Attribute({
     ));
 }
 
-// A row's secondary columns as one muted line, which stands in for them below `md`.
-export function Details({ schema, item, columns }: { schema: Schema; item: WorkItem; columns: string[] }) {
-    const text = columns
-        .map((n) => attribute(schema, item, n))
-        .filter(Boolean)
-        .join(' · ');
-    return text ? <span className="block text-meta text-mute md:hidden">{text}</span> : null;
+/** What a work item holds of these, as one line. */
+export function Values({ schema, item, names }: { schema: Schema; item: WorkItem; names: string[] }) {
+    return names
+        .filter((n) => attribute(schema, item, n))
+        .map((n, i) => (
+            <Fragment key={n}>
+                {i > 0 && ' · '}
+                <Shown schema={schema} item={item} name={n} />
+            </Fragment>
+        ));
 }
 
-export function labelOf(schema: Schema, name: string): string {
+// A row's secondary columns as one muted line, which stands in for them below `md`.
+export function Details({ schema, item, columns }: { schema: Schema; item: WorkItem; columns: string[] }) {
+    return (
+        <span className="block text-meta text-mute empty:hidden md:hidden">
+            <Values schema={schema} item={item} names={columns} />
+        </span>
+    );
+}
+
+/** A column's name, with its icon. */
+export function ColumnName({ schema, name }: { schema: Schema; name: string }) {
+    return <Named icon={fieldIcon(schema, name)}>{labelOf(schema, name)}</Named>;
+}
+
+function labelOf(schema: Schema, name: string): string {
     const f = schema.fields.find((x) => x.name === name);
     if (f) return f.label;
     return name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());

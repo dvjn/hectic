@@ -7,6 +7,7 @@ import { projectSection, type Section } from '@/components/shell/sections';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { mod } from '@/components/keys';
 import { Kbd } from '@/components/ui/button';
+import { Icon, type IconSource } from '@/components/Icon';
 import { Menu, type MenuAction } from '@/components/ui/menu';
 import { buttonRing, focusRing } from '@/components/ui/styles';
 import { Toaster } from '@/components/ui/toast';
@@ -29,6 +30,7 @@ export function AppShell({
     view,
     trail = [],
     title: pageTitle,
+    titleIcon,
     tab,
     titleMenu,
     notice,
@@ -40,8 +42,10 @@ export function AppShell({
     section?: Section;
     view?: string;
     /** Crumbs between the project and the title, such as a work item's parent. */
-    trail?: { label: string; href: string; menu?: MenuAction[]; item?: WorkItemRef }[];
+    trail?: { label: string; icon?: IconSource; href: string; menu?: MenuAction[]; item?: WorkItemRef }[];
     title?: string;
+    /** The title's icon in the breadcrumb. */
+    titleIcon?: IconSource;
     /** The browser tab's name for the page, when the title alone says too little. */
     tab?: string;
     titleMenu?: MenuAction[];
@@ -104,7 +108,7 @@ export function AppShell({
             label: 'Views',
             items: views.map((v) => ({
                 label: v.label,
-                icon: LayoutList,
+                icon: v.icon || LayoutList,
                 keywords: [v.name],
                 onSelect: () => router.visit(`${at}/views/${v.name}`),
             })),
@@ -113,7 +117,7 @@ export function AppShell({
             label: 'Projects',
             items: projects.map((p) => ({
                 label: p.name,
-                icon: Box,
+                icon: p.icon || Box,
                 keywords: [p.key],
                 onSelect: () => router.visit(`${base}/${p.key}`),
             })),
@@ -140,10 +144,12 @@ export function AppShell({
                         {project && (
                             <Crumb
                                 label={project.name}
+                                icon={project.icon}
                                 shortcut="p"
                                 actions={[
                                     ...projects.map((p) => ({
                                         label: p.name,
+                                        icon: p.icon,
                                         current: p.key === current,
                                         onSelect: () => router.visit(`${base}/${p.key}`),
                                     })),
@@ -156,9 +162,11 @@ export function AppShell({
                                 <span className="flex-none text-mute">/</span>
                                 <Crumb
                                     label={viewLink.label}
+                                    icon={viewLink.icon}
                                     strong={!title}
                                     actions={views.map((v, i) => ({
                                         label: v.label,
+                                        icon: v.icon,
                                         hint: i < 9 ? String(i + 1) : undefined,
                                         current: v.name === view,
                                         onSelect: () => router.visit(`${at}/views/${v.name}`),
@@ -170,7 +178,7 @@ export function AppShell({
                             <span key={c.href} className="flex min-w-0 shrink-4 items-center gap-1">
                                 <span className="flex-none text-mute">/</span>
                                 {c.menu ? (
-                                    <Crumb label={c.label} actions={c.menu} item={c.item} />
+                                    <Crumb label={c.label} icon={c.icon} actions={c.menu} item={c.item} />
                                 ) : (
                                     <Link href={c.href} className={crumb}>
                                         {c.label}
@@ -182,9 +190,12 @@ export function AppShell({
                             <>
                                 {project && <span className="flex-none text-mute">/</span>}
                                 {titleMenu ? (
-                                    <Crumb label={title} strong actions={titleMenu} />
+                                    <Crumb label={title} icon={titleIcon} strong actions={titleMenu} />
                                 ) : (
-                                    <h1 className="truncate px-1 font-semibold">{title}</h1>
+                                    <h1 className="flex min-w-0 items-center gap-1.5 px-1 font-semibold">
+                                        <Icon icon={titleIcon ?? section?.icon} className="text-mute" />
+                                        <span className="truncate">{title}</span>
+                                    </h1>
                                 )}
                             </>
                         )}
@@ -205,8 +216,9 @@ export function AppShell({
                                     key={l.href}
                                     href={l.href}
                                     aria-current={path === l.href ? 'page' : undefined}
-                                    className={`flex flex-none items-center border-y-2 whitespace-nowrap border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
+                                    className={`flex flex-none items-center gap-2 border-y-2 whitespace-nowrap border-t-transparent px-2 hover:bg-soft ${focusRing} ${path === l.href ? 'border-b-accent text-accent-text' : 'border-b-transparent text-mute hover:text-fg'}`}
                                 >
+                                    <Icon icon={l.icon} />
                                     {l.label}
                                 </Link>
                             ))}
@@ -276,12 +288,14 @@ function Scroller({ children }: { children: ReactNode }) {
 
 function Crumb({
     label,
+    icon,
     actions,
     strong = false,
     shortcut,
     item,
 }: {
     label: string;
+    icon?: IconSource;
     actions: MenuAction[];
     strong?: boolean;
     shortcut?: string;
@@ -293,6 +307,7 @@ function Crumb({
             type="button"
             className={`flex h-row min-w-0 cursor-pointer items-center gap-1.5 px-1 whitespace-nowrap hover:bg-soft data-open:bg-soft ${focusRing} ${strong ? 'font-semibold' : 'shrink-4 text-mute hover:text-fg data-open:text-fg'}`}
         >
+            <Icon icon={icon} className={`text-mute ${strong ? '' : 'max-md:hidden'}`} />
             <span className="truncate">{label}</span>
             <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />
         </button>

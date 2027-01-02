@@ -2,7 +2,8 @@ import { useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { Command, Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
 import { FieldInput, peopleIn, refOptions, refsIn, toInput } from './FieldInput';
-import { fieldsFor, moveForm, statusLabel, workflowFor } from './schema';
+import { Named } from './Icon';
+import { fieldIcon, fieldsFor, moveForm, statusIcon, statusLabel, typeIcon, workflowFor } from './schema';
 import { Button } from './ui/button';
 import { MultiPicker, Picker } from './ui/combobox';
 import { Modal } from './ui/dialog';
@@ -85,7 +86,11 @@ export function NewWorkItemDialog({
         <Modal
             open={open}
             onOpenChange={(o) => !o && onClose()}
-            title={`New ${types.find((t) => t.name === type)?.label ?? 'Work Item'}`}
+            title={
+                <Named icon={typeIcon(schema, type)}>
+                    New {types.find((t) => t.name === type)?.label ?? 'Work Item'}
+                </Named>
+            }
         >
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <Field label="Title" error={errors.title}>
@@ -96,9 +101,9 @@ export function NewWorkItemDialog({
                     />
                 </Field>
                 {types.length > 1 && (
-                    <Field label="Type" error={errors.type}>
+                    <Field label="Type" icon={fieldIcon(schema, 'type')} error={errors.type}>
                         <Select
-                            options={types.map((t) => ({ value: t.name, label: t.label }))}
+                            options={types.map((t) => ({ value: t.name, label: t.label, icon: t.icon }))}
                             value={type}
                             onChange={(v) => v && form.setData('type', v)}
                         />
@@ -111,7 +116,7 @@ export function NewWorkItemDialog({
                     />
                 </Field>
                 {hasParent && (
-                    <Field label="Parent" error={errors.parent}>
+                    <Field label="Parent" icon={fieldIcon(schema, 'parent')} error={errors.parent}>
                         <ParentInput
                             type={type}
                             value={form.data.parent_id === null ? null : String(form.data.parent_id)}
@@ -121,7 +126,12 @@ export function NewWorkItemDialog({
                     </Field>
                 )}
                 {shown.map((f) => (
-                    <Field key={f.name} label={f.label + (f.required ? ' *' : '')} error={errors[`fields.${f.name}`]}>
+                    <Field
+                        key={f.name}
+                        label={f.label + (f.required ? ' *' : '')}
+                        icon={fieldIcon(schema, f.name)}
+                        error={errors[`fields.${f.name}`]}
+                    >
                         <FieldInput
                             field={f}
                             value={fields[f.name]}
@@ -257,6 +267,7 @@ export function MoveDialog({
     const transition = move ? (move.options.find((t) => t.name === via) ?? move.options[0]) : undefined;
     const names = move ? (transition ? moveForm(transition, move.item) : move.names) : [];
     const title = move ? transition?.label || `Move to ${statusLabel(schema, move.item.type, move.to)}` : '';
+    const iconOf = (t?: Transition) => (t?.label ? t.icon : move ? statusIcon(schema, move.item.type, move.to) : '');
     const known = move ? [...items, ...refsIn(move.item)] : items;
 
     const submit = (e: React.FormEvent) => {
@@ -278,7 +289,13 @@ export function MoveDialog({
         <Modal
             open={move !== null}
             onOpenChange={(o) => !o && onClose()}
-            title={move ? `${move.item.key} · ${title}` : ''}
+            title={
+                move && (
+                    <>
+                        {move.item.key} · <Named icon={iconOf(transition)}>{title}</Named>
+                    </>
+                )
+            }
         >
             {move && (
                 <form onSubmit={submit} className="flex flex-col gap-3">
@@ -287,6 +304,7 @@ export function MoveDialog({
                             <Select
                                 options={move.options.map((t) => ({
                                     value: t.name,
+                                    icon: iconOf(t),
                                     label:
                                         t.label || t.name || `Move to ${statusLabel(schema, move.item.type, move.to)}`,
                                 }))}
@@ -331,7 +349,12 @@ export function MoveDialog({
                         const f = schema.fields.find((x) => x.name === name);
                         if (!f) return null;
                         return (
-                            <Field key={name} label={f.label} error={errors[`fields.${name}`]}>
+                            <Field
+                                key={name}
+                                label={f.label}
+                                icon={fieldIcon(schema, f.name)}
+                                error={errors[`fields.${name}`]}
+                            >
                                 <FieldInput
                                     field={f}
                                     value={fields[name]}
@@ -378,7 +401,11 @@ export function CommandDialog({
     }
     const input = command?.input;
     return (
-        <Modal open={command !== null} onOpenChange={(o) => !o && onClose()} title={command?.name ?? ''}>
+        <Modal
+            open={command !== null}
+            onOpenChange={(o) => !o && onClose()}
+            title={<Named icon={command?.icon}>{command?.name}</Named>}
+        >
             {command && input && (
                 <form
                     className="flex flex-col gap-3"
@@ -396,7 +423,7 @@ export function CommandDialog({
                     }}
                 >
                     {command.description && <p className="text-mute">{command.description}</p>}
-                    <Field label={input.label} error={errors.input}>
+                    <Field label={input.label} icon={input.icon} error={errors.input}>
                         <FieldInput field={input} value={value} onChange={setValue} pick={`input:${command.name}`} />
                     </Field>
                     {errors.change && <p className="text-danger">{errors.change}</p>}

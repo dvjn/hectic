@@ -29,7 +29,7 @@ func TestTypesDecode(t *testing.T) {
 	if e := p.Type("epic"); e.Icon != "mountain" || fmt.Sprint(e.Children) != "[story bug]" || e.Workflow != "default" {
 		t.Fatalf("epic %+v", e)
 	}
-	if b := p.Type("bug"); b.Icon != "circle" || fmt.Sprint(b.Children) != "[task]" || b.Workflow != "triage" {
+	if b := p.Type("bug"); b.Icon != "" || fmt.Sprint(b.Children) != "[task]" || b.Workflow != "triage" {
 		t.Fatalf("bug %+v", b)
 	}
 	if p.WorkflowFor("bug").Name != "triage" || p.WorkflowFor("task").Name != "default" || p.WorkflowFor("nope") != nil {
@@ -125,7 +125,7 @@ func TestFieldsDecode(t *testing.T) {
 	points := p.Field("points")
 	check("points", points.Kind == engine.Number && *points.Min == 0 && *points.Max == 13 && points.Integer && fmt.Sprint(points.Types) == "[story]")
 	area := p.Field("area")
-	check("area", area.Kind == engine.Select && reflect.DeepEqual(area.Options, []engine.Option{{"api", "API"}, {"web", "Web"}}))
+	check("area", area.Kind == engine.Select && reflect.DeepEqual(area.Options, []engine.Option{{Name: "api", Label: "API"}, {Name: "web", Label: "Web"}}))
 	check("due", p.Field("due").Kind == engine.DateKind)
 	steps := p.Field("steps")
 	check("steps", steps.Kind == engine.List && *steps.Min == 1 && *steps.Max == 5)

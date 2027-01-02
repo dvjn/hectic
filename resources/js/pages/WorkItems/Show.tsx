@@ -5,13 +5,17 @@ import { Fragment, useMemo, useRef, useState } from 'react';
 import { useCan } from '@/components/access';
 import { ReadOnly } from '@/components/ReadOnly';
 import { AppShell } from '@/layouts/AppShell';
+import { Icon } from '@/components/Icon';
 import { refsIn, refsOf, showValue } from '@/components/FieldInput';
 import {
     actionsFrom,
+    fieldIcon,
     fieldsFor,
     moveForm,
+    statusIcon,
     statusLabel,
     transitionsTo,
+    typeIcon,
     typeLabel,
     workflowFor,
 } from '@/components/schema';
@@ -132,6 +136,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                     ? [
                           {
                               label: item.parent.key,
+                              icon: typeIcon(schema, item.parent.type ?? ''),
                               href: parentUrl,
                               item: item.parent,
                               menu: [
@@ -149,6 +154,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                     : []
             }
             title={item.key}
+            titleIcon={typeIcon(schema, item.type)}
             tab={`${item.key} ${item.title}`}
             commands={[
                 {
@@ -158,19 +164,19 @@ export default function Show({ schema, item, computed, history, childItems, link
                             ? [
                                   ...actionsFrom(wf, item.status).map(({ transition, to }) => ({
                                       label: transition.label,
-                                      icon: ArrowRight,
+                                      icon: transition.icon || ArrowRight,
                                       onSelect: () => move(to, transition.name),
                                   })),
                                   ...wf.statuses
                                       .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
                                       .map((st) => ({
                                           label: `Move to ${st.label}`,
-                                          icon: ArrowRight,
+                                          icon: st.icon || ArrowRight,
                                           onSelect: () => move(st.name),
                                       })),
                                   ...commands.map((c) => ({
                                       label: c.input ? `${c.name}…` : c.name,
-                                      icon: Play,
+                                      icon: c.icon || Play,
                                       onSelect: () => (c.input ? setRunning(c) : run(c.name)),
                                   })),
                               ]
@@ -187,7 +193,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                     ? [
                           ...commands.map((c, i) => ({
                               label: c.input ? `${c.name}…` : c.name,
-                              icon: Play,
+                              icon: c.icon || Play,
                               separated: i === 0,
                               onSelect: () => (c.input ? setRunning(c) : run(c.name)),
                           })),
@@ -229,7 +235,10 @@ export default function Show({ schema, item, computed, history, childItems, link
                 <div className="grid min-h-full min-w-0 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_auto] md:grid-rows-[auto_1fr]">
                     <section className="flex w-full max-w-3xl min-w-0 flex-col gap-5 p-4">
                         <div className="flex flex-col gap-1">
-                            <span className="text-mute">{typeLabel(schema, item.type)}</span>
+                            <span className="flex items-center gap-1.5 text-mute">
+                                <Icon icon={typeIcon(schema, item.type)} />
+                                {typeLabel(schema, item.type)}
+                            </span>
                             <Title
                                 key={`title-${item.title}`}
                                 title={item.title}
@@ -243,13 +252,15 @@ export default function Show({ schema, item, computed, history, childItems, link
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="flex h-control items-center bg-line px-3 font-semibold">
+                            <span className="flex h-control items-center gap-1.5 bg-line px-3 font-semibold">
                                 <span className="sr-only">Status: </span>
+                                <Icon icon={statusIcon(schema, item.type, item.status)} className="text-mute" />
                                 {statusLabel(schema, item.type, item.status)}
                             </span>
                             {wf &&
                                 actionsFrom(wf, item.status).map(({ transition, to }) => (
                                     <Button key={`${transition.name}-${to}`} onClick={() => move(to, transition.name)}>
+                                        <Icon icon={transition.icon} className="text-mute" />
                                         {transition.label}
                                     </Button>
                                 ))}
@@ -258,6 +269,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                                     .filter((st) => transitionsTo(wf, item.status, st.name).some((t) => !t.name))
                                     .map((st) => (
                                         <Button key={st.name} onClick={() => move(st.name)}>
+                                            <Icon icon={st.icon} className="text-mute" />
                                             Move to {st.label}
                                         </Button>
                                     ))}
@@ -265,7 +277,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                             {commands.map((c) => {
                                 const button = (
                                     <Button onClick={() => (c.input ? setRunning(c) : run(c.name))}>
-                                        <Play size={14} aria-hidden="true" className="text-mute" />
+                                        <Icon icon={c.icon || Play} className="text-mute" />
                                         {c.input ? `${c.name}…` : c.name}
                                     </Button>
                                 );
@@ -295,7 +307,7 @@ export default function Show({ schema, item, computed, history, childItems, link
 
                     <aside className="flex flex-col gap-3 border-line p-4 max-md:border-y md:row-span-2 md:w-80 md:border-l lg:w-96">
                         {hasParent && (
-                            <Row row label="Parent" error={errors.parent}>
+                            <Row row label="Parent" icon={fieldIcon(schema, 'parent')} error={errors.parent}>
                                 <ParentInput
                                     type={item.type}
                                     known={item.parent ? [item.parent] : []}
@@ -307,7 +319,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                         )}
                         {fields.map((f) =>
                             f.kind === 'computed' ? (
-                                <Row row key={f.name} label={f.label}>
+                                <Row row key={f.name} label={f.label} icon={fieldIcon(schema, f.name)}>
                                     <span className={`py-1.5 ${computed[f.name]?.error ? 'text-danger' : ''}`}>
                                         {computed[f.name]?.error ?? (showValue(f, computed[f.name]?.value) || '—')}
                                     </span>
@@ -317,6 +329,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                                     key={f.name}
                                     row={!(f.kind === 'text' && f.multiline)}
                                     label={f.label + (f.required ? ' *' : '')}
+                                    icon={fieldIcon(schema, f.name)}
                                     error={errors[`fields.${f.name}`]}
                                 >
                                     {f.kind === 'text' && f.multiline ? (
@@ -340,7 +353,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                                 </Row>
                             ),
                         )}
-                        <Row row label="Tags" error={errors.tags}>
+                        <Row row label="Tags" icon={fieldIcon(schema, 'tags')} error={errors.tags}>
                             <MultiPicker
                                 label="Tags"
                                 create

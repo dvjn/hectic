@@ -14,7 +14,6 @@ import (
 	"app/docs"
 	"app/engine"
 	"app/examples"
-	"app/handlers/scope"
 	"app/models"
 	"app/services"
 )
@@ -86,7 +85,7 @@ func checkProjectConfig(ctx context.Context, _ *mcp.CallToolRequest, in checkCon
 	if err != nil {
 		return nil, nil, err
 	}
-	out := scope.Schema(cfg.Project)
+	out := schema(cfg.Project)
 	out["views"] = views(cfg.Project)
 	out["filters"] = filters(cfg.Project)
 	out["automations"] = automations(cfg.Project)

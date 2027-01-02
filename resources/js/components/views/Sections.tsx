@@ -1,8 +1,9 @@
 import { useCan } from '@/components/access';
 import { ChevronRight } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
+import { IconColumn } from '@/components/Icon';
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 import { WorkItemPreview } from '@/components/WorkItemLink';
@@ -17,8 +18,11 @@ import {
     holds,
     type Section,
     detail,
+    Shown,
     Attribute,
-    labelOf,
+    ColumnName,
+    Key,
+    leads,
     Details,
     RowLink,
     openRow,
@@ -128,6 +132,7 @@ export function SectionsView({
     const [over, setOver] = useState<number | null>(null);
     const [land, setLand] = useState<Landing | null>(null);
     const columns = (show ?? []).filter((n) => n !== 'title' && n !== 'key');
+    const lead = leads(schema, items);
     const span = columns.length + 2;
     const total = schema.fields.find((f) => f.kind === 'number' && show?.includes(f.name));
     const target = (to: number, moving: Moving | null): Plan | null => {
@@ -174,7 +179,7 @@ export function SectionsView({
                     <th className={`pr-4 ${columnHead}`}>Title</th>
                     {columns.map((n) => (
                         <th key={n} className={`pr-6 whitespace-nowrap max-md:hidden ${columnHead}`}>
-                            {labelOf(schema, n)}
+                            <ColumnName schema={schema} name={n} />
                         </th>
                     ))}
                 </tr>
@@ -210,15 +215,20 @@ export function SectionsView({
                     >
                         <tr className="group border-b border-line bg-soft">
                             <td colSpan={span} className="p-0">
-                                <div className="flex min-h-control items-center gap-x-3 pr-2.25 pl-4">
+                                <div
+                                    className={`flex min-h-control items-center gap-x-3 pr-2.25 pl-4 ${s.item ? 'max-md:flex-wrap max-md:pt-1' : ''}`}
+                                >
+                                    {sections.some((x) => x.icon) && (
+                                        <IconColumn icon={s.icon} className="-mr-1 text-mute" />
+                                    )}
                                     {s.item && headings.includes('key') && (
-                                        <span className="text-mute">{s.item.key}</span>
+                                        <span className="whitespace-nowrap text-mute">{s.item.key}</span>
                                     )}
                                     {s.item ? (
                                         <WorkItemPreview
                                             item={s.item}
                                             render={<Link href={`${base}/items/${s.item.key}`} />}
-                                            className={`font-semibold hover:text-accent-text hover:underline ${focusRing}`}
+                                            className={`font-semibold hover:text-accent-text hover:underline max-md:min-w-0 max-md:flex-1 ${focusRing}`}
                                         >
                                             {s.label}
                                         </WorkItemPreview>
@@ -230,20 +240,27 @@ export function SectionsView({
                                         aria-expanded={open}
                                         aria-label={`${open ? 'Collapse' : 'Expand'} ${s.label}`}
                                         onClick={() => toggle(s.label)}
-                                        className={`flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pr-4 text-left ${focusRing}`}
+                                        className={`flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pr-4 text-left ${s.item ? 'max-md:order-last max-md:basis-full' : ''} ${focusRing}`}
                                     >
                                         <span className="min-w-0 text-mute md:truncate">
+                                            {s.item &&
+                                                headings
+                                                    .filter((name) => name !== 'key' && detail(schema, s.item!, name))
+                                                    .map((name) => (
+                                                        <Fragment key={name}>
+                                                            <Shown
+                                                                schema={schema}
+                                                                item={s.item!}
+                                                                name={name}
+                                                                text={detail(schema, s.item!, name)}
+                                                            />
+                                                            {' · '}
+                                                        </Fragment>
+                                                    ))}
                                             {[
-                                                ...(s.item
-                                                    ? headings
-                                                          .filter((name) => name !== 'key')
-                                                          .map((name) => detail(schema, s.item!, name))
-                                                    : []),
                                                 `${s.count} ${s.count === 1 ? 'item' : 'items'}`,
                                                 ...(sum !== null ? [`${sum} ${total!.label.toLowerCase()}`] : []),
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' · ')}
+                                            ].join(' · ')}
                                         </span>
                                         <ChevronRight
                                             size={14}
@@ -297,12 +314,8 @@ export function SectionsView({
                                         data-moving={pick.held?.item.id === t.id ? '' : undefined}
                                         className={`h-control scroll-mt-control cursor-pointer border-b border-line hover:bg-soft data-moving:bg-accent-soft ${landingLine(overSection === i ? landed : null, t.id, true)} ${focusRing}`}
                                     >
-                                        <WorkItemPreview
-                                            item={t}
-                                            render={<td />}
-                                            className="pr-6 pl-4 whitespace-nowrap text-mute"
-                                        >
-                                            {t.key}
+                                        <WorkItemPreview item={t} render={<td />} className="pr-6 pl-4">
+                                            <Key schema={schema} item={t} lead={lead} />
                                         </WorkItemPreview>
                                         <WorkItemPreview
                                             item={t}

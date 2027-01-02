@@ -3,7 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { statusLabel, typeLabel } from '@/components/schema';
+import { Icon, IconColumn, Named } from '@/components/Icon';
+import { statusIcon, statusLabel, typeIcon, typeLabel } from '@/components/schema';
 
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
@@ -23,6 +24,7 @@ import {
     type Create,
     holds,
     attribute,
+    Shown,
     endDrag,
     justDragged,
     AddButton,
@@ -217,6 +219,7 @@ export function BoardView({
                         key={c.label}
                         className={`group flex h-control snap-start items-center gap-2 border-r border-b border-line pr-2.25 pl-4 last:border-r-0`}
                     >
+                        <Icon icon={c.icon} className="text-mute" />
                         <span className="font-semibold">{c.label}</span>
                         <span className="flex-1 text-mute">{counts[j]}</span>
                         {!board.swimlanes && creatable(0, j) && (
@@ -238,6 +241,7 @@ export function BoardView({
                                 onClick={() => toggle(lane.label)}
                                 className={`flex h-control flex-1 cursor-pointer items-center gap-2 px-4 text-left ${focusRing}`}
                             >
+                                {board.lanes.some((l) => l.icon) && <IconColumn icon={lane.icon} />}
                                 <span className="font-semibold">{lane.label}</span>
                                 <span className="text-mute">{board.cells[i].reduce((n, c) => n + c.count, 0)}</span>
                                 <ChevronRight
@@ -307,17 +311,23 @@ export function BoardView({
                                                 data-moving={pick.held?.item.id === t.id ? '' : undefined}
                                                 className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft data-moving:bg-accent-soft ${landingLine(overCell === id ? landed : null, t.id)} ${focusRing}`}
                                             >
-                                                <span className="flex items-center gap-2 text-meta text-mute">
-                                                    <span>{t.key}</span>
-                                                    <span>{typeLabel(schema, t.type)}</span>
+                                                <span className="text-meta text-mute">
+                                                    {t.key}
+                                                    {' · '}
+                                                    <Named icon={typeIcon(schema, t.type)}>
+                                                        {typeLabel(schema, t.type)}
+                                                    </Named>
                                                 </span>
                                                 <span className="leading-snug">{t.title}</span>
                                                 {show && show.length > 0 && (
                                                     <span className="flex flex-wrap gap-x-3 text-meta text-mute">
-                                                        {show.map((name) => {
-                                                            const v = attribute(schema, t, name);
-                                                            return v ? <span key={name}>{v}</span> : null;
-                                                        })}
+                                                        {show
+                                                            .filter((name) => attribute(schema, t, name))
+                                                            .map((name) => (
+                                                                <span key={name}>
+                                                                    <Shown schema={schema} item={t} name={name} />
+                                                                </span>
+                                                            ))}
                                                     </span>
                                                 )}
                                             </WorkItemNavItem>
@@ -360,6 +370,9 @@ function DropDialog({
         w
             ? w.t.label || `Move to ${statusLabel(schema, item.type, w.to)}`
             : `Keep in ${statusLabel(schema, item.type, item.status)}`;
+    const icon = (item: WorkItem, w: Way | null) =>
+        w?.t.label ? w.t.icon : statusIcon(schema, item.type, w ? w.to : item.status);
+    const lead = !!choosing && options.some((w) => icon(choosing.item, w));
     const keydown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         const n = Number(e.key);
         if (n >= 1 && n <= options.length) {
@@ -389,6 +402,7 @@ function DropDialog({
                             onClick={() => onChoose(w)}
                             className="w-full justify-between"
                         >
+                            {lead && <IconColumn icon={icon(choosing.item, w)} />}
                             {label(choosing.item, w)}
                         </Button>
                     ))}

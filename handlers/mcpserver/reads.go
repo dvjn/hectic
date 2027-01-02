@@ -82,12 +82,35 @@ func getProject(ctx context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp
 	if err != nil {
 		return nil, nil, err
 	}
-	out := scope.Schema(p.config.Project)
+	out := schema(p.config.Project)
 	out["views"] = views(p.config.Project)
 	out["filters"] = filters(p.config.Project)
 	out["automations"] = automations(p.config.Project)
 	out["role"] = p.role
 	return nil, out, nil
+}
+
+// schema is scope.Schema with no icons past the types', which agents have no use for.
+func schema(project *engine.Project) result {
+	out := scope.Schema(project)
+	for _, key := range []string{"workflows", "fields", "commands"} {
+		withoutIcons(out[key])
+	}
+	return out
+}
+
+func withoutIcons(v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		delete(v, "icon")
+		for _, inner := range v {
+			withoutIcons(inner)
+		}
+	case []map[string]any:
+		for _, inner := range v {
+			withoutIcons(inner)
+		}
+	}
 }
 
 func views(project *engine.Project) []result {

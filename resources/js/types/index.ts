@@ -10,6 +10,8 @@ export interface WorkItemRef {
     key: string;
     title: string;
     type?: string;
+    /** Its type's icon, where the page can't tell it from the schema. */
+    icon?: string;
     // A status label, on the work items pickers offer.
     status?: string;
 }
@@ -17,11 +19,13 @@ export interface WorkItemRef {
 export interface Option {
     name: string;
     label: string;
+    icon: string;
 }
 
 export interface Field {
     name: string;
     label: string;
+    icon: string;
     kind: 'text' | 'number' | 'select' | 'date' | 'list' | 'user' | 'work_item' | 'computed';
     types: string[] | null;
     statuses: string[] | null;
@@ -40,6 +44,7 @@ export interface Field {
 export interface Transition {
     name: string;
     label: string;
+    icon: string;
     from: string[] | null;
     to: string[] | null;
     ask: string[];
@@ -63,6 +68,7 @@ export interface WorkItemType {
 
 export interface Command {
     name: string;
+    icon: string;
     description: string;
     types: string[] | null;
     input: Field | null;
@@ -96,6 +102,7 @@ export interface WorkItem {
 export interface ViewLink {
     name: string;
     label: string;
+    icon: string;
     layout: 'board' | 'list' | 'backlog' | 'calendar';
 }
 
@@ -106,7 +113,7 @@ export interface Shell {
     workspace: { name: string; slug: string; role: WorkspaceRole };
     /** The signed-in user's role on the open project. */
     role?: ProjectRole;
-    projects: { key: string; name: string }[];
+    projects: { key: string; name: string; icon: string }[];
     current: string;
     views: ViewLink[];
 }

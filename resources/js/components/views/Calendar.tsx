@@ -3,6 +3,8 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { Icon, IconColumn } from '@/components/Icon';
+import { typeIcon } from '@/components/schema';
 import { fade, focusRing, heading, popup } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 import { WorkItemPreview } from '@/components/WorkItemLink';
@@ -10,7 +12,7 @@ import { WorkItemPreview } from '@/components/WorkItemLink';
 import type { Schema, WorkItem } from '@/types';
 
 import { MoreRows } from './MoreRows';
-import { attribute, endDrag, justDragged, AddButton, type Create, type Paging } from './shared';
+import { attribute, endDrag, justDragged, AddButton, Key, leads, type Create, type Paging, Values } from './shared';
 
 // The weeks a calendar shows, from Monday `from` to Sunday `to`, around
 // `month`, and the server's today.
@@ -222,11 +224,20 @@ export function CalendarView({
         if (span) spans.push([t, span]);
         else undated.push(t);
     }
+    const lead = leads(schema, items);
     const weeks: string[] = [];
     for (let w = calendar.from; w <= calendar.to; w = addDays(w, 7)) weeks.push(w);
     const shown = (t: WorkItem, names: string[]) => names.map((n) => attribute(schema, t, n)).filter(Boolean);
     const extras = (show ?? []).filter((n) => n !== 'title');
-    const details = (t: WorkItem) => shown(t, extras).join(' · ');
+    // A work item's second line: what's shown of it, after its days when they need words.
+    const details = (t: WorkItem, days = '') =>
+        days || shown(t, extras).length > 0 ? (
+            <>
+                {days}
+                {days && shown(t, extras).length > 0 && ' · '}
+                <Values schema={schema} item={t} names={extras} />
+            </>
+        ) : null;
     // What a screen reader hears for a work item on the grid, where its days are a shape.
     const both = !!starts && !!ends;
     const named = (t: WorkItem, d: Days, continued: boolean) =>
@@ -254,6 +265,8 @@ export function CalendarView({
         <NoDate
             paging={paging}
             storage={storage}
+            schema={schema}
+            lead={lead}
             items={undated}
             base={base}
             details={details}
@@ -266,6 +279,8 @@ export function CalendarView({
         return (
             <WorkItemNav aria-label="Work Items">
                 <Agenda
+                    schema={schema}
+                    lead={lead}
                     calendar={calendar}
                     spans={spans}
                     both={both}
@@ -356,7 +371,7 @@ export function CalendarView({
                             .filter((s) => !hidden.has(s))
                             .map((s) => {
                                 const t = s.item;
-                                const more = details(t);
+                                const more = shown(t, extras).join(' · ');
                                 const lit = hot === t.id;
                                 const width = s.end - s.start + 1;
                                 // Every work item is filled. On a calendar with both dates, a vertical line
@@ -402,6 +417,7 @@ export function CalendarView({
                                         {!s.first && (
                                             <ChevronLeft size={14} aria-hidden="true" className="flex-none text-mute" />
                                         )}
+                                        <Icon icon={typeIcon(schema, t.type)} className="text-mute max-lg:hidden" />
                                         <span className="truncate">{t.title}</span>
                                         {more && <span className="min-w-0 truncate text-meta">{more}</span>}
                                         {!s.last && (
@@ -464,13 +480,12 @@ export function CalendarView({
                                                             aria-label={named(t, s.days, false)}
                                                             className={`flex min-h-row items-center gap-2 px-2 py-0.5 hover:bg-soft ${focusRing}`}
                                                         >
+                                                            {lead && <IconColumn icon={typeIcon(schema, t.type)} />}
                                                             <span className="flex min-w-0 flex-1 flex-col">
                                                                 <span className="truncate">{t.title}</span>
-                                                                {(when || details(t)) && (
-                                                                    <span className="truncate text-meta text-mute">
-                                                                        {[when, details(t)].filter(Boolean).join(' · ')}
-                                                                    </span>
-                                                                )}
+                                                                <span className="truncate text-meta text-mute empty:hidden">
+                                                                    {details(t, when)}
+                                                                </span>
                                                             </span>
                                                             {s.days.backwards && <Backwards />}
                                                         </WorkItemPreview>
@@ -520,6 +535,8 @@ let broughtToToday = '';
 // that spans days is listed on its first day in the month, with its dates, and
 // again under today while it runs.
 function Agenda({
+    schema,
+    lead,
     calendar,
     spans,
     both,
@@ -528,11 +545,13 @@ function Agenda({
     create,
     onCreate,
 }: {
+    schema: Schema;
+    lead: boolean;
     calendar: Calendar;
     spans: Span[];
     both: boolean;
     base: string;
-    details: (t: WorkItem) => string;
+    details: (t: WorkItem, days?: string) => React.ReactNode;
     create: Create | null;
     onCreate: (day: string) => void;
 }) {
@@ -576,9 +595,7 @@ function Agenda({
                     )}
                 </h2>
                 {entries.map(([t, d]) => {
-                    const more = [d.from === d.to && !lone(d, both) ? '' : daysLabel(d, both), details(t)]
-                        .filter(Boolean)
-                        .join(' · ');
+                    const more = details(t, d.from === d.to && !lone(d, both) ? '' : daysLabel(d, both));
                     return (
                         <WorkItemNavItem
                             key={t.id}
@@ -587,7 +604,7 @@ function Agenda({
                             render={<WorkItemPreview item={t} render={<Link href={`${base}/items/${t.key}`} />} />}
                             className={`flex min-h-control cursor-pointer items-center gap-4 border-b border-line px-4 py-1 hover:bg-soft ${focusRing}`}
                         >
-                            <span className="whitespace-nowrap text-mute">{t.key}</span>
+                            <Key schema={schema} item={t} lead={lead} />
                             <span className="flex min-w-0 flex-col">
                                 <span>{t.title}</span>
                                 {more && <span className="text-meta text-mute">{more}</span>}
@@ -628,6 +645,8 @@ function useOpen(key: string) {
 function NoDate({
     paging,
     storage,
+    schema,
+    lead,
     items,
     base,
     details,
@@ -636,9 +655,11 @@ function NoDate({
 }: {
     paging: Paging;
     storage: string;
+    schema: Schema;
+    lead: boolean;
     items: WorkItem[];
     base: string;
-    details: (t: WorkItem) => string;
+    details: (t: WorkItem, days?: string) => React.ReactNode;
     drag?: (t: WorkItem) => React.HTMLAttributes<HTMLElement> & { draggable: boolean };
     dragged?: number;
 }) {
@@ -673,7 +694,7 @@ function NoDate({
                             {...drag?.(t)}
                             className={`flex h-control cursor-pointer items-center gap-4 border-b border-line px-4 hover:bg-soft ${focusRing} ${dragged === t.id ? 'opacity-40' : ''}`}
                         >
-                            <span className="whitespace-nowrap text-mute">{t.key}</span>
+                            <Key schema={schema} item={t} lead={lead} />
                             <span className="truncate">{t.title}</span>
                             {more && <span className="min-w-0 truncate text-mute">{more}</span>}
                         </WorkItemNavItem>

@@ -116,6 +116,7 @@ func (d *decoder) command(p *Project, path string, line int, v any) *Command {
 	if c.Name = o.str("name", true); c.Name != "" && slices.ContainsFunc(p.Commands, func(x *Command) bool { return x.Name == c.Name }) {
 		o.errf("name", "another command is named %q", c.Name)
 	}
+	c.Icon = o.icon()
 	c.Description = o.str("description", false)
 	if c.Types = o.names("types"); c.Types != nil {
 		for _, t := range c.Types {

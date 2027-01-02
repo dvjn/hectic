@@ -11,9 +11,10 @@ import {
     CommandStatus,
 } from '@ui-sdk/react/command';
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
-import { FileText, Search, type LucideIcon } from 'lucide-react';
+import { FileText, Search } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { Icon, type IconSource } from '@/components/Icon';
 import { useFoundSearch } from '@/components/useWorkItemSearch';
 import { fade, item, heading } from '@/components/ui/styles';
 
@@ -23,7 +24,7 @@ export const openPalette = 'hectic:palette';
 export interface PaletteItem {
     label: string;
     onSelect: () => void;
-    icon?: LucideIcon;
+    icon?: IconSource;
     /** More words it's found by, such as a view's name. */
     keywords?: string[];
 }
@@ -112,7 +113,7 @@ export function CommandPalette({
                                         className={item}
                                     >
                                         <CommandItemIcon className="flex w-3.5 flex-none text-mute">
-                                            {it.icon && <it.icon size={14} />}
+                                            <Icon icon={it.icon} />
                                         </CommandItemIcon>
                                         <span className="truncate">{it.label}</span>
                                     </CommandItem>
@@ -132,7 +133,7 @@ export function CommandPalette({
                                         className={item}
                                     >
                                         <CommandItemIcon className="flex w-3.5 flex-none text-mute">
-                                            <FileText size={14} />
+                                            <Icon icon={w.icon || FileText} />
                                         </CommandItemIcon>
                                         <span className="truncate">{w.title}</span>
                                         <span className="ml-auto flex-none text-mute">{w.key}</span>

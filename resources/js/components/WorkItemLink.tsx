@@ -3,6 +3,7 @@ import { createHoverCardController, HoverCard, HoverCardContent, HoverCardTrigge
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 
+import { Named } from '@/components/Icon';
 import { fade, popup } from '@/components/ui/styles';
 
 import type { WorkItemRef } from '@/types';
@@ -12,7 +13,9 @@ interface Preview {
     title: string;
     description: string;
     type: string;
+    typeIcon: string;
     status: string;
+    statusIcon: string;
 }
 
 interface Previewed {
@@ -148,7 +151,15 @@ export function WorkItemCard() {
                 {shown && (
                     <>
                         <p className="text-meta text-mute">
-                            {[shown.item.key, preview?.type, preview?.status].filter(Boolean).join(' · ')}
+                            {shown.item.key}
+                            {preview && (
+                                <>
+                                    {' · '}
+                                    <Named icon={preview.typeIcon}>{preview.type}</Named>
+                                    {' · '}
+                                    <Named icon={preview.statusIcon}>{preview.status}</Named>
+                                </>
+                            )}
                         </p>
                         <p className="line-clamp-3 font-semibold wrap-anywhere">{preview?.title ?? shown.item.title}</p>
                         {preview?.description && <p className="line-clamp-4 wrap-anywhere">{preview.description}</p>}

@@ -202,7 +202,7 @@ func TestPagesOutsideAWorkspaceKeepTheLastOnesSidebar(t *testing.T) {
 		t.Fatal(err)
 	}
 	as.Get("/account").AssertProp("workspace.slug", beta.Slug).AssertProp("workspace.name", "Beta").
-		AssertProp("projects", []map[string]any{{"key": "OPS", "name": "Ops"}}).
+		AssertProp("projects", []map[string]any{{"key": "OPS", "name": "Ops", "icon": ""}}).
 		AssertProp("current", "")
 	as.Get("/").AssertRedirect("/w/" + beta.Slug)
 

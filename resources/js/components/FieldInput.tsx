@@ -53,7 +53,7 @@ export function FieldInput({
             return (
                 <Select
                     clearable
-                    options={field.options.map((o) => ({ value: o.name, label: o.label }))}
+                    options={field.options.map((o) => ({ value: o.name, label: o.label, icon: o.icon }))}
                     value={(value as string) ?? null}
                     onChange={onChange}
                 />
@@ -198,7 +198,12 @@ function WorkItemInput({
 export function refOptions(items: WorkItemRef[]) {
     return items
         .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
-        .map((t) => ({ value: String(t.id), label: `${t.key} ${t.title}`, group: t.status }));
+        .map((t) => ({
+            value: String(t.id),
+            label: `${t.key} ${t.title}`,
+            icon: t.icon,
+            group: t.status,
+        }));
 }
 
 // The people a work item's fields point to.

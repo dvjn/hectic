@@ -241,7 +241,7 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 					}
 				case engine.WorkItemRef:
 					t := b.items[v]
-					items = append(items, map[string]any{"id": m.ID, "key": v, "title": t.Title, "type": t.Type})
+					items = append(items, map[string]any{"id": m.ID, "key": v, "title": t.Title, "type": t.Type, "icon": s.Config.Project.TypeIcon(t.Type)})
 				}
 			}
 		}
@@ -251,7 +251,7 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 		}
 		filters := []map[string]string{}
 		for _, f := range b.filters {
-			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label})
+			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label, "icon": f.Icon})
 		}
 		return map[string]any{
 			"fields": b.fields, "more": slices.Concat([]string{}, b.more), "values": b.values, "q": b.text, "people": people, "items": items,
