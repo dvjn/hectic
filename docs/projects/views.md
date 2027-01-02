@@ -194,6 +194,28 @@ mine = h.view {
 
 `q.me()` works only in view queries and [quick filters](#quick-filters).
 
+## The Filter Bar
+
+Above its work items, every view has a bar that narrows it further: by text in the title or key, by its fields, and by [quick filters](#quick-filters). The first few fields are on the bar and the rest under More.
+
+Within a field, a work item matches any of the values chosen; across fields, all of them. The bar is in the address, so a narrowed view can be linked to:
+
+| Field | Values | In the address |
+| --- | --- | --- |
+| `status`, `type`, `f.select` | Names and keys | `status=todo,doing` |
+| `f.user` | Handles, and `me` for whoever is looking | `assignee=me,ada` |
+| `tags`, `f.list` | Tags or items, matching when a work item holds any of them | `tags=urgent,web` |
+| `parent`, `f.work_item` | Work item keys | `sprint=SPRINT-4` |
+| `f.date` | A range of days, or `before-today`, `today` or `next-7-days` | `due=before-today`, `due=2027-01-01..2027-01-31` |
+| `f.number` | A range | `points=3..8` |
+
+- `none` stands for no value, in every field but `status` and `type`: `due=before-today,none`.
+- A range includes both its ends, and either can be left out: `points=3..`, `due=..2027-01-31`.
+- `before-today`, `today` and `next-7-days` (today and the six days after it) move with the day `q.today()` reads, so a link keeps its meaning.
+- In a tag or item, a comma is written `\,` and a backslash `\\`. A tag named "none" is `\none`.
+- A value the project doesn't have, or that can't be read, is ignored.
+- A work item field offers every work item it can point to, whatever its `choices`, so past sprints can be found too.
+
 ## Quick Filters
 
 ```lua

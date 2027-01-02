@@ -64,7 +64,10 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(404)
 	}
 	view := views[i]
-	b := barOf(r, p, view)
+	b, err := barOf(r, s, view)
+	if err != nil {
+		return web.Fail(err)
+	}
 	query := slices.Concat(view.Query, b.query(p))
 
 	var days *actions.Days
@@ -150,6 +153,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	props["matches"] = scope.Matches(r, s)
 	props["people"] = scope.ProjectPeople(r, s)
+	props["held"] = held(r, s)
 	return inertia.Render("Views/Show", props)
 }
 

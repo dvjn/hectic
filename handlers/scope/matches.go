@@ -16,8 +16,10 @@ import (
 
 // Matches is what a work item picker offers as someone types, loaded only when
 // the picker asks for it in a partial reload. ?pick= names the picker:
-// "field:sprint" for a field, "input:Split" for a command's input, and
-// "parent:story" for the parent of a story. ?q= is the text typed. A work item
+// "field:sprint" for a field, "input:Split" for a command's input,
+// "parent:story" for the parent of a story, and, to narrow a view by,
+// "filter:sprint" for a field and "filter:parent" for the parent of any work
+// item. ?q= is the text typed. A work item
 // never matches for itself: pass it as except.
 func Matches(r *web.Request, s *Project, except ...int64) *inertia.Prop {
 	return inertia.Optional(func(ctx context.Context) (map[string]any, error) {
@@ -66,30 +68,48 @@ func pickQuery(p *engine.Project, pick string) (engine.Query, bool) {
 			}
 		}
 	case "parent":
-		var types []any
-		for _, t := range p.Types {
-			if slices.Contains(t.Children, name) {
-				types = append(types, t.Name)
-			}
+		return parentQuery(p, func(t *engine.Type) bool { return slices.Contains(t.Children, name) })
+	case "filter":
+		if name == "parent" {
+			return parentQuery(p, func(t *engine.Type) bool { return len(t.Children) > 0 })
 		}
-		if len(types) > 0 {
-			return engine.Query{{Key: "type", Op: "in", Values: types}}, true
+		f := p.Field(name)
+		if f == nil || f.Kind != engine.WorkItemKind {
+			return nil, false
 		}
+		// A field's choices leave out what it no longer takes, such as past
+		// sprints, which work items still hold.
+		return typesQuery(f.To), true
 	}
 	return nil, false
+}
+
+func parentQuery(p *engine.Project, holds func(*engine.Type) bool) (engine.Query, bool) {
+	var types []string
+	for _, t := range p.Types {
+		if holds(t) {
+			types = append(types, t.Name)
+		}
+	}
+	return typesQuery(types), len(types) > 0
+}
+
+// typesQuery is the query for the work items of these types; none means every
+// type.
+func typesQuery(types []string) engine.Query {
+	if len(types) == 0 {
+		return nil
+	}
+	values := make([]any, len(types))
+	for i, t := range types {
+		values[i] = t
+	}
+	return engine.Query{{Key: "type", Op: "in", Values: values}}
 }
 
 func fieldQuery(f *engine.Field) (engine.Query, bool) {
 	if f == nil || f.Kind != engine.WorkItemKind {
 		return nil, false
 	}
-	var q engine.Query
-	if len(f.To) > 0 {
-		types := make([]any, len(f.To))
-		for i, t := range f.To {
-			types[i] = t
-		}
-		q = append(q, engine.Cond{Key: "type", Op: "in", Values: types})
-	}
-	return append(q, f.Choices...), true
+	return append(typesQuery(f.To), f.Choices...), true
 }
