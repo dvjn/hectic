@@ -48,7 +48,7 @@ func TestTheFirstAccountIsNotOfferedWithSSO(t *testing.T) {
 	issuer := startMockSSO(t)
 	client := tests.New(t, oidcEnv(issuer, "true"))
 
-	client.Get("/login").AssertProp("setup", false).AssertProp("steps", true).AssertProp("methods", nil)
+	client.Get("/login").AssertProp("setup", true).AssertProp("sso", "/auth/oidc").AssertProp("methods", nil)
 	client.Post("/accounts", url.Values{"name": {"Mallory"}}).AssertNotFound()
 }
 

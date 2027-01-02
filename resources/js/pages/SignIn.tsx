@@ -5,12 +5,17 @@ import { Field, TextInput } from '@/components/ui/field';
 import { CentredShell } from '@/layouts/CentredShell';
 
 interface Props {
+    /** Whether the install has no accounts yet. */
     setup: boolean;
+    /** The install's SSO, when it's all there is to sign in with, or ''. */
+    sso: string;
     /** Whether anything on the install signs in with SSO: without, sign-in is one form. */
     steps: boolean;
     methods: Methods | null;
     /** Whether accounts may sign in with passwords; without, by a code sent by email. */
     passwords: boolean;
+    /** Whether sign-in codes go out by email. */
+    codes: boolean;
 }
 
 interface Methods {
@@ -23,7 +28,7 @@ interface SSO {
     url: string;
 }
 
-export default function SignIn({ setup, steps, methods, passwords }: Props) {
+export default function SignIn({ setup, sso, steps, methods, passwords, codes }: Props) {
     // Why a sign-in through SSO stopped, once it sent the person back here.
     const { sso_failed: stopped } = usePage().props.errors as Record<string, string | undefined>;
     const [email, setEmail] = useState('');
@@ -41,17 +46,22 @@ export default function SignIn({ setup, steps, methods, passwords }: Props) {
                     {stopped}
                 </p>
             )}
-            {setup ? (
-                <FirstAccount passwords={passwords} />
-            ) : methods?.step === 'code' ? (
+            {methods?.step === 'code' ? (
                 <CodeStep
                     key={methods.email}
                     methods={methods}
                     passwords={passwords}
+                    codes={codes}
                     onChange={() => changeEmail(methods.email)}
                 />
+            ) : sso ? (
+                <a href={sso} className={buttonClass('primary')}>
+                    Continue with SSO
+                </a>
+            ) : setup ? (
+                <FirstAccount passwords={passwords} />
             ) : !steps && passwords ? (
-                <PlainForm />
+                <PlainForm codes={codes} />
             ) : !methods ? (
                 <EmailStep email={email} />
             ) : methods.step === 'options' && methods.sso ? (
@@ -59,16 +69,22 @@ export default function SignIn({ setup, steps, methods, passwords }: Props) {
                     email={methods.email}
                     sso={methods.sso}
                     passwords={passwords}
+                    codes={codes}
                     onChange={() => changeEmail(methods.email)}
                 />
             ) : (
-                <PasswordStep key={methods.email} methods={methods} onChange={() => changeEmail(methods.email)} />
+                <PasswordStep
+                    key={methods.email}
+                    methods={methods}
+                    codes={codes}
+                    onChange={() => changeEmail(methods.email)}
+                />
             )}
         </CentredShell>
     );
 }
 
-function PlainForm() {
+function PlainForm({ codes }: { codes: boolean }) {
     const form = useForm({ email: '', password: '' });
     return (
         <form
@@ -98,7 +114,7 @@ function PlainForm() {
             <Button type="submit" variant="primary" disabled={form.processing}>
                 Sign In
             </Button>
-            <SendCode email={form.data.email} onError={(e) => form.setError('email', e)} />
+            {codes && <SendCode email={form.data.email} onError={(e) => form.setError('email', e)} />}
         </form>
     );
 }
@@ -178,11 +194,13 @@ function OptionsStep({
     email,
     sso,
     passwords,
+    codes,
     onChange,
 }: {
     email: string;
     sso: SSO;
     passwords: boolean;
+    codes: boolean;
     onChange: () => void;
 }) {
     const link = useRef<HTMLAnchorElement>(null);
@@ -208,12 +226,12 @@ function OptionsStep({
                     Use Password
                 </Button>
             )}
-            <SendCode email={email} onError={() => {}} />
+            {codes && <SendCode email={email} onError={() => {}} />}
         </div>
     );
 }
 
-function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () => void }) {
+function PasswordStep({ methods, codes, onChange }: { methods: Methods; codes: boolean; onChange: () => void }) {
     const { email, sso } = methods;
     const form = useForm({ email, password: '' });
     // Set when the password was right but the workspace wants its SSO instead.
@@ -245,7 +263,7 @@ function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () =>
             <Button type="submit" variant={required ? 'secondary' : 'primary'} disabled={form.processing}>
                 Sign In
             </Button>
-            {!required && <SendCode email={email} onError={(e) => form.setError('password', e)} />}
+            {codes && !required && <SendCode email={email} onError={(e) => form.setError('password', e)} />}
             {!required && sso && (
                 <a href={sso.url} className={buttonClass('secondary')}>
                     Use SSO
@@ -255,7 +273,17 @@ function PasswordStep({ methods, onChange }: { methods: Methods; onChange: () =>
     );
 }
 
-function CodeStep({ methods, passwords, onChange }: { methods: Methods; passwords: boolean; onChange: () => void }) {
+function CodeStep({
+    methods,
+    passwords,
+    codes,
+    onChange,
+}: {
+    methods: Methods;
+    passwords: boolean;
+    codes: boolean;
+    onChange: () => void;
+}) {
     const { email, sso } = methods;
     const form = useForm({ email, code: '' });
     const errors = form.errors as Record<string, string | undefined>;
@@ -272,7 +300,7 @@ function CodeStep({ methods, passwords, onChange }: { methods: Methods; password
             <ChosenEmail email={email} onChange={onChange} />
             <Field
                 label="Code"
-                hint="Check your email for a 6-digit code."
+                hint={codes ? 'Check your email for a 6-digit code.' : undefined}
                 error={errors.code ?? errors.email ?? required}
             >
                 <TextInput
@@ -291,7 +319,7 @@ function CodeStep({ methods, passwords, onChange }: { methods: Methods; password
             <Button type="submit" variant={required ? 'secondary' : 'primary'} disabled={form.processing}>
                 Sign In
             </Button>
-            <SendCode email={email} label="Send Another Code" onError={(e) => form.setError('code', e)} />
+            {codes && <SendCode email={email} label="Send Another Code" onError={(e) => form.setError('code', e)} />}
             {passwords && !required && (
                 <Button onClick={() => router.post('/login/methods/password')}>Use Password</Button>
             )}

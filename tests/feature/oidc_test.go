@@ -75,12 +75,13 @@ func TestSigningInProvisionsAnAccount(t *testing.T) {
 func TestUnknownIdentitiesAreRefusedWithoutAutoProvisioning(t *testing.T) {
 	issuer := startMockSSO(t)
 	client := tests.New(t, oidcEnv(issuer, "false"))
+	client.Create(factories.User)
 
 	callback := signInAtProvider(t, client, issuer, "alex")
 
 	client.Get(callback).AssertRedirect("/login").AssertGuest().
 		AssertProp("errors.sso_failed", "No account here uses this SSO sign-in. Ask an admin.")
-	client.AssertDatabaseEmpty("users")
+	client.AssertDatabaseMissing("users", db.Values{"email": "alex@example.test"})
 }
 
 func TestACodeCannotBeUsedTwice(t *testing.T) {

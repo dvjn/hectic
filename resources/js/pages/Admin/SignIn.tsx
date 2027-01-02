@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { PageBody, PageSection } from '@/components/PageBody';
 import { ReadOnly } from '@/components/ReadOnly';
 import { adminSection } from '@/components/shell/sections';
@@ -7,19 +8,24 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { AppShell } from '@/layouts/AppShell';
 
+interface Way {
+    enabled: boolean;
+    /** The environment variable that sets it, if one does. */
+    locked: string;
+}
+
 interface Props {
-    passwords: {
-        enabled: boolean;
-        /** The environment variable that sets it, if one does. */
-        locked: string;
-    };
+    passwords: Way;
+    codes: Way;
+    /** Whether codes go out though they're off, since there's no other way in. */
+    fallback: boolean;
     /** The mailer that sends sign-in codes: `log` sends none. */
     mailer: string;
 }
 
-export default function SignIn({ passwords, mailer }: Props) {
-    const form = useForm({ enabled: passwords.enabled });
-    const locked = passwords.locked !== '';
+export default function SignIn({ passwords, codes, fallback, mailer }: Props) {
+    const form = useForm({ passwords: passwords.enabled, codes: codes.enabled });
+    const locked = passwords.locked !== '' && codes.locked !== '';
     return (
         <AppShell section={adminSection} actions={locked && <ReadOnly why="Set by the environment" />}>
             <PageBody>
@@ -34,24 +40,26 @@ export default function SignIn({ passwords, mailer }: Props) {
                     >
                         <Switch
                             label="Passwords"
-                            hint={
-                                locked ? (
-                                    <>
-                                        Set by <code className="font-mono">{passwords.locked}</code>
-                                    </>
-                                ) : (
-                                    'When off, people sign in with an email code or SSO.'
-                                )
-                            }
-                            disabled={locked}
-                            checked={form.data.enabled}
-                            onChange={(on) => form.setData('enabled', on)}
+                            hint={passwords.locked && <SetBy variable={passwords.locked} />}
+                            disabled={passwords.locked !== ''}
+                            checked={form.data.passwords}
+                            onChange={(on) => form.setData('passwords', on)}
                         />
-                        {mailer === 'log' && (
-                            <p className="flex gap-2 text-danger">
-                                <TriangleAlert size={14} aria-hidden="true" className="mt-1 flex-none" />
-                                <span>Email hasn’t been set up, so codes will only be logged.</span>
+                        <Switch
+                            label="Email codes"
+                            hint={codes.locked && <SetBy variable={codes.locked} />}
+                            disabled={codes.locked !== ''}
+                            checked={form.data.codes}
+                            onChange={(on) => form.setData('codes', on)}
+                        />
+                        {form.errors.codes && (
+                            <p role="alert" className="text-danger">
+                                {form.errors.codes}
                             </p>
+                        )}
+                        {fallback && <Warning>SSO is off, so email codes still work.</Warning>}
+                        {mailer === 'log' && (form.data.codes || fallback) && (
+                            <Warning>Email hasn’t been set up, so codes will only be logged.</Warning>
                         )}
                         <div>
                             <Button
@@ -66,5 +74,22 @@ export default function SignIn({ passwords, mailer }: Props) {
                 </PageSection>
             </PageBody>
         </AppShell>
+    );
+}
+
+function SetBy({ variable }: { variable: string }) {
+    return (
+        <>
+            Set by <code className="font-mono">{variable}</code>
+        </>
+    );
+}
+
+function Warning({ children }: { children: ReactNode }) {
+    return (
+        <p className="flex gap-2 text-danger">
+            <TriangleAlert size={14} aria-hidden="true" className="mt-1 flex-none" />
+            <span>{children}</span>
+        </p>
     );
 }

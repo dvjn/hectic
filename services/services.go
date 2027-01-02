@@ -24,7 +24,10 @@ type Services struct {
 	// PasswordsEnabled is PASSWORDS_ENABLED, nil when unset: then the
 	// instance's settings decide whether accounts sign in with passwords.
 	PasswordsEnabled *bool
-	ConfigEngine     *engine.Engine
+	// EmailCodesEnabled is EMAIL_CODES_ENABLED, nil when unset: then the
+	// instance's settings decide whether sign-in codes go out by email.
+	EmailCodesEnabled *bool
+	ConfigEngine      *engine.Engine
 	// LookupTXT resolves a name's TXT records, for domain verification.
 	LookupTXT func(ctx context.Context, name string) ([]string, error)
 	// ClientMetadata fetches OAuth clients' metadata documents and logos,
@@ -58,11 +61,12 @@ func New(env *config.Env, app *laravel.App) Services {
 			Enabled:       optionalBool(env, "OIDC_ENABLED"),
 			Domains:       env.List("OIDC_DOMAINS"),
 		},
-		MCPEnabled:       optionalBool(env, "MCP_ENABLED"),
-		PasswordsEnabled: optionalBool(env, "PASSWORDS_ENABLED"),
-		ConfigEngine:     engine.New(configEngineSettings(env)),
-		LookupTXT:        net.DefaultResolver.LookupTXT,
-		ClientMetadata:   clientMetadata(env),
+		MCPEnabled:        optionalBool(env, "MCP_ENABLED"),
+		PasswordsEnabled:  optionalBool(env, "PASSWORDS_ENABLED"),
+		EmailCodesEnabled: optionalBool(env, "EMAIL_CODES_ENABLED"),
+		ConfigEngine:      engine.New(configEngineSettings(env)),
+		LookupTXT:         net.DefaultResolver.LookupTXT,
+		ClientMetadata:    clientMetadata(env),
 	}
 }
 
