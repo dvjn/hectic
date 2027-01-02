@@ -81,9 +81,9 @@ func TestPeopleEditTheirProfileAndPassword(t *testing.T) {
 	taken := client.Create(factories.User)
 
 	client.ActingAs(&user).Get("/account").AssertOK().AssertInertia("Account/Profile").AssertProp("account.email", user.Email)
-	client.ActingAs(&user).Get("/account/password").AssertOK().AssertInertia("Account/Password").AssertProp("hasPassword", true)
+	client.ActingAs(&user).Get("/account/password").AssertRedirect("/account/sign-in").AssertInertia("Account/SignIn").AssertProp("hasPassword", true)
 	viaSSO := client.Create(factories.User, func(u *models.User) { u.Password = nil })
-	client.ActingAs(&viaSSO).Get("/account/password").AssertProp("hasPassword", false)
+	client.ActingAs(&viaSSO).Get("/account/sign-in").AssertProp("hasPassword", false)
 	client.ActingAs(&user).Patch("/account", url.Values{"name": {"New Name"}, "handle": {taken.Handle}}).AssertInvalid("handle")
 	client.ActingAs(&user).Patch("/account", url.Values{"name": {"New Name"}, "handle": {"fresh_handle"}}).AssertValid()
 	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "name": "New Name", "handle": "fresh_handle"})

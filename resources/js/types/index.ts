@@ -119,6 +119,8 @@ export interface SharedProps {
     errors: Record<string, string>;
     /** Whether the install has passwords on, for a signed-in user. */
     passwords?: boolean;
+    /** Whether Account has a Sign-In page: passwords are on, or the user has SSO or could connect some. */
+    signIn?: boolean;
     [key: string]: unknown;
 }
 

@@ -133,7 +133,7 @@ func TestWithPasswordsOffNothingSetsOne(t *testing.T) {
 	admin := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
 	other := withPassword(t, client, "correct horse")
 
-	client.ActingAs(&admin).Get("/account/password").AssertNotFound()
+	client.ActingAs(&admin).Get("/account/sign-in").AssertNotFound().AssertProp("signIn", false)
 	client.ActingAs(&admin).Put("/account/password", url.Values{"password": {"new horse!"}}).AssertNotFound()
 	client.ActingAs(&admin).Post("/admin/users/"+id(other)+"/password", nil).AssertNotFound()
 	client.ActingAs(&admin).Get("/admin/users").AssertProp("passwords", false)
@@ -161,7 +161,7 @@ func TestAnAdminTurnsPasswordsOff(t *testing.T) {
 		AssertProp("passwords.enabled", true).AssertProp("passwords.locked", "").AssertProp("mailer", "log")
 	client.ActingAs(&admin).Put("/admin/sign-in", url.Values{"passwords": {"false"}, "codes": {"true"}}).AssertRedirect("/admin/sign-in")
 	client.Get("/login").AssertProp("passwords", false)
-	client.ActingAs(&admin).Get("/account/password").AssertNotFound()
+	client.ActingAs(&admin).Get("/account/sign-in").AssertNotFound().AssertProp("signIn", false)
 
 	member := client.Create(factories.User)
 	client.ActingAs(&member).Get("/admin/sign-in").AssertForbidden()

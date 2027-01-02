@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/dev/mocksso"
@@ -138,7 +139,14 @@ func signInAtProvider(t *testing.T, client *laraveltest.Client, issuer, person s
 func signInThrough(t *testing.T, client *laraveltest.Client, start, issuer, person string) string {
 	t.Helper()
 
-	authorize := client.Get(start).AssertRedirectContains(issuer + "/authorize").Header.Get("Location")
+	return pickAtProvider(t, client.Get(start), issuer, person)
+}
+
+// pickAtProvider is signInAtProvider for a response that goes to the provider.
+func pickAtProvider(t *testing.T, started *webtest.Response, issuer, person string) string {
+	t.Helper()
+
+	authorize := started.AssertRedirectContains(issuer + "/authorize").Header.Get("Location")
 	browser := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 	page, err := browser.Get(authorize)

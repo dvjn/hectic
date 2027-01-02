@@ -3,7 +3,6 @@ package accountpasswords
 import (
 	"go.laravel.com/auth"
 	"go.laravel.com/hash"
-	"go.laravel.com/inertia"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -11,18 +10,6 @@ import (
 	"app/handlers/scope"
 	"app/models"
 )
-
-func Edit(r *web.Request) *web.Response {
-	if off := scope.WithoutPasswords(r); off != nil {
-		return off
-	}
-	if err := scope.Outside(r); err != nil {
-		return web.Fail(err)
-	}
-	return inertia.Render("Account/Password", inertia.Props{
-		"hasPassword": models.CurrentUser(r).Password != nil,
-	})
-}
 
 type NewPassword struct {
 	CurrentPassword string `json:"current_password"`

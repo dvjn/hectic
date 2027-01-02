@@ -10,8 +10,10 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/account"
+	"app/handlers/accountidentities"
 	"app/handlers/accountpasswords"
 	"app/handlers/accounts"
+	"app/handlers/accountsignin"
 	"app/handlers/adminagents"
 	"app/handlers/admindomains"
 	"app/handlers/adminsignin"
@@ -72,8 +74,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/account", account.Edit)
 		route.Patch("/account", account.Update)
-		route.Get("/account/password", accountpasswords.Edit)
+		route.Get("/account/sign-in", accountsignin.Edit)
+		route.PermanentRedirect("/account/password", "/account/sign-in")
 		route.Put("/account/password", accountpasswords.Update)
+		route.Post("/account/sso", accountidentities.Store).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("account-sso"))
+		route.Delete("/account/sso/{identity}", accountidentities.Destroy).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("account-sso"))
 		route.Get("/account/apps", connectedapps.Index)
 		route.Delete("/account/apps/{grant}", connectedapps.Destroy)
 		route.Middleware(web.MiddlewareFunc(oauthtokens.AgentsOn)).Group(func(route *routing.Router) {

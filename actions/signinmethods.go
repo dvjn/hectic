@@ -125,3 +125,20 @@ func SaveSignInMethods(ctx context.Context, admin *models.User, passwords, codes
 func HasIdentity(ctx context.Context, userID int64, issuer string) (bool, error) {
 	return model.Query[models.UserIdentity]().WhereEq("user_id", userID).WhereEq("issuer", issuer).Exists(ctx)
 }
+
+// GoesToSSO is whether the sign-in page goes straight to the install's
+// provider, without asking for an email: it's the only way in, and no
+// workspace has a provider of its own to choose instead.
+func (m SignInMethods) GoesToSSO(ctx context.Context) (bool, error) {
+	if !m.OnlySSO() {
+		return false, nil
+	}
+	workspaces, err := model.Query[models.IdentityProvider]().WhereEq("enabled", true).Exists(ctx)
+	return !workspaces, err
+}
+
+// ConfirmsPassword is whether an account confirms its password before changing
+// how it signs in. One kept while passwords are off may be long forgotten.
+func (m SignInMethods) ConfirmsPassword(user *models.User) bool {
+	return m.Passwords.On && user.Password != nil
+}

@@ -33,6 +33,9 @@ const pendingLoginKey = "oidc_pending"
 // signed in through, for workspaces that require it.
 const SignedInKey = "sso_workspaces"
 
+// SettingsPath is the page where people connect SSO to their account.
+const SettingsPath = "/account/sign-in"
+
 const loginLifetime = 10 * time.Minute
 
 type pendingLogin struct {
@@ -43,6 +46,9 @@ type pendingLogin struct {
 	// Workspace is the id of the workspace whose provider is signing in, or
 	// 0 for the install's own.
 	Workspace int64 `json:"workspace"`
+	// ConnectTo is the id of the user connecting the provider to their
+	// account, or 0 when signing in.
+	ConnectTo int64 `json:"connect_to"`
 }
 
 type claims struct {
@@ -74,8 +80,12 @@ func installProvider(r *web.Request) (*provider, error) {
 	}, nil
 }
 
+// workspaceProvider is a workspace's provider, or nil while it's off.
 func workspaceProvider(r *web.Request, workspaceID int64) (*provider, error) {
 	p, err := model.Query[models.IdentityProvider]().WhereEq("workspace_id", workspaceID).WhereEq("enabled", true).First(r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -92,14 +102,7 @@ func workspaceProvider(r *web.Request, workspaceID int64) (*provider, error) {
 
 // Create starts signing in through the install's provider.
 func Create(r *web.Request) *web.Response {
-	p, err := installProvider(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if p == nil {
-		return web.Abort(http.StatusNotFound)
-	}
-	return start(r, p, 0)
+	return start(r, pendingLogin{})
 }
 
 // CreateForWorkspace starts signing in through a workspace's provider.
@@ -108,134 +111,185 @@ func CreateForWorkspace(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	p, err := workspaceProvider(r, workspace.ID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return web.Abort(http.StatusNotFound)
+	return start(r, pendingLogin{Workspace: workspace.ID})
+}
+
+// Connect starts connecting the signed-in person's account to the provider of
+// a workspace they belong to, or to the install's when workspaceID is 0.
+func Connect(r *web.Request, workspaceID int64) *web.Response {
+	return start(r, pendingLogin{Workspace: workspaceID, ConnectTo: models.CurrentUser(r).ID})
+}
+
+// provider is the one the login goes through, or nil while it's off.
+func (l pendingLogin) provider(r *web.Request) (*provider, error) {
+	if l.Workspace == 0 {
+		return installProvider(r)
 	}
+	return workspaceProvider(r, l.Workspace)
+}
+
+func start(r *web.Request, login pendingLogin) *web.Response {
+	p, err := login.provider(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	return start(r, p, workspace.ID)
-}
-
-func start(r *web.Request, p *provider, workspaceID int64) *web.Response {
+	if p == nil {
+		return web.Abort(http.StatusNotFound)
+	}
 	ctx := withHTTPClient(r)
 	_, client, err := discover(ctx, p)
 	if err != nil {
-		return unreachable(r, workspaceID, err)
+		return unreachable(r, login, err)
 	}
 
-	login := pendingLogin{
-		State:     rand.Text(),
-		Nonce:     rand.Text(),
-		Verifier:  oauth2.GenerateVerifier(),
-		StartedAt: date.Now(r),
-		Workspace: workspaceID,
-	}
+	login.State = rand.Text()
+	login.Nonce = rand.Text()
+	login.Verifier = oauth2.GenerateVerifier()
+	login.StartedAt = date.Now(r)
 	r.Session().Put(pendingLoginKey, login)
 
 	options := []oauth2.AuthCodeOption{oidc.Nonce(login.Nonce), oauth2.S256ChallengeOption(login.Verifier)}
 	if hint := r.URL.Query().Get("login_hint"); hint != "" {
 		options = append(options, oauth2.SetAuthURLParam("login_hint", hint))
 	}
-	return web.Redirect(client.AuthCodeURL(login.State, options...))
+	return inertia.Location(client.AuthCodeURL(login.State, options...))
 }
 
+// Store takes the browser back from the provider, and signs in, or connects
+// the account that asked to.
 func Store(r *web.Request) *web.Response {
-	install, err := installProvider(r)
+	pending, ok := r.Session().Value[pendingLogin](pendingLoginKey)
+	p, err := pending.provider(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	pending, ok := r.Session().Value[pendingLogin](pendingLoginKey)
-	if !ok && install == nil {
+	if !ok && p == nil {
 		return web.Abort(http.StatusNotFound)
 	}
 	query := r.URL.Query()
 	if !ok || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(pending.State)) != 1 {
-		return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
+		return failed(r, pending, http.StatusBadRequest, unfinished)
 	}
 	r.Session().Forget(pendingLoginKey)
 
-	age := date.Now(r).Sub(pending.StartedAt)
-	if age < 0 || age >= loginLifetime || query.Has("error") || query.Get("code") == "" {
-		return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
+	if user := models.CurrentUser(r); pending.ConnectTo != 0 && (user == nil || user.ID != pending.ConnectTo) {
+		return failed(r, pending, http.StatusForbidden, "You switched accounts before SSO finished. Try again.")
 	}
-
-	p := install
-	if pending.Workspace != 0 {
-		if p, err = workspaceProvider(r, pending.Workspace); err != nil {
-			return failed(r, pending.Workspace, http.StatusBadRequest, unfinished)
-		}
-	} else if p == nil {
-		return web.Abort(http.StatusNotFound)
+	age := date.Now(r).Sub(pending.StartedAt)
+	if p == nil || age < 0 || age >= loginLifetime || query.Has("error") || query.Get("code") == "" {
+		return failed(r, pending, http.StatusBadRequest, unfinished)
 	}
 
 	ctx := withHTTPClient(r)
 	oidcProvider, client, err := discover(ctx, p)
 	if err != nil {
-		return unreachable(r, pending.Workspace, err)
+		return unreachable(r, pending, err)
 	}
 	token, err := client.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(pending.Verifier))
 	if err != nil {
-		return unreachable(r, pending.Workspace, err)
+		return unreachable(r, pending, err)
 	}
 
 	rawIDToken, _ := token.Extra("id_token").(string)
 	idToken, err := oidcProvider.Verifier(&oidc.Config{ClientID: p.clientID, Now: func() time.Time { return date.Now(r) }}).Verify(ctx, rawIDToken)
 	if err != nil || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(pending.Nonce)) != 1 {
-		return failed(r, pending.Workspace, http.StatusUnauthorized, unfinished)
+		return failed(r, pending, http.StatusUnauthorized, unfinished)
 	}
 	var profile claims
 	if err := idToken.Claims(&profile); err != nil {
-		return failed(r, pending.Workspace, http.StatusUnauthorized, unfinished)
+		return failed(r, pending, http.StatusUnauthorized, unfinished)
 	}
 
+	if pending.ConnectTo != 0 {
+		return connect(r, p, pending, idToken)
+	}
 	user, err := findOrProvision(r, p, idToken.Issuer, idToken.Subject, profile)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if user == nil {
-		return failed(r, pending.Workspace, http.StatusForbidden, "No account here uses this SSO sign-in. Ask an admin.")
+		return failed(r, pending, http.StatusForbidden, "No account here uses this SSO sign-in. Ask an admin.")
 	}
 	if user.SuspendedAt != nil {
-		return failed(r, pending.Workspace, http.StatusForbidden, "Your account is suspended. Ask an admin.")
+		return failed(r, pending, http.StatusForbidden, "Your account is suspended. Ask an admin.")
 	}
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
 	if p.workspace != nil {
-		if err := actions.RecordSSOSignIn(r, p.workspace.ID, user.ID); err != nil {
+		if err := recordSignIn(r, p.workspace, user); err != nil {
 			return web.Fail(err)
-		}
-		signedIn, _ := r.Session().Value[[]int64](SignedInKey)
-		if !slices.Contains(signedIn, p.workspace.ID) {
-			r.Session().Put(SignedInKey, append(signedIn, p.workspace.ID))
 		}
 		return auth.RedirectIntended("/w/" + p.workspace.Slug)
 	}
 	return auth.RedirectIntended("/")
 }
 
+// connect lets the identity sign in to the current account, whatever its email.
+// It makes no account and adds no one to a workspace.
+func connect(r *web.Request, p *provider, pending pendingLogin, identity *oidc.IDToken) *web.Response {
+	user := models.CurrentUser(r)
+	if p.workspace != nil {
+		role, err := models.RoleIn(r, p.workspace.ID, user.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if role == "" {
+			return failed(r, pending, http.StatusForbidden, "You're no longer in "+p.workspace.Name+".")
+		}
+	}
+	mine, err := actions.ConnectIdentity(r, user.ID, identity.Issuer, identity.Subject)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !mine {
+		return failed(r, pending, http.StatusConflict, "Another account uses this SSO sign-in. Disconnect it there first.")
+	}
+	if p.workspace != nil {
+		if err := recordSignIn(r, p.workspace, user); err != nil {
+			return web.Fail(err)
+		}
+	}
+	return web.Redirect(SettingsPath)
+}
+
+// recordSignIn notes that the user signed in through the workspace's provider,
+// for the workspace to let in this session, and their agents.
+func recordSignIn(r *web.Request, workspace *models.Workspace, user *models.User) error {
+	if err := actions.RecordSSOSignIn(r, workspace.ID, user.ID); err != nil {
+		return err
+	}
+	signedIn, _ := r.Session().Value[[]int64](SignedInKey)
+	if !slices.Contains(signedIn, workspace.ID) {
+		r.Session().Put(SignedInKey, append(signedIn, workspace.ID))
+	}
+	return nil
+}
+
 const unfinished = "SSO didn't finish. Try again."
 
 // unreachable reports a provider that didn't answer, or answered wrongly, and
 // tells the person to try again.
-func unreachable(r *web.Request, workspaceID int64, err error) *web.Response {
+func unreachable(r *web.Request, login pendingLogin, err error) *web.Response {
 	r.Report(&web.Error{Status: http.StatusBadGateway, Err: err})
-	return failed(r, workspaceID, http.StatusBadGateway, "SSO isn't responding. Try again in a minute.")
+	return failed(r, login, http.StatusBadGateway, "SSO isn't responding. Try again in a minute.")
 }
 
 // failed says why a sign-in through a provider stopped: on the sign-in page,
-// or, for someone signed in whose workspace sent them to its provider, on an
-// error page, since the sign-in page would send them back.
-func failed(r *web.Request, workspaceID int64, status int, message string) *web.Response {
+// or the settings page for someone connecting their account, or, for someone
+// signed in whose workspace sent them to its provider, on an error page, since
+// the sign-in page would send them back.
+func failed(r *web.Request, login pendingLogin, status int, message string) *web.Response {
 	user := models.CurrentUser(r)
 	if user == nil {
 		return web.RedirectRoute("login").WithError("sso_failed", message)
 	}
+	if login.ConnectTo != 0 {
+		return web.Redirect(SettingsPath).WithError("sso", message)
+	}
 	retry := "/auth/oidc"
-	if workspaceID != 0 {
-		workspace, err := model.Find[models.Workspace](r, workspaceID)
+	if login.Workspace != 0 {
+		workspace, err := model.Find[models.Workspace](r, login.Workspace)
 		if err != nil {
 			return web.Fail(err)
 		}
