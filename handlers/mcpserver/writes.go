@@ -40,7 +40,7 @@ type createIn struct {
 	Description string         `json:"description,omitempty" jsonschema:"Markdown"`
 	Tags        []string       `json:"tags,omitempty"`
 	Parent      string         `json:"parent,omitempty" jsonschema:"the parent work item's key"`
-	Fields      map[string]any `json:"fields,omitempty" jsonschema:"values by field name: people by handle, work items by key, dates as 2026-12-31"`
+	Fields      map[string]any `json:"fields,omitempty" jsonschema:"values by field name: people by handle such as @ada, work items by key, dates as 2026-12-31"`
 }
 
 func createWorkItem(ctx context.Context, _ *mcp.CallToolRequest, in createIn) (*mcp.CallToolResult, result, error) {
@@ -73,7 +73,7 @@ type updateIn struct {
 	Tags         *[]string      `json:"tags,omitempty" jsonschema:"the whole list of tags, replacing the current one"`
 	Parent       string         `json:"parent,omitempty" jsonschema:"the new parent's key"`
 	RemoveParent bool           `json:"remove_parent,omitempty" jsonschema:"true to take the work item out of its parent"`
-	Fields       map[string]any `json:"fields,omitempty" jsonschema:"values by field name: people by handle, work items by key, dates as 2026-12-31; null clears one"`
+	Fields       map[string]any `json:"fields,omitempty" jsonschema:"values by field name: people by handle such as @ada, work items by key, dates as 2026-12-31; null clears one"`
 	Comment      string         `json:"comment,omitempty" jsonschema:"a note for the history, in Markdown"`
 }
 

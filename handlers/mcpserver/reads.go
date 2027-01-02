@@ -281,8 +281,31 @@ func (p *place) describe(ctx context.Context, item *models.WorkItem) (result, er
 	if parent, ok := row["parent"].(map[string]any); ok {
 		row["parent"] = result{"key": parent["key"], "title": parent["title"]}
 	}
+	fields := row["fields"].(map[string]any)
+	for name, v := range fields {
+		if f := p.config.Project.Field(name); f == nil || f.Kind != engine.UserKind {
+			continue
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			fields[name] = person(x)
+		case []map[string]any:
+			people := make([]result, len(x))
+			for i, u := range x {
+				people[i] = person(u)
+			}
+			fields[name] = people
+		}
+	}
 	return row, nil
 }
+
+func person(u map[string]any) result {
+	return result{"handle": atHandle(u["handle"].(string)), "name": u["name"]}
+}
+
+// atHandle is a handle as people write it, and as personID reads it back.
+func atHandle(handle string) string { return "@" + handle }
 
 // brief is a work item in a list: what tells it apart, without its
 // description and fields.
@@ -309,7 +332,7 @@ func (p *place) history(ctx context.Context, item *models.WorkItem) ([]result, e
 			return nil, err
 		}
 		for _, u := range users {
-			handles[u.ID] = u.Handle
+			handles[u.ID] = atHandle(u.Handle)
 		}
 	}
 	if len(items) > 0 {

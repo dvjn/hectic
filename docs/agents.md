@@ -38,7 +38,7 @@ Hectic is the OAuth 2.1 authorization server for its own `/mcp` endpoint, as the
 
 A config that doesn't load is refused with its problems, and so is a save or edit over a version someone has replaced since the agent read it; the version in effect stays.
 
-The project's rules apply as in the browser: guards, required fields and hooks refuse a change with the reason, so the agent can correct it. Fields that point to people take handles, and fields that point to work items take keys. An agent can't delete work items.
+The project's rules apply as in the browser: guards, required fields and hooks refuse a change with the reason, so the agent can correct it. Fields that point to people take handles such as `@ada`, and fields that point to work items take keys. An agent can't delete work items.
 
 A change made through an agent is the person's, and its history reads "via" the app's name; hooks see the app as `change.source.app`.
 
