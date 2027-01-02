@@ -24,13 +24,15 @@ interface Account {
 
 interface Props {
     users: Paged<Account>;
+    /** Whether people can have a sign-in OTP emailed. */
+    codes: boolean;
     q: string;
     me: number;
 }
 
 const only = ['users'];
 
-export default function Users({ users, q, me }: Props) {
+export default function Users({ users, codes, q, me }: Props) {
     const page = usePage<SharedProps>();
     const passwords = page.props.passwords !== false;
     const { password, invited } = page.flash as { password?: { email: string; password: string }; invited?: string };
@@ -76,7 +78,7 @@ export default function Users({ users, q, me }: Props) {
                                 </td>
                                 <td className="pr-4 text-mute">{u.email}</td>
                                 <td className="pr-4 text-mute">
-                                    {['Email OTP', passwords && u.password && 'Password', u.sso && 'SSO']
+                                    {[codes && 'Email OTP', passwords && u.password && 'Password', u.sso && 'SSO']
                                         .filter(Boolean)
                                         .join(', ')}
                                 </td>
