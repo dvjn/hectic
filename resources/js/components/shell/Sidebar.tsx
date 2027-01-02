@@ -17,9 +17,9 @@ const away = 'text-mute hover:text-fg';
 /**
  * The sidebar of every signed-in page: the person and the workspace, Search,
  * and the workspace's projects with the open one's views. It's the same on a
- * page of a `section`, a level of settings; the level is one row, amber while
- * the page is in it: Workspace Settings above the projects, Project Settings
- * under the open project's views (maintainers), or the person's initials.
+ * page of a `section`, a level of settings; what the level configures is amber
+ * while the page is in it: the workspace's name, Project Settings under the
+ * open project's views (maintainers), or the person's initials.
  * Outside a workspace it's the one the user opened last, if any.
  */
 export function Sidebar({ section, className = '' }: { section?: Section; className?: string }) {
@@ -31,7 +31,7 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
     const level = section?.at;
     return (
         <aside className={`chrome flex w-64 flex-none flex-col border-r border-line ${className}`}>
-            <Switchers account={level === 'user'} onNewWorkspace={() => setDialog('workspace')} />
+            <Switchers level={level} onNewWorkspace={() => setDialog('workspace')} />
             <div className="flex-none border-b border-line p-2">
                 <button
                     type="button"
@@ -46,14 +46,6 @@ export function Sidebar({ section, className = '' }: { section?: Section; classN
                 </button>
             </div>
             <nav className="flex flex-1 flex-col overflow-y-auto">
-                {workspace && workspace.role !== 'member' && (
-                    <SettingsLink
-                        label="Workspace Settings"
-                        href={`${base}/settings`}
-                        on={level === 'workspace'}
-                        className="h-control border-b border-line px-4"
-                    />
-                )}
                 {workspace && (
                     <div
                         className={`flex h-control flex-none items-center justify-between border-b border-line px-4 ${heading}`}

@@ -1,10 +1,11 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
-import { Box, ChevronsUpDown, LogOut, Plus, Server, User, type LucideIcon } from 'lucide-react';
+import { Box, ChevronsUpDown, LogOut, Plus, Server, Settings, User, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { initials } from '@/components/initials';
 import { focusRing } from '@/components/ui/styles';
 import type { SharedProps, Shell } from '@/types';
+import type { Section } from './sections';
 import { here } from './styles';
 
 const trigger = `row-start-1 flex h-bar min-w-0 cursor-pointer items-center border-b border-line text-left ${focusRing}`;
@@ -14,12 +15,14 @@ const row = `flex h-row w-full cursor-pointer items-center gap-2 px-4 text-left 
 /**
  * The sidebar's top row: the person, then the workspace. Each opens its list
  * under the row, one at a time, over the rest of the sidebar. Going somewhere,
- * a click elsewhere or Esc closes it.
+ * a click elsewhere or Esc closes it. On a settings page `level` is what it
+ * configures, which makes the person or the workspace amber.
  */
-export function Switchers({ account, onNewWorkspace }: { account: boolean; onNewWorkspace: () => void }) {
+export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; onNewWorkspace: () => void }) {
     const page = usePage<SharedProps & Partial<Shell>>();
     const { user, workspace } = page.props;
     const { items: workspaces = [], more = false } = page.props.workspaces ?? {};
+    const inSettings = level === 'workspace';
     const path = page.url.split('?')[0];
     const [open, setOpen] = useState<'account' | 'workspace' | null>(null);
     const root = useRef<HTMLDivElement>(null);
@@ -54,7 +57,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
                 <Collapsible {...bind('account')}>
                     <CollapsibleTrigger
                         aria-label={`${user.name}, account`}
-                        className={`${trigger} w-bar justify-center border-r text-meta font-semibold hover:bg-soft data-open:bg-soft ${account ? here : ''}`}
+                        className={`${trigger} w-bar justify-center border-r text-meta font-semibold hover:bg-soft data-open:bg-soft ${level === 'user' ? here : ''}`}
                     >
                         {initials(user.name)}
                     </CollapsibleTrigger>
@@ -76,7 +79,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
             )}
             <Collapsible {...bind('workspace')}>
                 <CollapsibleTrigger
-                    className={`${trigger} gap-2 px-4 hover:bg-soft data-open:bg-soft ${user ? '' : 'col-span-2'}`}
+                    className={`${trigger} gap-2 px-4 hover:bg-soft data-open:bg-soft ${user ? '' : 'col-span-2'} ${inSettings ? 'text-accent-text' : ''}`}
                 >
                     <span className={`flex-1 truncate ${workspace ? 'font-semibold' : 'text-mute'}`}>
                         {workspace?.name ?? 'Workspaces'}
@@ -91,7 +94,7 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
                                     key={w.slug}
                                     label={w.name}
                                     href={`/w/${w.slug}`}
-                                    on={w.slug === workspace?.slug}
+                                    on={w.slug === workspace?.slug && !inSettings}
                                 />
                             ))}
                         </div>
@@ -99,6 +102,14 @@ export function Switchers({ account, onNewWorkspace }: { account: boolean; onNew
                     {/* In view while a long list scrolls. */}
                     <div className="raised sticky bottom-0 py-1">
                         {more && <Row label="All Workspaces" icon={Box} href="/workspaces" />}
+                        {workspace && workspace.role !== 'member' && (
+                            <Row
+                                label="Workspace Settings"
+                                icon={Settings}
+                                href={`/w/${workspace.slug}/settings`}
+                                on={inSettings}
+                            />
+                        )}
                         <Row
                             label="New Workspace"
                             icon={Plus}
