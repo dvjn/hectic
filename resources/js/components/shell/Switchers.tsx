@@ -8,15 +8,19 @@ import type { SharedProps, Shell } from '@/types';
 import type { Section } from './sections';
 import { here } from './styles';
 
-const trigger = `row-start-1 flex h-bar min-w-0 cursor-pointer items-center border-b border-line text-left ${focusRing}`;
+const trigger = `row-start-1 flex h-bar min-w-0 cursor-pointer items-center border-b text-left hover:bg-soft data-open:bg-soft ${focusRing}`;
+// Marked as the tabs are: amber, with a line under it.
+const at = (on: boolean) => (on ? 'border-b-accent text-accent-text shadow-under' : 'border-b-line');
 const panel = 'raised absolute inset-x-0 top-full max-h-80 overflow-y-auto border-b border-line shadow-popup';
 const row = `flex h-row w-full cursor-pointer items-center gap-2 px-4 text-left hover:bg-soft ${focusRing}`;
 
 /**
  * The sidebar's top row: the person, then the workspace. Each opens its list
  * under the row, one at a time, over the rest of the sidebar. Going somewhere,
- * a click elsewhere or Esc closes it. On a settings page `level` is what it
- * configures, which makes the person or the workspace amber.
+ * a click elsewhere or Esc closes it. They're marked as two tabs are: the person
+ * on Account and Admin (`level` is what a settings page configures), and the
+ * workspace on every other page. Only the marked one's list marks a row, and an
+ * open list only fills its button.
  */
 export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; onNewWorkspace: () => void }) {
     const page = usePage<SharedProps & Partial<Shell>>();
@@ -24,6 +28,7 @@ export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; on
     const { items: workspaces = [], more = false } = page.props.workspaces ?? {};
     const inSettings = level === 'workspace';
     const path = page.url.split('?')[0];
+    const onPerson = level === 'user';
     const [open, setOpen] = useState<'account' | 'workspace' | null>(null);
     const root = useRef<HTMLDivElement>(null);
     useEffect(() => router.on('navigate', () => setOpen(null)), []);
@@ -57,7 +62,7 @@ export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; on
                 <Collapsible {...bind('account')}>
                     <CollapsibleTrigger
                         aria-label={`${user.name}, account`}
-                        className={`${trigger} w-bar justify-center border-r text-meta font-semibold hover:bg-soft data-open:bg-soft ${level === 'user' ? here : ''}`}
+                        className={`${trigger} w-bar justify-center border-r border-r-line text-meta font-semibold ${at(onPerson)}`}
                     >
                         {initials(user.name)}
                     </CollapsibleTrigger>
@@ -78,9 +83,7 @@ export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; on
                 </Collapsible>
             )}
             <Collapsible {...bind('workspace')}>
-                <CollapsibleTrigger
-                    className={`${trigger} gap-2 px-4 hover:bg-soft data-open:bg-soft ${user ? '' : 'col-span-2'} ${inSettings ? 'text-accent-text' : ''}`}
-                >
+                <CollapsibleTrigger className={`${trigger} gap-2 px-4 ${user ? '' : 'col-span-2'} ${at(!onPerson)}`}>
                     <span className={`flex-1 truncate ${workspace ? 'font-semibold' : 'text-mute'}`}>
                         {workspace?.name ?? 'Workspaces'}
                     </span>
@@ -94,7 +97,7 @@ export function Switchers({ level, onNewWorkspace }: { level?: Section['at']; on
                                     key={w.slug}
                                     label={w.name}
                                     href={`/w/${w.slug}`}
-                                    on={w.slug === workspace?.slug && !inSettings}
+                                    on={w.slug === workspace?.slug && !inSettings && !onPerson}
                                 />
                             ))}
                         </div>

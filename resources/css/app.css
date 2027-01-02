@@ -38,6 +38,7 @@
     --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.18);
     --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.3);
     --shadow-here: inset 2px 0 0 var(--accent); /* the bar on the sidebar's current row */
+    --shadow-under: inset 0 -1px 0 var(--accent); /* with a border, the line under the top row's current button */
 }
 
 :root {
