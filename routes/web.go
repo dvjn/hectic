@@ -55,8 +55,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 			Middleware(middleware.ThrottlePerMinute(30).WithBucket("sign-in-methods"))
 		route.Delete("/login/methods", sessions.ForgetMethods)
 		route.Post("/login/methods/password", sessions.UsePassword)
-		route.Get("/login/code", sessions.EnterCode)
-		route.Post("/login/code", sessions.SendCode).
+		route.Get("/login/otp", sessions.EnterCode)
+		route.Post("/login/otp", sessions.SendCode).
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("sign-in-code"))
 		route.Post("/accounts", accounts.Store).
 			Middleware(middleware.ThrottlePerMinute(5).WithBucket("first-account"))

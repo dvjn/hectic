@@ -16,7 +16,7 @@ import (
 	"app/tests"
 )
 
-var onlyPasswords = laraveltest.Env(map[string]string{"EMAIL_CODES_ENABLED": "false"})
+var onlyPasswords = laraveltest.Env(map[string]string{"EMAIL_OTP_ENABLED": "false"})
 
 func connectIdentity(t *testing.T, client *laraveltest.Client, user models.User, issuer, subject string) *models.UserIdentity {
 	t.Helper()
@@ -32,7 +32,7 @@ func withoutPassword(client *laraveltest.Client) models.User {
 	return client.Create(factories.User, func(u *models.User) { u.Password = nil })
 }
 
-var passwordsOffCodesOn = laraveltest.Env(map[string]string{"PASSWORDS_ENABLED": "false", "EMAIL_CODES_ENABLED": "true"})
+var passwordsOffCodesOn = laraveltest.Env(map[string]string{"PASSWORDS_ENABLED": "false", "EMAIL_OTP_ENABLED": "true"})
 
 func disconnectPath(identity *models.UserIdentity) string {
 	return "/account/sso/" + strconv.FormatInt(identity.ID, 10)
@@ -262,7 +262,7 @@ func TestAWorkspacesSSOIsAWayInWhileItSignsInTheEmail(t *testing.T) {
 	user := s.client.Create(factories.User, func(u *models.User) { u.Email, u.Password = "priya@example.test", nil })
 	connectIdentity(t, s.client, user, s.issuer, "priya")
 	identity := connectIdentity(t, s.client, user, "https://gone.example.test", "priya")
-	if err := db.Table("instance_settings").Insert(ctx, db.Values{"key": "email_codes.enabled", "value": "false"}); err != nil {
+	if err := db.Table("instance_settings").Insert(ctx, db.Values{"key": "email_otp.enabled", "value": "false"}); err != nil {
 		t.Fatal(err)
 	}
 	path := disconnectPath(identity)

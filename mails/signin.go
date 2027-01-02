@@ -14,7 +14,7 @@ type SignInCode struct {
 
 func (m SignInCode) Build(context.Context) mail.Message {
 	return mail.Message{
-		Subject: "Your sign-in code: " + m.Code,
+		Subject: "Your OTP: " + m.Code,
 		View:    "mails.sign-in-code",
 		Data:    m,
 	}

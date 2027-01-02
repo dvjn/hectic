@@ -2,47 +2,47 @@
 
 ## Signing In
 
-People sign in with an email and a password, with a code sent to their email, through the instance's OpenID Connect provider, or through their workspace's own provider.
+People sign in with an email and a password, with a one-time password (OTP) sent to their email, through the instance's OpenID Connect provider, or through their workspace's own provider.
 
 On an instance with SSO anywhere (its own provider, or any workspace's), the sign-in page goes by steps:
 
 1. It asks for an email.
-2. When the email's domain has SSO (a workspace verified the domain, or else the instance's provider signs in that domain), it offers **Continue with SSO**, named for the workspace, **Use Password** and **Email Me a Code**. Otherwise it goes straight to the password.
+2. When the email's domain has SSO (a workspace verified the domain, or else the instance's provider signs in that domain), it offers **Continue with SSO**, named for the workspace, **Use Password** and **Email Me an OTP**. Otherwise it goes straight to the password.
    When SSO doesn't work out (the provider doesn't answer, the person cancels, or nobody here has that sign-in), they're back at this step, with the reason.
-3. The password step takes the password, and still offers **Email Me a Code**, and **Use SSO** when the domain has it. **Change** goes back to the email.
+3. The password step takes the password, and still offers **Email Me an OTP**, and **Use SSO** when the domain has it. **Change** goes back to the email.
 
 What the page offers depends on the email's domain alone, never on whether an account exists or has a password; a wrong password and an unknown email both get "Wrong email or password."
 
-An instance with no SSO at all shows one form, email and password, with **Email Me a Code** under it. One with [SSO only](#sso-only) shows one button.
+An instance with no SSO at all shows one form, email and password, with **Email Me an OTP** under it. One with [SSO only](#sso-only) shows one button.
 
 ### The First Account
 
 The first account is an instance admin. With the instance's SSO already set up, by the environment, the first visit goes to it, and whoever signs in first gets the account, even with **Auto-provision accounts** off. Without, the first visit has a form that creates it.
 
-### Sign-In Codes
+### Email OTP
 
-**Email Me a Code** emails a 6-digit code to the address, if an account has it; the page reads the same either way. A code works once, for 10 minutes, and stops working after five wrong tries; a new one replaces it. An address gets at most three codes a minute from one client. A member whose workspace requires SSO is sent to it after a right code, as after a right password.
+**Email Me an OTP** emails a 6-digit OTP to the address, if an account has it; the page reads the same either way. An OTP works once, for 10 minutes, and stops working after five wrong tries; a new one replaces it. An address gets at most three OTPs a minute from one client. A member whose workspace requires SSO is sent to it after a right OTP, as after a right password.
 
-A [queue worker](deployment/README.md#roles) sends codes, through the mailer `MAIL_MAILER` names: `resend` (with `RESEND_API_KEY`) or `ses`. The default, `log`, only writes them to the worker's log. Without email, or as a way in when email fails, a shell prints one:
+A [queue worker](deployment/README.md#roles) sends OTPs, through the mailer `MAIL_MAILER` names: `resend` (with `RESEND_API_KEY`) or `ses`. The default, `log`, only writes them to the worker's log. Without email, or as a way in when email fails, a shell prints one:
 
 ```sh
-hectic users:code someone@example.com
+hectic users:otp someone@example.com
 ```
 
-The code goes in at the address printed with it, which works even while codes by email are off.
+It goes in at the address printed with it, which works even while email OTP is off.
 
 ### Turning Passwords Off
 
-**Admin → Sign-In** turns passwords off for the instance, or `PASSWORDS_ENABLED=false` does, which locks the switch. Off, people sign in with codes and SSO: the sign-in page goes from the email straight to a code (or to the SSO options), the first account and new accounts get no password, **Admin → Users** creates an account by emailing its owner that it's there, and nothing offers to set or reset a password. Passwords already set are kept, and work again once passwords are back on. Set up email before turning passwords off; the page warns while `MAIL_MAILER` is `log`.
+**Admin → Sign-In** turns passwords off for the instance, or `PASSWORDS_ENABLED=false` does, which locks the switch. Off, people sign in with email OTP and SSO: the sign-in page goes from the email straight to an OTP (or to the SSO options), the first account and new accounts get no password, **Admin → Users** creates an account by emailing its owner that it's there, and nothing offers to set or reset a password. Passwords already set are kept, and work again once passwords are back on. Set up email before turning passwords off; the page warns while `MAIL_MAILER` is `log`.
 
 ### SSO Only
 
-**Email codes** on the same page, or `EMAIL_CODES_ENABLED=false`, turns off codes by email. With passwords off too, SSO is the only way in:
+**Email OTP** on the same page, or `EMAIL_OTP_ENABLED=false`, turns off email OTP. With passwords off too, SSO is the only way in:
 
 - The sign-in page is one button, straight to the instance's provider. When a workspace has its own provider, the page asks for an email first, to know which provider to go to.
 - It needs the instance's SSO on, and an admin who has signed in with it.
-- While the instance's SSO is off, codes go out by email again, so there's always a way in.
-- If the provider breaks, `hectic users:code` prints a code that signs in.
+- While the instance's SSO is off, OTPs go out again, so there's always a way in.
+- If the provider breaks, `hectic users:otp` prints an OTP that signs in.
 
 ### Connecting SSO to an Account
 
@@ -50,7 +50,7 @@ The code goes in at the address printed with it, which works even while codes by
 
 **Connect** goes to a provider and connects whoever signs in there, even with another email: the instance's provider, or that of a workspace they belong to. From then on that sign-in opens this account. It never makes an account or joins a workspace, and it's refused when another account already uses the sign-in. Connecting a workspace's provider also counts as signing in through it, for **Require SSO**. Whoever runs a provider can sign in to the accounts connected to it, so connect only ones you trust.
 
-**Disconnect** stops a sign-in from opening the account, unless nothing else would: a password while passwords are on, codes by email, or other connected SSO that the sign-in page offers for the account's email. SSO whose provider is gone is listed by its issuer URL, and can be disconnected too. Signing in through a provider again reconnects an account whose email it gives, as on the first sign-in.
+**Disconnect** stops a sign-in from opening the account, unless nothing else would: a password while passwords are on, email OTP, or other connected SSO that the sign-in page offers for the account's email. SSO whose provider is gone is listed by its issuer URL, and can be disconnected too. Signing in through a provider again reconnects an account whose email it gives, as on the first sign-in.
 
 An account with a password confirms it before either, while passwords are on.
 
@@ -61,12 +61,12 @@ Instance admins manage the instance's accounts under **Admin → Users**: create
 ```sh
 hectic users:create someone@example.com --name "Someone"   # prints the password (none with passwords off)
 hectic users:password someone@example.com                    # a new one, signing them out everywhere
-hectic users:code someone@example.com                        # a sign-in code, for 10 minutes
+hectic users:otp someone@example.com                         # an OTP, for 10 minutes
 ```
 
 In a container, run them with `docker compose exec hectic hectic users:create …`.
 
-**Admin → Sign-In** turns passwords, email codes and the instance's own SSO on or off, and holds the SSO provider's settings; see [Turning Passwords Off](#turning-passwords-off), [SSO Only](#sso-only) and [The Instance's Provider](#the-instances-provider).
+**Admin → Sign-In** turns passwords, email OTP and the instance's own SSO on or off, and holds the SSO provider's settings; see [Turning Passwords Off](#turning-passwords-off), [SSO Only](#sso-only) and [The Instance's Provider](#the-instances-provider).
 
 **Admin → Agents** turns agents on or off for the instance; see [Agents](agents.md#turning-agents-off).
 

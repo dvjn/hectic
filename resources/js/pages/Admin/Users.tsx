@@ -76,7 +76,7 @@ export default function Users({ users, q, me }: Props) {
                                 </td>
                                 <td className="pr-4 text-mute">{u.email}</td>
                                 <td className="pr-4 text-mute">
-                                    {['Code', passwords && u.password && 'Password', u.sso && 'SSO']
+                                    {['Email OTP', passwords && u.password && 'Password', u.sso && 'SSO']
                                         .filter(Boolean)
                                         .join(', ')}
                                 </td>

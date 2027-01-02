@@ -130,7 +130,7 @@ func SendCode(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if !ways.EmailsCodes() {
-		return web.Invalid("email", "Email codes are off. Sign in another way.")
+		return web.Invalid("email", "Email OTP is off. Sign in another way.")
 	}
 	provider, err := ssoFor(r, form.Email)
 	if err != nil {
@@ -140,7 +140,7 @@ func SendCode(r *web.Request) *web.Response {
 }
 
 // EnterCode opens the step that takes a sign-in code for ?email=, without
-// sending one: users:code prints its address with the code.
+// sending one: users:otp prints its address with the code.
 func EnterCode(r *web.Request) *web.Response {
 	form, err := r.Query[Email]()
 	if err != nil {
@@ -153,7 +153,7 @@ func EnterCode(r *web.Request) *web.Response {
 func sendCode(r *web.Request, email string, provider *sso) *web.Response {
 	if _, err := rate.Attempt(r, "sign-in-code:"+email+"|"+r.IPNetwork(), rate.PerMinute(3)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-			return web.Fail(tooMany.On("email", "Too many codes. Wait :seconds seconds."))
+			return web.Fail(tooMany.On("email", "Too many OTPs. Wait :seconds seconds."))
 		}
 		return web.Fail(err)
 	}
@@ -245,7 +245,7 @@ func Store(r *web.Request) *web.Response {
 	var user *models.User
 	field, wrong := "password", "Wrong email or password."
 	if form.Code != "" {
-		field, wrong = "code", "Wrong or expired code."
+		field, wrong = "code", "Wrong or expired OTP."
 		key := "sign-in:" + form.Email + "|" + r.IPNetwork()
 		if _, err := rate.Attempt(r, key, rate.PerMinute(5)); err != nil {
 			if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {

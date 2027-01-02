@@ -123,7 +123,7 @@ function PlainForm({ codes }: { codes: boolean }) {
 function SendCode({
     email,
     onError,
-    label = 'Email Me a Code',
+    label = 'Email Me an OTP',
 }: {
     email: string;
     onError: (e: string) => void;
@@ -135,7 +135,7 @@ function SendCode({
             disabled={pending}
             onClick={() =>
                 router.post(
-                    '/login/code',
+                    '/login/otp',
                     { email },
                     {
                         onStart: () => setPending(true),
@@ -299,8 +299,8 @@ function CodeStep({
         >
             <ChosenEmail email={email} onChange={onChange} />
             <Field
-                label="Code"
-                hint={codes ? 'Check your email for a 6-digit code.' : undefined}
+                label="OTP"
+                hint={codes ? 'Check your email for a 6-digit OTP.' : undefined}
                 error={errors.code ?? errors.email ?? required}
             >
                 <TextInput
@@ -319,7 +319,7 @@ function CodeStep({
             <Button type="submit" variant={required ? 'secondary' : 'primary'} disabled={form.processing}>
                 Sign In
             </Button>
-            {codes && <SendCode email={email} label="Send Another Code" onError={(e) => form.setError('code', e)} />}
+            {codes && <SendCode email={email} label="Send Another OTP" onError={(e) => form.setError('code', e)} />}
             {passwords && !required && (
                 <Button onClick={() => router.post('/login/methods/password')}>Use Password</Button>
             )}
