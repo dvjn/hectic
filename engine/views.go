@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -33,6 +32,16 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 	for _, n := range view.Show {
 		if !isName(n) {
 			o.errf("show", "no attribute or field named %q", n)
+		}
+	}
+	if c := o.get("card"); c != nil {
+		switch {
+		case view.Layout != BoardLayout && view.Layout != "":
+			o.errf("card", "only boards have cards")
+		case view.Show != nil:
+			o.errf("card", "a board takes show or card, not both: put what show lists in the card")
+		default:
+			view.Card = d.card(p, o.at("card"), o.line, c)
 		}
 	}
 	if o.has("sort") && view.Layout != ListLayout && view.Layout != "" {
@@ -145,11 +154,7 @@ func (d *decoder) filterBy(p *Project, path string, line int, v any) *FilterBy {
 		}
 		return out
 	}
-	var main []any
-	for i := 1; o.has(strconv.Itoa(i)); i++ {
-		main = append(main, o.get(strconv.Itoa(i)))
-	}
-	by := &FilterBy{Main: read(path, main)}
+	by := &FilterBy{Main: read(path, o.items())}
 	if more := o.get("more"); more != nil {
 		by.More = read(o.at("more"), more)
 	}

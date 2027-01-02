@@ -41,17 +41,23 @@ return h.project {
 
 func newIconned(t *testing.T) paged {
 	t.Helper()
+	return newConfigured(t, iconned)
+}
+
+// newConfigured is a project with the config, and its maintainer.
+func newConfigured(t *testing.T, config string) paged {
+	t.Helper()
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	workspace, err := actions.CreateWorkspace(client.Context(), &user, "Team")
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := actions.CreateProject(client.Context(), workspace, &user, iconned)
+	project, err := actions.CreateProject(client.Context(), workspace, &user, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return paged{kanban{client: client, project: project, user: &user}, "/w/" + workspace.Slug + "/ICON"}
+	return paged{kanban{client: client, project: project, user: &user}, "/w/" + workspace.Slug + "/" + project.Key}
 }
 
 // shape is an icon of one path, as a page gets it.
@@ -83,9 +89,6 @@ func TestAPageGetsTheIconsItsProjectUses(t *testing.T) {
 		AssertProp("sections.0.icon", "equal").
 		AssertProp("sections.1.icon", ":blue").
 		AssertPropMissing("sections.2.icon")
-	b.client.ActingAs(b.user).Get(b.base+"/views/board?preview="+item.Key()).ReloadOnly("preview").
-		AssertProp("preview.typeIcon", "check:red").
-		AssertProp("preview.statusIcon", "minus:gray")
 	b.client.ActingAs(b.user).Get(b.base+"/access?find=cart").ReloadOnly("found").AssertProp("found.items.0.icon", "check:red")
 }
 

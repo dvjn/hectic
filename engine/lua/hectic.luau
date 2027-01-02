@@ -23,6 +23,13 @@ h.view = declaration("view")
 h.filter = declaration("filter")
 h.command = declaration("command")
 
+-- A card's lines: an entry is a name, h.text or h.chip, and a row holds several.
+h.card = declaration("card")
+h.row = declaration("row")
+h.text = declaration("text")
+h.chip = declaration("chip")
+h.divider = kernel.mark("divider", table.freeze({}))
+
 -- h.before { name = ..., on = "work_item.update", types = ..., run = fn }: the
 -- keys besides name, on and run filter which changes the hook sees.
 local function hook(phase)

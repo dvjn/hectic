@@ -36,6 +36,7 @@ home = "board",
 | `color` | string | none | See [Icons and Colors](project.md#icons-and-colors). |
 | `query` | query | every work item | Which work items are in the view. See [Queries](queries.md). |
 | `show` | list of names | title only | Attributes and fields shown on each row or card. Computed fields are allowed. |
+| `card` | `h.card{...}` | the project's | `board` only, in place of `show`. What its cards show, and how. See [Cards](#cards). |
 | `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. See [Sorting](#sorting). |
 | `starts` | name | none | `calendar` only. The day each work item starts on. See [Calendars](#calendars). |
 | `ends` | name | none | `calendar` only. The day each work item ends on. A calendar needs `starts`, `ends` or both. |
@@ -62,7 +63,7 @@ plan = h.view {
 ## Layouts
 
 - `list`: rows, in `sort` order.
-- `board`: cards in columns, and in swimlanes if set. A card dropped on a closed swimlane's heading goes to the column it's dropped under. Cards keep the order people drag them into: a line shows where a card will land, in its own cell or another. From the keyboard, Space picks up the focused card, ↑ and ↓ move it within a cell, ← and → to another column, Space or Enter drops it, and Esc puts it back.
+- `board`: [cards](#cards) in columns, and in swimlanes if set. A card dropped on a closed swimlane's heading goes to the column it's dropped under. Cards keep the order people drag them into: a line shows where a card will land, in its own cell or another. From the keyboard, Space picks up the focused card, ↑ and ↓ move it within a cell, ← and → to another column, Space or Enter drops it, and Esc puts it back.
 - `backlog`: a single list ordered by hand, or in sections, each in that same order. Editors drag a row into place, or press Space to pick up the focused one, ↑ and ↓ to move it (past a section's first or last row, into the next section), and Space or Enter to drop it. New work items that match the query join at the bottom; work items that stop matching leave it, and come back to where they were. The order is the whole view's: a move while the filter bar narrows it puts the work item next to the rows it was dropped between.
 
 - `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
@@ -79,6 +80,58 @@ A list's `sort` takes attributes and fields. Work items equal by the first name 
 - `description`, `tags`, `f.list` fields, and fields with `multiple = true` can't be sorted by.
 
 [`work_items.find`](work-items.md#work_itemsfindquery-opts) sorts the same way, except that it doesn't take computed fields.
+
+## Cards
+
+A card is what a board draws for a work item, and what hovering a link to one previews.
+
+```lua
+return h.project {
+  ...
+  card = h.card {
+    h.row { "key", "type", "status" },
+    h.text { "title", lines = 2 },
+    h.text { "description", lines = 2 },
+    h.divider,
+    h.row { "assignee", h.chip { "points", icon = "gauge" }, h.chip { "due", label = true, align = "right" } },
+  },
+}
+```
+
+```
+┌──────────────────────────────────────┐
+│ SHOP-12  Story  Doing                │
+│ Save the cart between visits         │
+│ Keep what's in it for 30 days, for   │
+│ people signed in and for those who…  │
+│ ──────────────────────────────────── │
+│ Ana  [◔ 5]        [Due Dec 10, 2026] │
+└──────────────────────────────────────┘
+```
+
+A card shows what it lists, in that order, a line for each entry. It takes the names `show` does, each once, and must have `title`.
+
+| Entry | Shows |
+| --- | --- |
+| `"due"` | The value, as plain text. |
+| `h.text { "due", ... }` | The same, with options: `lines`, the most lines it takes before it's cut short, and `align`. |
+| `h.chip { "due", ... }` | The value in a small box on one line, for what's worth noticing. `label = true` puts the field's name before it, and `icon` and `color` replace the field's [icon](project.md#icons-and-colors). Takes `align` too. |
+| `h.row { ... }` | Names, texts and chips side by side. What doesn't fit goes on the next line. |
+| `h.divider` | A line across the card. |
+
+- `align = "right"` puts an entry on the right; `"left"` is the default.
+- Without `lines`, a text is shown in full, however long.
+- An empty value takes no space, nor does a row or a divider left with nothing beside it.
+- On a board, a card leaves out what its column or swimlane already says: the status in a column of one status, the assignee in a lane per assignee. Tags, and fields that hold several values, are always shown.
+- Computed fields are calculated for each card a board shows, so a slow function makes a slow board.
+
+The project's `card` is for all its boards and previews. A board can have its own; the previews there still show the project's:
+
+```lua
+board = h.view { label = "Board", layout = "board", columns = "status", card = h.card { "title", "assignee" } },
+```
+
+A board with `show` keeps the app's card, with what `show` lists under the title; `show` and `card` together are an error. Without a `card` anywhere, previews show the key, type, status, title and the start of the description. A board that uses the project's card shows no previews of its cards, since they'd say the same.
 
 ## Calendars
 

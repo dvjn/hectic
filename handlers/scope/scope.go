@@ -400,8 +400,13 @@ func found(r *web.Request, s *Project) *inertia.Prop {
 	})
 }
 
-// preview is the work item ?preview= names by key, as the card its links show
-// on hover: loaded only when one opens, and null when there's no such work item.
+// plainPreview are what a preview shows, past the key and title, in a project
+// without a card.
+var plainPreview = []string{"type", "status", "description"}
+
+// preview is the work item ?preview= names by key, with what the project's card
+// shows of it: loaded only when a preview opens, and null when there's no such
+// work item.
 func preview(r *web.Request, s *Project) *inertia.Prop {
 	return inertia.Optional(func(ctx context.Context) (any, error) {
 		if s.Config == nil {
@@ -415,29 +420,52 @@ func preview(r *web.Request, s *Project) *inertia.Prop {
 			return nil, err
 		}
 		p := s.Config.Project
-		out := map[string]any{
-			"key": item.Key(), "title": item.Title, "type": item.Type, "status": item.Status,
-			"typeIcon": "", "statusIcon": "", "description": excerpt(item.Description),
-		}
-		if t := p.Type(item.Type); t != nil {
-			out["type"], out["typeIcon"] = t.Label, t.Icon
-		}
-		if w := p.WorkflowFor(item.Type); w != nil {
-			if status, ok := w.Status(item.Status); ok {
-				out["status"], out["statusIcon"] = status.Label, status.Icon
+		names, lines := plainPreview, plainLines
+		if p.Card != nil {
+			names, lines = p.Card.Names(), 0
+			if e := p.Card.Entry("description"); e != nil {
+				lines = e.Lines
 			}
 		}
-		return out, nil
+		shown := item
+		shown.Description = excerpt(item.Description, lines)
+		shown.Fields.V = maps.Clone(item.Fields.V)
+		maps.DeleteFunc(shown.Fields.V, func(name string, _ any) bool { return !slices.Contains(names, name) })
+		if !slices.Contains(names, "description") {
+			shown.Description = nil
+		}
+		if !slices.Contains(names, "tags") {
+			shown.Tags.V = nil
+		}
+		if !slices.Contains(names, "parent") {
+			shown.ParentID = nil
+		}
+		rows, err := WorkItems(ctx, s.Project, p, []models.WorkItem{shown})
+		if err != nil {
+			return nil, err
+		}
+		return rows[0], s.AddComputed(ctx, names, []models.WorkItem{item}, rows)
 	})
 }
 
-// excerpt is the start of a description, on one line: as much as the card has room for.
-func excerpt(description *string) string {
+const (
+	// plainLines is how many lines of a description fit a preview without a card.
+	plainLines = 4
+	// lineLength is more characters than a line of a preview holds.
+	lineLength = 75
+)
+
+// excerpt is the start of a description, on one line: as much as `lines` lines of
+// a preview have room for, or all of it for 0.
+func excerpt(description *string, lines int) *string {
 	if description == nil {
-		return ""
+		return nil
 	}
-	text := []rune(strings.Join(strings.Fields(*description), " "))
-	return string(text[:min(len(text), 300)])
+	text := strings.Join(strings.Fields(*description), " ")
+	if start := []rune(text); lines > 0 && len(start) > lines*lineLength {
+		text = string(start[:lines*lineLength])
+	}
+	return &text
 }
 
 // Fail sends a change the project's rules refused back to its form, with

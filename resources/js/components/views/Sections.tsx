@@ -7,6 +7,7 @@ import { IconColumn } from '@/components/Icon';
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
 import { WorkItemPreview } from '@/components/WorkItemLink';
+import { Shown } from '@/components/attributes';
 
 import type { Schema, WorkItem } from '@/types';
 
@@ -18,7 +19,6 @@ import {
     holds,
     type Section,
     detail,
-    Shown,
     Attribute,
     ColumnName,
     Key,

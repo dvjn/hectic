@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/engine"
 	"app/models"
 )
@@ -171,6 +172,32 @@ func WorkItems(ctx context.Context, project *models.Project, p *engine.Project, 
 		out[i] = row
 	}
 	return out, nil
+}
+
+// AddComputed puts the computed fields among names in the items' rows.
+func (s *Project) AddComputed(ctx context.Context, names []string, items []models.WorkItem, rows []map[string]any) error {
+	var computed []string
+	for _, name := range names {
+		if f := s.Config.Project.Field(name); f != nil && f.Kind == engine.Computed {
+			computed = append(computed, name)
+		}
+	}
+	if len(computed) == 0 {
+		return nil
+	}
+	values, err := actions.ComputedFields(ctx, s.Project, items, models.CurrentUser(ctx), computed...)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		fields := rows[i]["fields"].(map[string]any)
+		for name, c := range values[i] {
+			if c.Err == nil {
+				fields[name] = ComputedValue(c.Value)
+			}
+		}
+	}
+	return nil
 }
 
 // ComputedValue is a computed field's value as the pages show it: a date, a time

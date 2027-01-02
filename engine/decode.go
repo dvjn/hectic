@@ -30,6 +30,18 @@ var kindNames = map[string]string{
 	"command":  "h.command{...}",
 	"hook":     "h.before or h.after",
 	"job":      "h.schedule",
+	"card":     "h.card{...}",
+	"row":      "h.row{...}",
+	"text":     "h.text{...}",
+	"chip":     "h.chip{...}",
+	"divider":  "h.divider",
+}
+
+// kindOf is the kind of a declaration, or "" for any other value.
+func kindOf(v any) string {
+	m, _ := v.(map[string]any)
+	kind, _ := m["$kind"].(string)
+	return kind
 }
 
 func describe(v any) string {
@@ -334,6 +346,15 @@ func (o *obj) positional() (string, bool) {
 	return s, true
 }
 
+// items are all the table's positional items.
+func (o *obj) items() []any {
+	var out []any
+	for i := 1; o.has(strconv.Itoa(i)); i++ {
+		out = append(out, o.get(strconv.Itoa(i)))
+	}
+	return out
+}
+
 func (o *obj) done() {
 	for _, k := range sortedKeys(o.m) {
 		if !o.used[k] {
@@ -441,13 +462,16 @@ func (d *decoder) project(v any) *Project {
 			p.Filters = append(p.Filters, f)
 		}
 	})
+	if c := o.get("card"); c != nil {
+		p.Card = d.card(p, o.at("card"), o.line, c)
+	}
 	o.byName("views", false, "views", func(name, path string, v any) {
 		if view := d.view(p, path, o.line, name, v); view != nil {
 			p.Views = append(p.Views, view)
 		}
 	})
 	if len(p.Views) == 0 {
-		p.Views = builtInViews()
+		p.Views = builtInViews(p.Card)
 	}
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {
 		o.errf("home", "no view named %q", p.Home)

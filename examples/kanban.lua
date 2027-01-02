@@ -52,6 +52,7 @@
 --    • hooks: fill in, reject, cascade · a scheduled job · a command
 --    • views: a backlog feeding a WIP-limited board, a bug backlog,
 --      and "my work" for whoever is looking
+--    • a card: what the board and the hover previews show
 --
 -- ════════════════════════════════════════════════════════════════════════
 
@@ -248,6 +249,34 @@ return h.project {
     },
   },
 
+  -- ── Card ───────────────────────────────────────────────────────────────
+  --  what the board shows of a work item, and hovering a link to one
+  --
+  --    ┌──────────────────────────────────┐
+  --    │ SHOP-12  Story  Doing            │  a row: side by side
+  --    │ Save the cart between visits     │
+  --    │ Keep what's in it for 30 days,   │  at most 2 lines
+  --    │ signed in or not …               │
+  --    │ Ana  Web  [5]       [Due Dec 10] │  chips: what to notice
+  --    │ #cart                            │
+  --    └──────────────────────────────────┘
+  --  • shown in this order; an empty value takes no space
+  --  • the board leaves out what a column or lane says: the assignee, and
+  --    the status under To Do
+  card = h.card {
+    h.row { "key", "type", "status" },
+    "title",
+    h.text { "description", lines = 2 },
+    h.row {
+      "assignee",
+      "area",
+      h.chip { "severity" },
+      h.chip { "estimate" },
+      h.chip { "due", label = true, align = "right" },
+    },
+    "tags",
+  },
+
   -- ── Views ──────────────────────────────────────────────────────────────
   --    view      layout    shows
   --    backlog   backlog   stories not started, ordered by hand
@@ -284,7 +313,6 @@ return h.project {
         { label = "Done", icon = "circle-check", where = { status = FINISHED } },
       },
       swimlanes = "assignee",
-      show = { "assignee", "estimate", "tags" },
     },
 
     bugs = h.view {

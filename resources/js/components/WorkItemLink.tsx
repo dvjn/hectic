@@ -1,22 +1,14 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { createHoverCardController, HoverCard, HoverCardContent, HoverCardTrigger } from '@ui-sdk/react/hover-card';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 
+import { CardBody } from '@/components/CardBody';
 import { Named } from '@/components/Icon';
+import { statusIcon, statusLabel, typeIcon, typeLabel } from '@/components/schema';
 import { fade, popup } from '@/components/ui/styles';
 
-import type { WorkItemRef } from '@/types';
-
-interface Preview {
-    key: string;
-    title: string;
-    description: string;
-    type: string;
-    typeIcon: string;
-    status: string;
-    statusIcon: string;
-}
+import type { CardEntry, CardLine, Schema, WorkItem, WorkItemRef } from '@/types';
 
 interface Previewed {
     item: Pick<WorkItemRef, 'key' | 'title'>;
@@ -56,7 +48,8 @@ export function WorkItemLink({
 export function WorkItemCard() {
     const [delay, setDelay] = useState(400);
     const [shown, setShown] = useState<Previewed & { anchor: { getBoundingClientRect: () => DOMRect } }>();
-    const [loaded, setLoaded] = useState<Preview | null>(null);
+    const [loaded, setLoaded] = useState<WorkItem | null>(null);
+    const { schema, card: lines = [] } = usePage<{ schema?: Schema; card?: CardLine[] }>().props;
     const pointer = useRef({ x: 0, y: 0, movedAt: 0 });
     const usedAt = useRef(0);
 
@@ -101,7 +94,7 @@ export function WorkItemCard() {
             data: { preview: key },
             preserveUrl: true,
             onSuccess: (page) => {
-                if (card.getPayload()?.item.key === key) setLoaded((page.props.preview as Preview | null) ?? null);
+                if (card.getPayload()?.item.key === key) setLoaded((page.props.preview as WorkItem | null) ?? null);
             },
         });
     const preview = loaded?.key === shown?.item.key ? loaded : null;
@@ -146,26 +139,48 @@ export function WorkItemCard() {
                 align="start"
                 anchor={shown?.anchor}
                 collisionPadding={16}
-                className={`flex w-80 flex-col gap-1 px-3 py-2 ${popup} ${fade}`}
+                className={`flex max-h-(--available-height) w-80 flex-col gap-1 overflow-y-auto px-3 py-2 ${popup} ${fade}`}
             >
-                {shown && (
-                    <>
-                        <p className="text-meta text-mute">
-                            {shown.item.key}
-                            {preview && (
-                                <>
-                                    {' · '}
-                                    <Named icon={preview.typeIcon}>{preview.type}</Named>
-                                    {' · '}
-                                    <Named icon={preview.statusIcon}>{preview.status}</Named>
-                                </>
-                            )}
-                        </p>
-                        <p className="line-clamp-3 font-semibold wrap-anywhere">{preview?.title ?? shown.item.title}</p>
-                        {preview?.description && <p className="line-clamp-4 wrap-anywhere">{preview.description}</p>}
-                    </>
-                )}
+                {shown && schema && <PreviewBody schema={schema} item={shown.item} loaded={preview} card={lines} />}
             </HoverCardContent>
         </HoverCard>
+    );
+}
+
+/** The project's card, or the app's. The key and title show before the rest loads. */
+function PreviewBody({
+    schema,
+    item,
+    loaded,
+    card,
+}: Previewed & { schema: Schema; loaded: WorkItem | null; card: CardLine[] }) {
+    if (card.length) {
+        const known = ({ name }: CardEntry) => name === 'key' || name === 'title';
+        return (
+            <CardBody
+                schema={schema}
+                item={loaded ?? (item as WorkItem)}
+                card={loaded ? card : card.map((line) => line.filter(known)).filter((line) => line.length)}
+            />
+        );
+    }
+    return (
+        <>
+            <p className="text-meta text-mute">
+                {item.key}
+                {loaded && (
+                    <>
+                        {' · '}
+                        <Named icon={typeIcon(schema, loaded.type)}>{typeLabel(schema, loaded.type)}</Named>
+                        {' · '}
+                        <Named icon={statusIcon(schema, loaded.type, loaded.status)}>
+                            {statusLabel(schema, loaded.type, loaded.status)}
+                        </Named>
+                    </>
+                )}
+            </p>
+            <p className="line-clamp-3 font-semibold wrap-anywhere">{loaded?.title ?? item.title}</p>
+            {loaded?.description && <p className="line-clamp-4 wrap-anywhere">{loaded.description}</p>}
+        </>
     );
 }

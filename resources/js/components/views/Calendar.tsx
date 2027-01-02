@@ -12,7 +12,8 @@ import { WorkItemPreview } from '@/components/WorkItemLink';
 import type { Schema, WorkItem } from '@/types';
 
 import { MoreRows } from './MoreRows';
-import { attribute, endDrag, justDragged, AddButton, Key, leads, type Create, type Paging, Values } from './shared';
+import { attribute } from '@/components/attributes';
+import { endDrag, justDragged, AddButton, Key, leads, type Create, type Paging, Values } from './shared';
 
 // The weeks a calendar shows, from Monday `from` to Sunday `to`, around
 // `month`, and the server's today.
