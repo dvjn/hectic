@@ -4,7 +4,7 @@ Agents that speak the Model Context Protocol (MCP), such as Claude, connect to H
 
 ## Connecting
 
-Add the install's MCP server URL to the agent: `APP_URL` followed by `/mcp`. **Account → Connected Apps** shows it, ready to copy. For example, in Claude Code:
+Add the instance's MCP server URL to the agent: `APP_URL` followed by `/mcp`. **Account → Connected Apps** shows it, ready to copy. For example, in Claude Code:
 
 ```sh
 claude mcp add --transport http hectic https://hectic.example.com/mcp
