@@ -4,8 +4,8 @@ import type { Shell } from '@/types';
  * One level of settings, and its pages, which the header shows as tabs. The
  * levels nest: Admin is the instance's, Account the person's, Workspace
  * Settings a workspace's and Project Settings a project's. The sidebar marks
- * the level `at` what it configures: the user row, or the Settings row of the
- * workspace or the project.
+ * the level `at` what it configures: the person's initials, the workspace's
+ * name, or the project's Settings row.
  */
 export interface Section {
     label: string;
