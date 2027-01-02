@@ -82,9 +82,10 @@ func loadSignInSwitch(ctx context.Context, env *bool, variable, setting string) 
 
 // SaveSignInMethods turns passwords and emailed codes on or off for the
 // install, apart from what the environment sets. Accounts keep their
-// passwords, which work again once passwords are back on. Turning both off
-// takes an admin who has signed in with the install's SSO, so it's known to
-// work and to let them back in.
+// passwords, which work again once passwords are back on. With both off the
+// install's SSO must be on, and the admin must have signed in with it, so it's
+// known to work and to let them back in. An environment that turns both off
+// has decided that already.
 func SaveSignInMethods(ctx context.Context, admin *models.User, passwords, codes bool) error {
 	m, err := LoadSignInMethods(ctx)
 	if err != nil {
@@ -101,9 +102,9 @@ func SaveSignInMethods(ctx context.Context, admin *models.User, passwords, codes
 	}
 	passwords = set(m.Passwords, passwordsSetting, passwords)
 	codes = set(m.Codes, emailCodesSetting, codes)
-	if !passwords && !codes && (m.Passwords.On || m.Codes.On) {
+	if len(rows) > 0 && !passwords && !codes {
 		if !m.SSO.Enabled() {
-			return invalid("codes", "Set up SSO first, or nobody can sign in.")
+			return invalid("codes", "Keep one way to sign in on.")
 		}
 		known, err := HasIdentity(ctx, admin.ID, m.SSO.Issuer)
 		if err != nil {

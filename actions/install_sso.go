@@ -199,10 +199,3 @@ func SaveInstallSSO(ctx context.Context, settings map[string]string) error {
 	_, err := db.Table("instance_settings").Upsert(ctx, rows, []string{"key"}, []string{"value", "updated_at"})
 	return err
 }
-
-// ForgetInstallSSO removes what the instance's settings hold of the
-// provider, leaving what the environment sets.
-func ForgetInstallSSO(ctx context.Context) error {
-	_, err := db.Table("instance_settings").WhereLike("key", installSSOPrefix+"%", true).Delete(ctx)
-	return err
-}
