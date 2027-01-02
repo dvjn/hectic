@@ -133,6 +133,7 @@ export default function Show({ schema, item, computed, history, childItems, link
                           {
                               label: item.parent.key,
                               href: parentUrl,
+                              item: item.parent,
                               menu: [
                                   { label: 'Open', icon: ArrowUpRight, onSelect: () => router.visit(parentUrl) },
                                   {

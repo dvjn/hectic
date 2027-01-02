@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { fade, focusRing, heading, popup } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
+import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema, WorkItem } from '@/types';
 
@@ -379,14 +380,18 @@ export function CalendarView({
                                         key={t.id}
                                         value={`${t.id}:${week}`}
                                         data-place={t.id}
-                                        render={<Link href={`${base}/items/${t.key}`} />}
+                                        render={
+                                            <WorkItemPreview
+                                                item={t}
+                                                render={<Link href={`${base}/items/${t.key}`} />}
+                                            />
+                                        }
                                         {...drag(t, daysBetween(s.from, s.to) + 1, (e) => {
                                             const box = e.currentTarget.getBoundingClientRect();
                                             const at = Math.floor(((e.clientX - box.left) / box.width) * width);
                                             return s.before + Math.min(width - 1, Math.max(0, at));
                                         })}
                                         aria-label={named(t, s.days, !s.first)}
-                                        title={[`${t.key} ${t.title}`, daysLabel(s.days, both)].join(' · ')}
                                         onMouseEnter={() => setHot(t.id)}
                                         onMouseLeave={() => setHot(null)}
                                         onFocus={() => setHot(t.id)}
@@ -447,9 +452,10 @@ export function CalendarView({
                                                         daysBetween(s.from, day),
                                                     );
                                                     return (
-                                                        <Link
+                                                        <WorkItemPreview
                                                             key={t.id}
-                                                            href={`${base}/items/${t.key}`}
+                                                            item={t}
+                                                            render={<Link href={`${base}/items/${t.key}`} />}
                                                             {...dragged}
                                                             onDragEnd={() => {
                                                                 dragged.onDragEnd();
@@ -467,7 +473,7 @@ export function CalendarView({
                                                                 )}
                                                             </span>
                                                             {s.days.backwards && <Backwards />}
-                                                        </Link>
+                                                        </WorkItemPreview>
                                                     );
                                                 })}
                                         </div>
@@ -578,7 +584,7 @@ function Agenda({
                             key={t.id}
                             value={`${t.id}:${day}`}
                             data-place={t.id}
-                            render={<Link href={`${base}/items/${t.key}`} />}
+                            render={<WorkItemPreview item={t} render={<Link href={`${base}/items/${t.key}`} />} />}
                             className={`flex min-h-control cursor-pointer items-center gap-4 border-b border-line px-4 py-1 hover:bg-soft ${focusRing}`}
                         >
                             <span className="whitespace-nowrap text-mute">{t.key}</span>
@@ -663,7 +669,7 @@ function NoDate({
                             key={t.id}
                             value={String(t.id)}
                             data-place={t.id}
-                            render={<Link href={`${base}/items/${t.key}`} />}
+                            render={<WorkItemPreview item={t} render={<Link href={`${base}/items/${t.key}`} />} />}
                             {...drag?.(t)}
                             className={`flex h-control cursor-pointer items-center gap-4 border-b border-line px-4 hover:bg-soft ${focusRing} ${dragged === t.id ? 'opacity-40' : ''}`}
                         >

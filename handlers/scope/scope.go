@@ -335,11 +335,10 @@ func preview(r *web.Request, s *Project) *inertia.Prop {
 			return nil, err
 		}
 		p := s.Config.Project
-		rows, err := WorkItems(ctx, s.Project, p, []models.WorkItem{item})
-		if err != nil {
-			return nil, err
+		out := map[string]any{
+			"key": item.Key(), "title": item.Title, "type": item.Type, "status": item.Status,
+			"description": excerpt(item.Description),
 		}
-		out := map[string]any{"key": item.Key(), "title": item.Title, "type": item.Type, "status": item.Status}
 		if t := p.Type(item.Type); t != nil {
 			out["type"] = t.Label
 		}
@@ -350,27 +349,17 @@ func preview(r *web.Request, s *Project) *inertia.Prop {
 				}
 			}
 		}
-		people := []map[string]any{}
-		for _, f := range p.Fields {
-			if f.Kind != engine.UserKind {
-				continue
-			}
-			var names []any
-			switch v := rows[0]["fields"].(map[string]any)[f.Name].(type) {
-			case map[string]any:
-				names = append(names, v["name"])
-			case []map[string]any:
-				for _, u := range v {
-					names = append(names, u["name"])
-				}
-			}
-			if len(names) > 0 {
-				people = append(people, map[string]any{"field": f.Label, "names": names})
-			}
-		}
-		out["people"] = people
 		return out, nil
 	})
+}
+
+// excerpt is the start of a description, on one line: as much as the card has room for.
+func excerpt(description *string) string {
+	if description == nil {
+		return ""
+	}
+	text := []rune(strings.Join(strings.Fields(*description), " "))
+	return string(text[:min(len(text), 300)])
 }
 
 // Fail sends a change the project's rules refused back to its form, with

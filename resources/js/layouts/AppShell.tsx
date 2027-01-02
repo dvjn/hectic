@@ -10,7 +10,8 @@ import { Kbd } from '@/components/ui/button';
 import { Menu, type MenuAction } from '@/components/ui/menu';
 import { buttonRing, focusRing } from '@/components/ui/styles';
 import { Toaster } from '@/components/ui/toast';
-import type { SharedProps, Shell } from '@/types';
+import { WorkItemCard, WorkItemPreview } from '@/components/WorkItemLink';
+import type { SharedProps, Shell, WorkItemRef } from '@/types';
 
 /**
  * The frame of every signed-in page: the sidebar, the breadcrumb and the
@@ -39,7 +40,7 @@ export function AppShell({
     section?: Section;
     view?: string;
     /** Crumbs between the project and the title, such as a work item's parent. */
-    trail?: { label: string; href: string; menu?: MenuAction[] }[];
+    trail?: { label: string; href: string; menu?: MenuAction[]; item?: WorkItemRef }[];
     title?: string;
     /** The browser tab's name for the page, when the title alone says too little. */
     tab?: string;
@@ -172,7 +173,7 @@ export function AppShell({
                             <span key={c.href} className="flex min-w-0 shrink-4 items-center gap-1">
                                 <span className="flex-none text-mute">/</span>
                                 {c.menu ? (
-                                    <Crumb label={c.label} actions={c.menu} />
+                                    <Crumb label={c.label} actions={c.menu} item={c.item} />
                                 ) : (
                                     <Link href={c.href} className={crumb}>
                                         {c.label}
@@ -231,6 +232,7 @@ export function AppShell({
                 groups={paletteGroups}
                 items={project ? `${at}/items` : undefined}
             />
+            {project && <WorkItemCard />}
             <Toaster />
         </div>
     );
@@ -280,26 +282,30 @@ function Crumb({
     actions,
     strong = false,
     shortcut,
+    item,
 }: {
     label: string;
     actions: MenuAction[];
     strong?: boolean;
     shortcut?: string;
+    /** The work item it names, previewed on hover. */
+    item?: WorkItemRef;
 }) {
     const button = (
+        <button
+            type="button"
+            className={`flex h-row min-w-0 cursor-pointer items-center gap-1.5 px-1 whitespace-nowrap hover:bg-soft data-open:bg-soft ${focusRing} ${strong ? 'font-semibold' : 'shrink-4 text-mute hover:text-fg data-open:text-fg'}`}
+        >
+            <span className="truncate">{label}</span>
+            <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />
+        </button>
+    );
+    const menu = (
         <Menu
             shortcut={shortcut}
             actions={actions}
-            trigger={
-                <button
-                    type="button"
-                    className={`flex h-row min-w-0 cursor-pointer items-center gap-1.5 px-1 whitespace-nowrap hover:bg-soft data-open:bg-soft ${focusRing} ${strong ? 'font-semibold' : 'shrink-4 text-mute hover:text-fg data-open:text-fg'}`}
-                >
-                    <span className="truncate">{label}</span>
-                    <ChevronDown size={14} aria-hidden="true" className="flex-none text-mute" />
-                </button>
-            }
+            trigger={item ? <WorkItemPreview item={item} render={button} /> : button}
         />
     );
-    return strong ? <h1 className="min-w-0">{button}</h1> : button;
+    return strong ? <h1 className="min-w-0">{menu}</h1> : menu;
 }

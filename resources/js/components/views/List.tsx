@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem, WorkItemOrder, WorkItemOrderItem } from '@/components/ui/work-item-nav';
+import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema, WorkItem } from '@/types';
 
@@ -51,11 +52,13 @@ export function ListView({
     });
     const cells = (t: WorkItem) => (
         <>
-            <td className="pr-6 pl-4 whitespace-nowrap text-mute">{t.key}</td>
-            <td className="pr-6 max-md:py-1 md:min-w-64">
+            <WorkItemPreview item={t} render={<td />} className="pr-6 pl-4 whitespace-nowrap text-mute">
+                {t.key}
+            </WorkItemPreview>
+            <WorkItemPreview item={t} render={<td />} className="pr-6 max-md:py-1 md:min-w-64">
                 <RowLink href={`${base}/items/${t.key}`}>{t.title}</RowLink>
                 <Details schema={schema} item={t} columns={columns} />
-            </td>
+            </WorkItemPreview>
             {columns.map((n) => (
                 <td key={n} className="w-px pr-6 whitespace-nowrap text-mute max-md:hidden">
                     <span className="block max-w-32 lg:max-w-56 truncate">

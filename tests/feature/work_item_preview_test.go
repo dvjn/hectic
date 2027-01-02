@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"strings"
 	"testing"
 
 	"app/actions"
@@ -8,16 +9,21 @@ import (
 
 func TestALinkPreviewsItsWorkItem(t *testing.T) {
 	b := newBarred(t)
-	item := b.create(t, actions.NewWorkItem{Type: "story", Title: "Cart", Fields: map[string]any{"owner": b.ana.ID}})
+	item := b.create(t, actions.NewWorkItem{Type: "story", Title: "Cart"})
 	page := b.base + "/views/list"
 	b.client.ActingAs(b.user).Get(page).AssertOK().AssertPropMissing("preview")
 
 	b.client.ActingAs(b.user).Get(page+"?preview="+item.Key()).ReloadOnly("preview").
 		AssertProp("preview", map[string]any{
-			"key": item.Key(), "title": "Cart", "type": "Story", "status": "To Do",
-			"people": []any{map[string]any{"field": "Owner", "names": []any{"Ana"}}},
+			"key": item.Key(), "title": "Cart", "type": "Story", "status": "To Do", "description": "",
 		}).
 		AssertPropMissing("items")
+
+	long := "Keeps what's in it.\n\n- for **30** days\n" + strings.Repeat("é", 400)
+	described := b.create(t, actions.NewWorkItem{Type: "story", Title: "Saved cart", Description: long})
+	start := "Keeps what's in it. - for **30** days "
+	b.client.ActingAs(b.user).Get(page+"?preview="+described.Key()).ReloadOnly("preview").
+		AssertProp("preview.description", start+strings.Repeat("é", 300-len(start)))
 
 	for _, key := range []string{"APP-99", "nonsense"} {
 		b.client.ActingAs(b.user).Get(page+"?preview="+key).ReloadOnly("preview").AssertProp("preview", nil)

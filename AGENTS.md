@@ -104,6 +104,6 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 - Filter, de-duplicate and group in SQL, in one query per page section; Go code works on the rows that query returns.
 - Forms use `useForm`, with the submit button disabled while `processing`. Inline field edits save with `router.patch`.
 - What opens a work item is a `<Link>`: cards are links, and table rows carry one on the title, so new tabs and middle clicks work.
-- A link that reads as a work item's key is a `WorkItemLink`, which previews the work item on hover and focus.
+- Every link to a work item previews it on hover, in the one `WorkItemCard` that `AppShell` renders. A link that reads as its key is a `WorkItemLink`, which previews on keyboard focus too. A card or row is a `WorkItemPreview` (`components/WorkItemLink.tsx`), for the pointer only; `beside` opens the card at its side. Option lists (pickers, the command palette) have none.
 - Key React lists by id or value.
 - Page files hold the page; its parts live in `components/` (view layouts in `components/views/`).

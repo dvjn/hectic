@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { statusLabel } from '@/components/schema';
 import { focusRing } from '@/components/ui/styles';
 import { WorkItemNav, WorkItemNavItem } from '@/components/ui/work-item-nav';
+import { WorkItemPreview } from '@/components/WorkItemLink';
 
 import type { Schema } from '@/types';
 
@@ -40,7 +41,7 @@ export function WorkItemRows({
                 <div key={t.id} className="col-span-full grid grid-cols-subgrid items-center hover:bg-soft">
                     <WorkItemNavItem
                         value={String(t.id)}
-                        render={<Link href={`${base}/items/${t.key}`} />}
+                        render={<WorkItemPreview item={t} render={<Link href={`${base}/items/${t.key}`} />} />}
                         className={`col-span-2 grid min-h-row grid-cols-subgrid items-center max-md:py-1 md:col-span-3 ${focusRing}`}
                     >
                         <span className="whitespace-nowrap text-mute">{t.key}</span>
