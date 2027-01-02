@@ -24,19 +24,16 @@ export default function Index({ memberships, q }: Props) {
     const [leaving, setLeaving] = useState<string | null>(null);
     const { errors } = usePage().props;
     return (
-        <AppShell
-            section={accountSection}
-            keys={[searchKey]}
-            actions={
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                    <Plus size={14} aria-hidden="true" />
-                    New Workspace
-                </Button>
-            }
-        >
+        <AppShell section={accountSection} keys={[searchKey]}>
             <PageBody>
                 <PageSection>
-                    <ListSearch q={q} only={only} label="Search workspaces" />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <ListSearch q={q} only={only} label="Search workspaces" />
+                        <Button variant="primary" onClick={() => setCreating(true)}>
+                            <Plus size={14} aria-hidden="true" />
+                            New Workspace
+                        </Button>
+                    </div>
                     <Table
                         head={['Name', 'Your role', '']}
                         empty={memberships.data.length ? undefined : emptyText(q, "You aren't in a workspace yet.")}

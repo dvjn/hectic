@@ -38,17 +38,9 @@ export default function Edit({ schema, source, version, broken, problems, ...she
     };
 
     return (
-        <AppShell
-            section={projectSection(shell)}
-            actions={
-                <Button variant="primary" hint={`${mod} S`} onClick={save} disabled={form.processing || !changed}>
-                    Save
-                </Button>
-            }
-            keys={[[`${mod} S`, 'save']]}
-        >
+        <AppShell section={projectSection(shell)} keys={[[`${mod} S`, 'save']]}>
             <div className="flex h-full flex-col">
-                <div className="flex h-control flex-none items-center gap-3 border-b border-line px-4 text-mute">
+                <div className="flex min-h-bar flex-none items-center gap-3 border-b border-line py-2 pr-2 pl-4 text-mute">
                     <span>Version {version}</span>
                     {broken ? (
                         <span className="text-danger">Version {version} doesn't load: fix it and save</span>
@@ -57,6 +49,15 @@ export default function Edit({ schema, source, version, broken, problems, ...she
                     ) : (
                         edited && <span className="text-accent-text">Unsaved changes</span>
                     )}
+                    <Button
+                        variant="primary"
+                        hint={`${mod} S`}
+                        onClick={save}
+                        disabled={form.processing || !changed}
+                        className="ml-auto flex-none"
+                    >
+                        Save
+                    </Button>
                 </div>
                 {problems.length > 0 && (
                     <ul className="flex max-h-48 flex-none flex-col overflow-auto border-b border-line">
