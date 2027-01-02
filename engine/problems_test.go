@@ -76,8 +76,8 @@ func TestProjectProblems(t *testing.T) {
 			wants: []want{{projectLine, "workflows", "is required"}},
 		},
 		"home": {
-			src:   config(`  home = "board",`),
-			wants: []want{{projectLine, "home", `no view named "board"`}},
+			src:   config(`  home = "plan",`),
+			wants: []want{{projectLine, "home", `no view named "plan"`}},
 		},
 	}
 	for name, tt := range tests {

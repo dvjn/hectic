@@ -425,6 +425,9 @@ func (d *decoder) project(v any) *Project {
 			p.Views = append(p.Views, view)
 		}
 	})
+	if len(p.Views) == 0 {
+		p.Views = builtInViews()
+	}
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {
 		o.errf("home", "no view named %q", p.Home)
 	}

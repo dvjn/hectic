@@ -321,6 +321,15 @@ func (p *Project) View(name string) *View {
 	return nil
 }
 
+// builtInViews are the views of a project that declares none: a board by status
+// and a list.
+func builtInViews() []*View {
+	return []*View{
+		{Name: "board", Label: "Board", Layout: BoardLayout, Columns: &Grouping{By: "status"}, Show: []string{"tags"}},
+		{Name: "list", Label: "List", Layout: ListLayout, Show: []string{"type", "status"}},
+	}
+}
+
 // Applies reports whether a work item of the type, in the status, has this field.
 // Elsewhere it never holds a value.
 func (f *Field) Applies(typ, status string) bool {

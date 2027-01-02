@@ -24,7 +24,7 @@ views = {
 home = "board",
 ```
 
-`home` names the view a project opens on.
+`home` names the view a project opens on. A project that declares no views has two: `board`, a board by status, and `list`.
 
 ## `h.view{...}`
 

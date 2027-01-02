@@ -219,6 +219,18 @@ func TestAnAgentSeesACalendarAndSearchesIt(t *testing.T) {
 	}
 }
 
+func TestAnAgentSearchesABuiltInView(t *testing.T) {
+	tm := newAgentTeam(t)
+	tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Cart"})
+	for _, v := range tm.ok(t, "get_project", nil)["views"].([]any) {
+		name := v.(map[string]any)["name"]
+		if found := tm.ok(t, "search_work_items", map[string]any{"view": name})["work_items"].([]any); len(found) != 1 {
+			t.Fatalf("%s = %v", name, found)
+		}
+	}
+	tm.refused(t, "search_work_items", map[string]any{"view": "nope"}, `no view "nope"`)
+}
+
 func TestAnAgentSearchesByQuickFilters(t *testing.T) {
 	tm := newAgentTeam(t)
 	v := tm.ok(t, "get_project_config", nil)["version"].(float64)

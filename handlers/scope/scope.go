@@ -376,20 +376,13 @@ func Fail(err error) *web.Response {
 	return web.Fail(err)
 }
 
-// Views are the config's views, or a board by status and a list
-// when it declares none.
+// Views are the project's views, its home first.
 func Views(p *engine.Project) []*engine.View {
-	if len(p.Views) > 0 {
-		views := slices.Clone(p.Views)
-		slices.SortStableFunc(views, func(a, b *engine.View) int {
-			return cmp.Compare(B2i(b.Name == p.Home), B2i(a.Name == p.Home))
-		})
-		return views
-	}
-	return []*engine.View{
-		{Name: "board", Label: "Board", Layout: engine.BoardLayout, Columns: &engine.Grouping{By: "status"}, Show: []string{"tags"}},
-		{Name: "list", Label: "List", Layout: engine.ListLayout, Show: []string{"type", "status"}},
-	}
+	views := slices.Clone(p.Views)
+	slices.SortStableFunc(views, func(a, b *engine.View) int {
+		return cmp.Compare(B2i(b.Name == p.Home), B2i(a.Name == p.Home))
+	})
+	return views
 }
 
 // B2i is 1 for true, for sorting.
