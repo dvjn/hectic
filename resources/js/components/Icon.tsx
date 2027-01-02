@@ -2,10 +2,15 @@ import { usePage } from '@inertiajs/react';
 import { Icon as Drawn, type LucideIcon, type LucideIconNode } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** One of the app's icons, or the name of one the project's config uses. */
+/** One of the app's icons, or one the project's config uses: 'bug', 'bug:red', or ':red' for a dot. */
 export type IconSource = LucideIcon | string;
 
-/** An icon next to a name, or nothing for ''. The page's `icons` hold the shapes of those the config names. */
+const dot: LucideIconNode[] = [['circle', { cx: 12, cy: 12, r: 5, fill: 'currentColor', stroke: 'none' }]];
+
+/**
+ * An icon next to a name, or nothing for ''. The page's `icons` hold the shapes
+ * of those the config names, and `app.css` the colors, which amber text overrides.
+ */
 export function Icon({ icon, className = '' }: { icon?: IconSource; className?: string }) {
     const { icons } = usePage<{ icons?: Record<string, LucideIconNode[]> }>().props;
     const look = { size: 14, className: `flex-none ${className}`, 'aria-hidden': true };
@@ -13,8 +18,11 @@ export function Icon({ icon, className = '' }: { icon?: IconSource; className?: 
         const Glyph = icon;
         return <Glyph {...look} />;
     }
-    const shapes = icon && icons?.[icon];
-    return shapes ? <Drawn {...look} iconNode={shapes.map(([tag, attrs], key) => [tag, { ...attrs, key }])} /> : null;
+    const [name, color] = (icon ?? '').split(':');
+    const shapes = name ? icons?.[name] : color && dot;
+    return shapes ? (
+        <Drawn {...look} data-color={color} iconNode={shapes.map(([tag, attrs], key) => [tag, { ...attrs, key }])} />
+    ) : null;
 }
 
 /** A name in running text, with its icon if it has one. */

@@ -10,7 +10,7 @@ import (
 type Project struct {
 	Key       string
 	Name      string
-	Icon      string
+	Icon      Icon
 	Types     []*Type
 	Fields    []*Field
 	Workflows []*Workflow
@@ -28,9 +28,8 @@ type Project struct {
 type Type struct {
 	Name  string
 	Label string
-	// Icon is a Lucide icon's name, here and wherever else there's one: shown
-	// beside the label, and empty for none.
-	Icon     string
+	// Icon is shown beside the label, here and wherever else there's one.
+	Icon     Icon
 	Children []string
 	Workflow string
 	// Key is the prefix of this type's own work item keys, numbered on their
@@ -49,7 +48,7 @@ type Workflow struct {
 type Status struct {
 	Name  string
 	Label string
-	Icon  string
+	Icon  Icon
 }
 
 // Transition allows moves from any of From to any of To. A nil From or To
@@ -57,7 +56,7 @@ type Status struct {
 type Transition struct {
 	Name     string
 	Label    string
-	Icon     string
+	Icon     Icon
 	From     []string
 	To       []string
 	Ask      []string
@@ -82,7 +81,7 @@ type Field struct {
 	Name     string
 	Kind     FieldKind
 	Label    string
-	Icon     string
+	Icon     Icon
 	Types    []string // nil: every type
 	Statuses []string // nil: every status
 	Required bool
@@ -104,7 +103,7 @@ type Field struct {
 type Option struct {
 	Name  string
 	Label string
-	Icon  string
+	Icon  Icon
 }
 
 type Hook struct {
@@ -135,7 +134,7 @@ type Job struct {
 
 type Command struct {
 	Name        string
-	Icon        string
+	Icon        Icon
 	Description string
 	Types       []string
 	Input       *Field
@@ -155,7 +154,7 @@ const (
 type View struct {
 	Name      string
 	Label     string
-	Icon      string
+	Icon      Icon
 	Layout    Layout
 	Query     Query
 	Show      []string
@@ -191,7 +190,7 @@ type FilterBy struct {
 type Filter struct {
 	Name  string
 	Label string
-	Icon  string
+	Icon  Icon
 	Where Query
 	Line  int
 }
@@ -212,7 +211,7 @@ type Grouping struct {
 
 type Column struct {
 	Label    string
-	Icon     string
+	Icon     Icon
 	Where    Query
 	Statuses []string // the statuses its where names; a drop can move a card into any of them
 	Drop     *Drop    // attributes and fields a drop sets; nil: none
@@ -234,12 +233,12 @@ func (p *Project) Type(name string) *Type {
 	return nil
 }
 
-// TypeIcon is the icon of a type by name, or "" when it has none.
-func (p *Project) TypeIcon(name string) string {
+// TypeIcon is the icon of a type by name, or the zero Icon when it has none.
+func (p *Project) TypeIcon(name string) Icon {
 	if t := p.Type(name); t != nil {
 		return t.Icon
 	}
-	return ""
+	return Icon{}
 }
 
 func (p *Project) Field(name string) *Field {

@@ -234,20 +234,20 @@ func (o *obj) str(key string, required bool) string {
 	return s
 }
 
-// icon reads the name of a Lucide icon.
-func (o *obj) icon() string {
-	name := o.str("icon", false)
-	if name == "" {
-		return ""
+// icon reads an icon and its color.
+func (o *obj) icon() Icon {
+	said := Icon{Name: o.str("icon", false), Color: o.str("color", false)}
+	icon := said.Known()
+	if icon.Name != said.Name && !o.d.stored {
+		o.errf("icon", "no icon named %q: use a name from https://lucide.dev/icons", said.Name)
 	}
-	if IconShapes(name) == nil {
-		if !o.d.stored {
-			o.errf("icon", "no icon named %q: use a name from https://lucide.dev/icons", name)
-		}
-		return ""
+	if icon.Color != said.Color && !o.d.stored {
+		o.errf("color", "no color named %q: use %s", said.Color, colorList)
 	}
-	o.d.icons = append(o.d.icons, name)
-	return name
+	if icon.Name != "" {
+		o.d.icons = append(o.d.icons, icon.Name)
+	}
+	return icon
 }
 
 func (o *obj) boolean(key string) bool {
@@ -683,7 +683,7 @@ func (d *decoder) workflow(p *Project, path string, line int, name string, v any
 			tr.Name = n
 			tr.Label, tr.Icon = to.str("label", true), to.icon()
 		} else {
-			for key, what := range map[string]string{"label": "a label", "icon": "an icon"} {
+			for key, what := range map[string]string{"label": "a label", "icon": "an icon", "color": "a color"} {
 				if to.get(key) != nil {
 					to.errf(key, "only named transitions take %s", what)
 				}

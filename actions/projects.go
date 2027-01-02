@@ -109,7 +109,8 @@ func Workers(ctx context.Context, project *models.Project) (*engine.Workers, err
 func saveConfig(ctx context.Context, project *models.Project, by *models.User, source string, cfg *engine.ProjectConfig) error {
 	project.Key = cfg.Project.Key
 	project.Name = cfg.Project.Name
-	project.Icon = cfg.Project.Icon
+	project.Icon = cfg.Project.Icon.Name
+	project.Color = cfg.Project.Icon.Color
 	project.ConfigVersion++
 
 	var err error

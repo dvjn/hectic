@@ -26,10 +26,10 @@ func TestTypesDecode(t *testing.T) {
 	if fmt.Sprint(names) != "[bug epic story task]" {
 		t.Fatalf("types are sorted by name: %v", names)
 	}
-	if e := p.Type("epic"); e.Icon != "mountain" || fmt.Sprint(e.Children) != "[story bug]" || e.Workflow != "default" {
+	if e := p.Type("epic"); e.Icon.Name != "mountain" || fmt.Sprint(e.Children) != "[story bug]" || e.Workflow != "default" {
 		t.Fatalf("epic %+v", e)
 	}
-	if b := p.Type("bug"); b.Icon != "" || fmt.Sprint(b.Children) != "[task]" || b.Workflow != "triage" {
+	if b := p.Type("bug"); b.Icon.Name != "" || fmt.Sprint(b.Children) != "[task]" || b.Workflow != "triage" {
 		t.Fatalf("bug %+v", b)
 	}
 	if p.WorkflowFor("bug").Name != "triage" || p.WorkflowFor("task").Name != "default" || p.WorkflowFor("nope") != nil {

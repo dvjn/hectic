@@ -249,9 +249,9 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 		if err != nil {
 			return nil, err
 		}
-		filters := []map[string]string{}
+		filters := []map[string]any{}
 		for _, f := range b.filters {
-			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label, "icon": f.Icon})
+			filters = append(filters, map[string]any{"name": f.Name, "label": f.Label, "icon": f.Icon})
 		}
 		return map[string]any{
 			"fields": b.fields, "more": slices.Concat([]string{}, b.more), "values": b.values, "q": b.text, "people": people, "items": items,

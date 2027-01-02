@@ -9,7 +9,7 @@
 @source not '../../target';
 
 /* One monospace face, square corners, hairlines instead of cards, amber as the
-   only colour, and two surfaces: the frame around a page, and the page. */
+   app's only colour, and two surfaces: the frame around a page, and the page. */
 @theme {
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     --color-bg: var(--bg);
@@ -60,6 +60,14 @@
     --syn-string: #4f7a28;
     --syn-atom: #2f6f9f;
     --syn-builtin: #8a4fa8;
+    /* A config's colours, for icons only: 3:1 or more on every fill, --line-strong included. */
+    --red: #b82c43;
+    --orange: #b95115;
+    --green: #327737;
+    --teal: #02787d;
+    --blue: #2769b7;
+    --purple: #7750b1;
+    --pink: #b13f8b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -82,6 +90,13 @@
         --syn-string: #a3c77a;
         --syn-atom: #79b4e0;
         --syn-builtin: #c79be0;
+        --red: #e86370;
+        --orange: #ee814d;
+        --green: #6db979;
+        --teal: #53babc;
+        --blue: #64a2e7;
+        --purple: #af89e1;
+        --pink: #e382bf;
     }
 }
 
@@ -110,6 +125,35 @@ body {
     background: var(--bg);
     color: var(--fg);
     font-family: var(--font-mono);
+}
+
+/* The colour a config gives an icon (gray is the muted text it's in). Outside the
+   layers, so it wins over text-mute. */
+[data-color='red'] {
+    color: var(--red);
+}
+[data-color='orange'] {
+    color: var(--orange);
+}
+[data-color='green'] {
+    color: var(--green);
+}
+[data-color='teal'] {
+    color: var(--teal);
+}
+[data-color='blue'] {
+    color: var(--blue);
+}
+[data-color='purple'] {
+    color: var(--purple);
+}
+[data-color='pink'] {
+    color: var(--pink);
+}
+
+/* Where the person is, is amber, its icon too. */
+.text-accent-text [data-color] {
+    color: inherit;
 }
 
 /* On body, not html: rem stays 16px so Tailwind's spacing steps are whole 4px. */
