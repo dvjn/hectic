@@ -19,7 +19,10 @@ type Project struct {
 	Commands  []*Command
 	Views     []*View
 	Filters   []*Filter
-	Home      string
+	// Card is what its boards and previews draw for a work item, unless a board
+	// has its own; nil: the app's.
+	Card Card
+	Home string
 	// Icons are the names of every icon used in it.
 	Icons []string
 	Line  int
@@ -158,6 +161,7 @@ type View struct {
 	Layout    Layout
 	Query     Query
 	Show      []string
+	Card      Card // a board's own
 	Sort      []string
 	Columns   *Grouping
 	Swimlanes *Grouping
@@ -343,11 +347,15 @@ func (p *Project) View(name string) *View {
 	return nil
 }
 
-// builtInViews are the views of a project that declares none: a board by status
-// and a list.
-func builtInViews() []*View {
+// builtInViews are the views of a project that declares none: a board by status,
+// with the project's card if it has one, and a list.
+func builtInViews(card Card) []*View {
+	var show []string
+	if card == nil {
+		show = []string{"tags"}
+	}
 	return []*View{
-		{Name: "board", Label: "Board", Layout: BoardLayout, Columns: &Grouping{By: "status"}, Show: []string{"tags"}},
+		{Name: "board", Label: "Board", Layout: BoardLayout, Columns: &Grouping{By: "status"}, Show: show},
 		{Name: "list", Label: "List", Layout: ListLayout, Show: []string{"type", "status"}},
 	}
 }

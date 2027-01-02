@@ -14,7 +14,7 @@ import { rememberView, savePlace } from '@/components/lastView';
 import { Button, IconButton } from '@/components/ui/button';
 
 import { toast } from '@/components/ui/toast';
-import type { Json, Schema, Shell, WorkItem } from '@/types';
+import type { CardLine, Json, Schema, Shell, WorkItem } from '@/types';
 import {
     type Drop,
     type Way,
@@ -40,6 +40,8 @@ interface Props extends Shell {
         label: string;
         layout: 'board' | 'list' | 'backlog' | 'calendar';
         show: string[] | null;
+        card?: CardLine[];
+        previews?: boolean;
         starts?: string;
         ends?: string;
         sectionShow?: string[] | null;
@@ -283,6 +285,8 @@ export default function Show({ view, schema, items, board, sections, paging, cal
                         items={items}
                         board={board}
                         show={view.show}
+                        card={view.card ?? []}
+                        previews={!!view.previews}
                         base={base}
                         waysInto={waysInto}
                         onDrop={drop}

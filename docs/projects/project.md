@@ -15,6 +15,7 @@ The value a configuration returns.
 | `workflows` | table | yes | Workflows, by name. Must include `default`. See [Workflows](workflows.md). |
 | `automations` | list | no | Hooks, jobs and commands. See [Automations](automations.md). |
 | `views` | table | no | Lists, boards and backlogs, by name. See [Views](views.md). |
+| `card` | `h.card{...}` | no | What the cards of its boards and previews show. See [Cards](views.md#cards). |
 | `filters` | table | no | Quick filters the views offer, by name. See [Quick Filters](views.md#quick-filters). |
 | `home` | view name | no | The view the project opens on. |
 
@@ -53,6 +54,7 @@ These take an `icon` and a `color`, shown beside the label or name:
 - [statuses](workflows.md#statuses), and [named transitions](workflows.md#named-transitions)
 - [commands](automations.md#commands)
 - [views](views.md), [columns, swimlanes and sections](views.md#columns) declared one by one, and [quick filters](views.md#quick-filters)
+- a [card's chips](views.md#cards)
 
 ```lua
 { "doing", label = "Doing", icon = "circle-dot", color = "blue" },

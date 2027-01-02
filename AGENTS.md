@@ -106,5 +106,6 @@ Interactive components (popups, menus, listboxes, command palette, drag to reord
 - Forms use `useForm`, with the submit button disabled while `processing`. Inline field edits save with `router.patch`.
 - What opens a work item is a `<Link>`: cards are links, and table rows carry one on the title, so new tabs and middle clicks work.
 - Every link to a work item previews it on hover, in the one `WorkItemCard` that `AppShell` renders. A link that reads as its key is a `WorkItemLink`, which previews on keyboard focus too. A card or row is a `WorkItemPreview` (`components/WorkItemLink.tsx`), for the pointer only, and the card opens at the pointer. Option lists (pickers, the command palette) have none.
+- A card, on a board or as a preview, shows what the config's `h.card` lists: `engine/cards.go` reads it (`CardOf` picks a board's), `components/CardBody.tsx` draws it in both places, and the page gets computed fields only for the names it has. A board leaves out what its groups say (`says` in `handlers/views/views.go`), and cards already drawn from the project's card have no preview. Without a card, a board draws the key, type, title and `show`, and the preview the key, type, status, title and description.
 - Key React lists by id or value.
 - Page files hold the page; its parts live in `components/` (view layouts in `components/views/`).

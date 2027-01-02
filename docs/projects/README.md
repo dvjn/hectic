@@ -9,7 +9,7 @@ Each Hectic project is configured and extended in one Lua file: work types, fiel
 - [Workflows](workflows.md): statuses, transitions, guards and `requires`.
 - [Planning](planning.md): sprints, Shape Up cycles, releases and milestones, as work item types, moving on their dates when they have them.
 - [Automations](automations.md): `before` and `after` hooks, scheduled jobs and commands.
-- [Views](views.md): lists, boards and backlogs.
+- [Views](views.md): lists, boards, backlogs and calendars, and what cards show.
 - [Work Items](work-items.md): the work item object, creating and changing work items.
 - [Queries](queries.md): finding work items with `work_items.find` and `item:children`.
 - [Values](values.md): times, dates, durations and users.
@@ -197,7 +197,7 @@ local users = require("hectic.users")
 
 While the config loads:
 
-- `h`: `project`, `workflow`, `view`, `command`, `before`, `after`, `schedule` and `timed`. See [Project](project.md), [Workflows](workflows.md), [Views](views.md), [Automations](automations.md) and [Planning](planning.md).
+- `h`: `project`, `workflow`, `view`, `filter`, `card` (with `row`, `text`, `chip` and `divider`), `command`, `before`, `after`, `schedule` and `timed`. See [Project](project.md), [Workflows](workflows.md), [Views](views.md), [Automations](automations.md) and [Planning](planning.md).
 - `f`: field kinds (`text`, `number`, `select`, `date`, `list`, `user`, `item`, `computed`) and presets (`assignee`, `due`, `estimate`). See [Fields](fields.md).
 
 Anywhere:

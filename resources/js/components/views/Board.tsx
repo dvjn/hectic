@@ -3,6 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { attribute, Shown } from '@/components/attributes';
+import { CardBody } from '@/components/CardBody';
 import { Icon, IconColumn, Named } from '@/components/Icon';
 import { statusIcon, statusLabel, typeIcon, typeLabel } from '@/components/schema';
 
@@ -13,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { WorkItemPreview } from '@/components/WorkItemLink';
 
-import type { Schema, WorkItem } from '@/types';
+import type { CardLine, Schema, WorkItem } from '@/types';
 
 import {
     type Drop,
@@ -23,8 +25,6 @@ import {
     type Board,
     type Create,
     holds,
-    attribute,
-    Shown,
     endDrag,
     justDragged,
     AddButton,
@@ -50,6 +50,8 @@ export function BoardView({
     items,
     board,
     show,
+    card,
+    previews,
     base,
     waysInto,
     onDrop,
@@ -60,6 +62,10 @@ export function BoardView({
     items: WorkItem[];
     board: Board;
     show: string[] | null;
+    // What the config says a card shows; empty for the key, type, title and `show`.
+    card: CardLine[];
+    // Whether hovering a card previews its work item.
+    previews: boolean;
     base: string;
     waysInto: (item: WorkItem, statuses: string[]) => Way[];
     onDrop: (item: WorkItem, plan: Plan) => void;
@@ -284,16 +290,12 @@ export function BoardView({
                                     {cards.map((workItemId) => {
                                         const t = byId.get(workItemId);
                                         if (!t) return null;
+                                        const link = <Link href={`${base}/items/${t.key}`} />;
                                         return (
                                             <WorkItemNavItem
                                                 key={t.id}
                                                 value={String(t.id)}
-                                                render={
-                                                    <WorkItemPreview
-                                                        item={t}
-                                                        render={<Link href={`${base}/items/${t.key}`} />}
-                                                    />
-                                                }
+                                                render={previews ? <WorkItemPreview item={t} render={link} /> : link}
                                                 draggable={canEdit}
                                                 onClick={(e) => justDragged() && e.preventDefault()}
                                                 onKeyDown={(e) => pick.keyDown(e, t, id)}
@@ -311,24 +313,39 @@ export function BoardView({
                                                 data-moving={pick.held?.item.id === t.id ? '' : undefined}
                                                 className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line px-4 py-2.5 text-left hover:bg-soft data-moving:bg-accent-soft ${landingLine(overCell === id ? landed : null, t.id)} ${focusRing}`}
                                             >
-                                                <span className="text-meta text-mute">
-                                                    {t.key}
-                                                    {' · '}
-                                                    <Named icon={typeIcon(schema, t.type)}>
-                                                        {typeLabel(schema, t.type)}
-                                                    </Named>
-                                                </span>
-                                                <span className="leading-snug">{t.title}</span>
-                                                {show && show.length > 0 && (
-                                                    <span className="flex flex-wrap gap-x-3 text-meta text-mute">
-                                                        {show
-                                                            .filter((name) => attribute(schema, t, name))
-                                                            .map((name) => (
-                                                                <span key={name}>
-                                                                    <Shown schema={schema} item={t} name={name} />
-                                                                </span>
-                                                            ))}
-                                                    </span>
+                                                {card.length ? (
+                                                    <CardBody
+                                                        schema={schema}
+                                                        item={t}
+                                                        card={card}
+                                                        says={[...(board.columns[j].says ?? []), ...(lane.says ?? [])]}
+                                                    />
+                                                ) : (
+                                                    <>
+                                                        <span className="text-meta text-mute">
+                                                            {t.key}
+                                                            {' · '}
+                                                            <Named icon={typeIcon(schema, t.type)}>
+                                                                {typeLabel(schema, t.type)}
+                                                            </Named>
+                                                        </span>
+                                                        <span className="leading-snug wrap-anywhere">{t.title}</span>
+                                                        {show && show.length > 0 && (
+                                                            <span className="flex flex-wrap gap-x-3 text-meta text-mute">
+                                                                {show
+                                                                    .filter((name) => attribute(schema, t, name))
+                                                                    .map((name) => (
+                                                                        <span key={name}>
+                                                                            <Shown
+                                                                                schema={schema}
+                                                                                item={t}
+                                                                                name={name}
+                                                                            />
+                                                                        </span>
+                                                                    ))}
+                                                            </span>
+                                                        )}
+                                                    </>
                                                 )}
                                             </WorkItemNavItem>
                                         );

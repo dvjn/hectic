@@ -99,6 +99,19 @@ export interface WorkItem {
     statusChangedAt: string;
 }
 
+/** An attribute or field on a card, as text or a chip. */
+export interface CardEntry {
+    name: string;
+    chip?: boolean;
+    icon?: string;
+    label?: boolean;
+    lines?: number;
+    right?: boolean;
+}
+
+/** A line of a card: its entries side by side, or a divider with none. A config without a card has no lines. */
+export type CardLine = CardEntry[];
+
 export interface ViewLink {
     name: string;
     label: string;

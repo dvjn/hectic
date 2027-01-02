@@ -83,6 +83,13 @@ func Show(r *web.Request) *web.Response {
 	props := inertia.Props{}
 	props["schema"] = scope.Schema(p)
 	viewProps := map[string]any{"name": view.Name, "label": view.Label, "layout": view.Layout, "show": view.Show, "new": view.New}
+	props["card"] = p.Card
+	if view.Layout == engine.BoardLayout {
+		card := p.CardOf(view)
+		viewProps["card"] = card
+		// The project's card on hover would say what it says on the board.
+		viewProps["previews"] = card == nil || view.Card != nil
+	}
 	if days != nil {
 		viewProps["starts"] = view.Starts
 		viewProps["ends"] = view.Ends
@@ -278,7 +285,7 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	if pg.rows, err = scope.WorkItems(r, s.Project, p, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
+	if err := s.AddComputed(r, slices.Concat(view.Show, p.CardOf(view).Names()), sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -315,7 +322,7 @@ func loadCalendar(r *web.Request, s *scope.Project, view *engine.View, query eng
 	if pg.rows, err = scope.WorkItems(r, s.Project, s.Config.Project, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
+	if err := s.AddComputed(r, view.Show, sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -405,32 +412,6 @@ type cell struct {
 	Count     int     `json:"count"`
 }
 
-// addComputed puts the computed fields among show in the items' rows.
-func addComputed(r *web.Request, s *scope.Project, show []string, items []models.WorkItem, rows []map[string]any) error {
-	var computed []string
-	for _, name := range show {
-		if f := s.Config.Project.Field(name); f != nil && f.Kind == engine.Computed {
-			computed = append(computed, name)
-		}
-	}
-	if len(computed) == 0 {
-		return nil
-	}
-	values, err := actions.ComputedFields(r, s.Project, items, models.CurrentUser(r), computed...)
-	if err != nil {
-		return err
-	}
-	for i := range items {
-		fields := rows[i]["fields"].(map[string]any)
-		for name, c := range values[i] {
-			if c.Err == nil {
-				fields[name] = scope.ComputedValue(c.Value)
-			}
-		}
-	}
-	return nil
-}
-
 // A group is one column, swimlane or section: which work items it holds, the
 // statuses a drop can move a work item into, and the attributes and fields a
 // drop sets.
@@ -439,6 +420,9 @@ type group struct {
 	Icon     engine.Icon    `json:"icon,omitzero"`
 	Statuses []string       `json:"statuses,omitempty"`
 	Drop     map[string]any `json:"drop"`
+	// Says are the attributes and fields its heading gives the value of, which
+	// its cards leave out.
+	Says []string `json:"says,omitempty"`
 	// WorkItem is the work item the group stands for, when grouped by parent or a
 	// work item field, for its heading.
 	WorkItem map[string]any `json:"item,omitempty"`
@@ -513,6 +497,14 @@ func buildBoard(r *web.Request, s *scope.Project, view *engine.View, query engin
 			return nil, nil, err
 		}
 	}
+	if p := s.Config.Project; p.CardOf(view) != nil {
+		for i := range columns {
+			columns[i].Says = says(p, view.Columns, i)
+		}
+		for i := range lanes {
+			lanes[i].Says = says(p, view.Swimlanes, i)
+		}
+	}
 
 	cells := make([][][]int64, len(lanes))
 	for i := range lanes {
@@ -545,6 +537,30 @@ func buildBoard(r *web.Request, s *scope.Project, view *engine.View, query engin
 		lanes, cells = l, c
 	}
 	return map[string]any{"columns": columns, "lanes": lanes, "swimlanes": view.Swimlanes != nil}, cells, nil
+}
+
+// says are the attributes and fields a grouping's i-th group holds one value
+// of. Those a work item holds several of aren't among them: it may have others.
+func says(p *engine.Project, g *engine.Grouping, i int) []string {
+	single := func(name string) bool {
+		f := p.Field(name)
+		return name != "tags" && (f == nil || !f.Multiple && f.Kind != engine.List)
+	}
+	var out []string
+	switch {
+	case g == nil:
+	case g.By != "":
+		if single(g.By) {
+			out = append(out, g.By)
+		}
+	default:
+		for _, c := range g.Columns[i].Where {
+			if c.Op == "in" && len(c.Values) == 1 && single(c.Key) {
+				out = append(out, c.Key)
+			}
+		}
+	}
+	return out
 }
 
 func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Query, g *engine.Grouping, items []models.WorkItem, user *models.User) ([]group, error) {
@@ -695,7 +711,7 @@ func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64,
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := addComputed(r, s, g.Show, found, list); err != nil {
+		if err := s.AddComputed(r, g.Show, found, list); err != nil {
 			return nil, nil, err
 		}
 		for i, t := range found {

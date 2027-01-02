@@ -14,9 +14,12 @@ func TestALinkPreviewsItsWorkItem(t *testing.T) {
 	b.client.ActingAs(b.user).Get(page).AssertOK().AssertPropMissing("preview")
 
 	b.client.ActingAs(b.user).Get(page+"?preview="+item.Key()).ReloadOnly("preview").
-		AssertProp("preview", map[string]any{
-			"key": item.Key(), "title": "Cart", "type": "Story", "typeIcon": "", "status": "To Do", "statusIcon": "", "description": "",
-		}).
+		AssertProp("preview.key", item.Key()).
+		AssertProp("preview.title", "Cart").
+		AssertProp("preview.type", "story").
+		AssertProp("preview.status", "todo").
+		AssertProp("preview.description", nil).
+		AssertProp("preview.fields", map[string]any{}).
 		AssertPropMissing("items")
 
 	long := "Keeps what's in it.\n\n- for **30** days\n" + strings.Repeat("é", 400)

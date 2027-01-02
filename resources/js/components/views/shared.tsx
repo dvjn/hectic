@@ -3,9 +3,10 @@ import { Link, router } from '@inertiajs/react';
 import { announce, keepFocus } from '@ui-sdk/core';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { isDated, refsOf, showValue } from '@/components/FieldInput';
+import { attribute, labelOf, Shown } from '@/components/attributes';
+import { isDated, refsOf } from '@/components/FieldInput';
 import { IconColumn, Named } from '@/components/Icon';
-import { fieldIcon, statusIcon, statusLabel, typeIcon, typeLabel } from '@/components/schema';
+import { fieldIcon, typeIcon } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
 import { WorkItemLink } from '@/components/WorkItemLink';
@@ -33,6 +34,8 @@ export interface Group {
     icon?: string;
     statuses?: string[] | null;
     drop: Drop | null;
+    // The attributes and fields its heading gives the value of, which a config's card leaves out.
+    says?: string[];
     user?: UserRef;
 }
 
@@ -291,57 +294,6 @@ export function detail(schema: Schema, item: WorkItem, name: string): string {
     return v && field && isDated(field, item.fields[name]) ? `${field.label} ${v}` : v;
 }
 
-export function attribute(schema: Schema, item: WorkItem, name: string): string {
-    switch (name) {
-        case 'key':
-            return item.key;
-        case 'title':
-            return item.title;
-        case 'type':
-            return typeLabel(schema, item.type);
-        case 'status':
-            return statusLabel(schema, item.type, item.status);
-        case 'tags':
-            return item.tags.map((t) => `#${t}`).join(' ');
-        case 'parent':
-            return item.parent?.key ?? '';
-        case 'description':
-            return item.description ?? '';
-        case 'created_at':
-        case 'updated_at':
-        case 'status_changed_at': {
-            const at = {
-                created_at: item.createdAt,
-                updated_at: item.updatedAt,
-                status_changed_at: item.statusChangedAt,
-            }[name];
-            return new Date(at).toLocaleDateString();
-        }
-    }
-    const f = schema.fields.find((x) => x.name === name);
-    return showValue(f, item.fields[name]);
-}
-
-/** An attribute as text, or as `text`, with its value's icon when it's a status or an option that has one. */
-export function Shown({
-    schema,
-    item,
-    name,
-    text = attribute(schema, item, name),
-}: {
-    schema: Schema;
-    item: WorkItem;
-    name: string;
-    text?: string;
-}) {
-    const field = schema.fields.find((f) => f.name === name);
-    const icon =
-        name === 'status'
-            ? statusIcon(schema, item.type, item.status)
-            : field?.options.find((o) => o.name === item.fields[name])?.icon;
-    return <Named icon={icon}>{text}</Named>;
-}
-
 /** Whether a list keeps a column for its work items' type icons: one of them has one. */
 export const leads = (schema: Schema, items: WorkItem[]) => items.some((t) => typeIcon(schema, t.type));
 
@@ -413,12 +365,6 @@ export function Details({ schema, item, columns }: { schema: Schema; item: WorkI
 /** A column's name, with its icon. */
 export function ColumnName({ schema, name }: { schema: Schema; name: string }) {
     return <Named icon={fieldIcon(schema, name)}>{labelOf(schema, name)}</Named>;
-}
-
-function labelOf(schema: Schema, name: string): string {
-    const f = schema.fields.find((x) => x.name === name);
-    if (f) return f.label;
-    return name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
 // A row opens its work item on a click anywhere; its title is also a link, for a
