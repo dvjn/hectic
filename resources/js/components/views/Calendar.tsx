@@ -686,5 +686,9 @@ function NoDate({
 
 // An end before its start is a mistake in the dates, so it is marked.
 function Backwards() {
-    return <TriangleAlert size={14} aria-hidden="true" className="ml-auto flex-none text-danger" />;
+    return (
+        <span title="Ends before it starts" className="ml-auto flex-none text-danger">
+            <TriangleAlert size={14} aria-hidden="true" />
+        </span>
+    );
 }
