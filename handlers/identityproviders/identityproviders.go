@@ -28,7 +28,11 @@ type Provider struct {
 	Enabled      bool                 `json:"enabled"`
 }
 
+// Rules are for a provider that's on: turning it off saves nothing else.
 func (f *Provider) Rules() validation.Rules {
+	if !f.Enabled {
+		return validation.For(f)
+	}
 	return validation.For(f,
 		rule.Field(&f.Issuer, rule.Required, rule.URL, rule.Max(255)),
 		rule.Field(&f.ClientID, rule.Required, rule.Max(255)),
@@ -68,9 +72,9 @@ func Edit(r *web.Request) *web.Response {
 	})
 }
 
-// Update sets the workspace's single sign-on provider, switched on or off. A
-// blank secret keeps the one saved before; switched off, the provider keeps
-// its settings but signs no one in.
+// Update sets the workspace's single sign-on provider. A blank secret keeps
+// the one saved before. Switched off, the provider keeps its settings but
+// signs no one in.
 func Update(r *web.Request) *web.Response {
 	workspace, err := manage(r)
 	if err != nil {
@@ -80,6 +84,13 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if !form.Enabled {
+		_, err := db.Table("identity_providers").WhereEq("workspace_id", workspace.ID).Update(r, db.Values{"enabled": false})
+		if err != nil {
+			return web.Fail(err)
+		}
+		return web.Back()
+	}
 	existing, err := model.Query[models.IdentityProvider]().WhereEq("workspace_id", workspace.ID).First(r)
 	if errors.Is(err, sql.ErrNoRows) {
 		if form.ClientSecret == "" {
@@ -87,7 +98,7 @@ func Update(r *web.Request) *web.Response {
 		}
 		err = model.Create(r, &models.IdentityProvider{
 			WorkspaceID: workspace.ID, Issuer: form.Issuer, ClientID: form.ClientID,
-			ClientSecret: crypt.NewEncrypted(form.ClientSecret), JoinRole: form.JoinRole, RequireSSO: form.RequireSSO, Enabled: form.Enabled,
+			ClientSecret: crypt.NewEncrypted(form.ClientSecret), JoinRole: form.JoinRole, RequireSSO: form.RequireSSO, Enabled: true,
 		})
 		if err != nil {
 			return web.Fail(err)
@@ -97,22 +108,11 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	values := db.Values{"issuer": form.Issuer, "client_id": form.ClientID, "join_role": form.JoinRole, "require_sso": form.RequireSSO, "enabled": form.Enabled}
+	values := db.Values{"issuer": form.Issuer, "client_id": form.ClientID, "join_role": form.JoinRole, "require_sso": form.RequireSSO, "enabled": true}
 	if form.ClientSecret != "" {
 		values["client_secret"] = form.ClientSecret
 	}
 	if err := model.Update(r, &existing, values); err != nil {
-		return web.Fail(err)
-	}
-	return web.Back()
-}
-
-func Destroy(r *web.Request) *web.Response {
-	workspace, err := manage(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if _, err := db.Table("identity_providers").WhereEq("workspace_id", workspace.ID).Delete(r); err != nil {
 		return web.Fail(err)
 	}
 	return web.Back()

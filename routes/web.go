@@ -114,7 +114,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/w/{workspace}/settings/members/{user}", workspacemembers.Destroy)
 		route.Get("/w/{workspace}/settings/sso", identityproviders.Edit)
 		route.Put("/w/{workspace}/settings/sso", identityproviders.Update)
-		route.Delete("/w/{workspace}/settings/sso", identityproviders.Destroy)
 		route.Post("/w/{workspace}/settings/domains", domainclaims.Store)
 		route.Post("/w/{workspace}/settings/domains/{claim}/verify", domainclaims.Verify).
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("domain-verify"))
