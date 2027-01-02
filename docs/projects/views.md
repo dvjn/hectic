@@ -42,6 +42,7 @@ home = "board",
 | `sections` | name or list | none | `list` and `backlog` only. Splits the rows into sections, given like `columns`. See [Sections](#sections). |
 | `new` | list of types | every type | The types the view creates, the first by default. See [Creating Work Items](#creating-work-items). |
 | `filters` | list of names | every filter | The quick filters the view offers, in this order; `{}` for none. See [Quick Filters](#quick-filters). |
+| `filter_by` | list of names | every field | The fields the filter bar narrows by, and with `more`, those in its menu. See [Choosing the Fields](#choosing-the-fields). |
 
 ## Creating Work Items
 
@@ -196,7 +197,7 @@ mine = h.view {
 
 ## The Filter Bar
 
-Above its work items, every view has a bar that narrows it further: by text in the title or key, by its fields, and by [quick filters](#quick-filters). The first few fields are on the bar and the rest under More.
+Above its work items, every view has a bar that narrows it further: by text in the title or key, by its fields, and by [quick filters](#quick-filters). The view [chooses the fields](#choosing-the-fields).
 
 Within a field, a work item matches any of the values chosen; across fields, all of them. The bar is in the address, so a narrowed view can be linked to:
 
@@ -215,6 +216,23 @@ Within a field, a work item matches any of the values chosen; across fields, all
 - In a tag or item, a comma is written `\,` and a backslash `\\`. A tag named "none" is `\none`.
 - A value the project doesn't have, or that can't be read, is ignored.
 - A work item field offers every work item it can point to, whatever its `choices`, so past sprints can be found too.
+
+### Choosing the Fields
+
+```lua
+board = h.view {
+  label = "Board",
+  ...
+  filter_by = { "assignee", "sprint", more = { "due", "tags" } },
+},
+```
+
+- The names are on the bar, in this order, and those in `more` in its More menu. A field from the menu moves onto the bar once it's used.
+- Without `more`, there's no menu. `{}` leaves only the text and the quick filters.
+- What isn't listed isn't offered, and is ignored in an address.
+- It takes `status`, `type`, `tags`, `parent`, and the field kinds in the table above.
+
+A view without `filter_by` offers all of them: `status`, `type`, select and user fields, `tags`, `parent`, then work item, date, number and list fields. The first five are on the bar and the rest under More.
 
 ## Quick Filters
 

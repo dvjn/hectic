@@ -58,6 +58,8 @@ return h.project {
     board = h.view { label = "Board", layout = "board", columns = "status" },
     urgent = h.view { label = "Urgent", layout = "list", sort = { "title" }, filters = { "urgent" } },
     bare = h.view { label = "Bare", layout = "list", filters = {} },
+    chosen = h.view { label = "Chosen", layout = "list", sort = { "title" }, filter_by = { "owner", "status", more = { "points" } } },
+    text = h.view { label = "Text", layout = "list", filter_by = {} },
   },
   filters = {
     mine = h.filter { label = "Mine", where = { owner = q.me() } },
@@ -106,6 +108,22 @@ func TestTheFilterBarMatchesAnyOfAFieldsStatuses(t *testing.T) {
 		AssertProp("bar.fields", []any{"status", "type", "owner", "priority", "tags", "points"}).
 		AssertProp("bar.values", map[string]any{"status": []any{"todo", "doing"}}).
 		AssertProp("paging", map[string]any{"rows": 2, "total": 2})
+}
+
+func TestAViewChoosesTheFieldsItsFilterBarHas(t *testing.T) {
+	b := newBarred(t)
+	b.create(t, actions.NewWorkItem{Type: "story", Title: "Large", Fields: map[string]any{"points": 8}})
+	b.create(t, actions.NewWorkItem{Type: "bug", Title: "Small", Fields: map[string]any{"points": 1}})
+	views := b.base + "/views/"
+
+	b.client.ActingAs(b.user).Get(views+"list").AssertOK().AssertProp("bar.more", []any{"points"})
+	b.client.ActingAs(b.user).Get(views+"text").AssertOK().AssertProp("bar.fields", []any{}).AssertProp("bar.more", []any{})
+	b.client.ActingAs(b.user).Get(views+"chosen?points=5..").AssertOK().
+		AssertProp("bar.fields", []any{"owner", "status", "points"}).
+		AssertProp("bar.more", []any{"points"}).
+		AssertProp("items.0.title", "Large").AssertPropMissing("items.1")
+	// Type isn't among its fields.
+	b.client.ActingAs(b.user).Get(views+"chosen?type=bug").AssertOK().AssertProp("bar.values", map[string]any{}).AssertProp("items.1.title", "Small")
 }
 
 func TestTheFilterBarMatchesNoValueAndTheViewer(t *testing.T) {

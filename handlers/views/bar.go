@@ -19,10 +19,6 @@ import (
 	"app/models"
 )
 
-// reserved are the query params a view page reads for itself, so a field by
-// one of these names has no place in the filter bar.
-var reserved = []string{"rows", "after", "lane", "column", "section", "month", "q", "pick", "filters"}
-
 // A bar is what the filter bar narrows a view by: for each field it names,
 // the values any of which a work item matches, text its title or key
 // contains, and the view's quick filters that are on, all of which it
@@ -36,6 +32,8 @@ var reserved = []string{"rows", "after", "lane", "column", "section", "month", "
 // stands for no value, `\none` for a tag of that name, and `me` for the viewer.
 type bar struct {
 	fields []string
+	// more are those of the fields under the bar's menu.
+	more   []string
 	values map[string][]string
 	// matches are the values as a query compares with them.
 	matches map[string][]any
@@ -55,34 +53,6 @@ var days = map[string]engine.Range{
 	"before-today": {To: engine.Relative{Base: "today", Offset: -day}},
 	"today":        {From: engine.Relative{Base: "today"}, To: engine.Relative{Base: "today"}},
 	"next-7-days":  {From: engine.Relative{Base: "today"}, To: engine.Relative{Base: "today", Offset: 6 * day}},
-}
-
-// barFields are the fields the bar narrows by, those people reach for most
-// first: status, type when the project has several, its select and user fields,
-// tags, parent when a type has children, then its work item, date, number and
-// list fields.
-func barFields(p *engine.Project) []string {
-	out := []string{"status"}
-	if len(p.Types) > 1 {
-		out = append(out, "type")
-	}
-	add := func(kinds ...engine.FieldKind) {
-		for _, f := range p.Fields {
-			if slices.Contains(kinds, f.Kind) && !slices.Contains(reserved, f.Name) {
-				out = append(out, f.Name)
-			}
-		}
-	}
-	add(engine.Select, engine.UserKind)
-	out = append(out, "tags")
-	if slices.ContainsFunc(p.Types, func(t *engine.Type) bool { return len(t.Children) > 0 }) {
-		out = append(out, "parent")
-	}
-	add(engine.WorkItemKind)
-	add(engine.DateKind)
-	add(engine.Number)
-	add(engine.List)
-	return out
 }
 
 // kindOf is the kind of a field the bar narrows by: tags are a list and the
@@ -105,8 +75,9 @@ func kindOf(p *engine.Project, name string) engine.FieldKind {
 func barOf(r *web.Request, s *scope.Project, view *engine.View) (bar, error) {
 	p := s.Config.Project
 	q := r.URL.Query()
+	by := p.FilterByOf(view)
 	b := bar{
-		fields: barFields(p), values: map[string][]string{}, matches: map[string][]any{},
+		fields: slices.Concat(by.Main, by.More), more: by.More, values: map[string][]string{}, matches: map[string][]any{},
 		text: strings.TrimSpace(q.Get("q")), filters: p.FiltersOf(view), on: []string{},
 	}
 	for name := range strings.SplitSeq(q.Get("filters"), ",") {
@@ -283,7 +254,7 @@ func (b bar) props(s *scope.Project) *inertia.Prop {
 			filters = append(filters, map[string]string{"name": f.Name, "label": f.Label})
 		}
 		return map[string]any{
-			"fields": b.fields, "values": b.values, "q": b.text, "people": people, "items": items,
+			"fields": b.fields, "more": slices.Concat([]string{}, b.more), "values": b.values, "q": b.text, "people": people, "items": items,
 			"filters": filters, "on": b.on,
 		}, nil
 	})

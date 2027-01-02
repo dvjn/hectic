@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -84,6 +85,9 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			}
 		}
 	}
+	if v := o.get("filter_by"); v != nil {
+		view.FilterBy = d.filterBy(p, o.at("filter_by"), o.line, v)
+	}
 	if g := o.get("sections"); g != nil {
 		switch view.Layout {
 		case BoardLayout:
@@ -96,6 +100,54 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 	}
 	o.done()
 	return view
+}
+
+// filterBy reads the fields a view's filter bar narrows by: names, and in
+// `more` those its menu holds.
+func (d *decoder) filterBy(p *Project, path string, line int, v any) *FilterBy {
+	if name, ok := v.(string); ok {
+		v = []any{name}
+	}
+	o := d.entry(path, line, v, `names, such as { "assignee", more = { "due" } }`)
+	if o == nil {
+		return nil
+	}
+	can := p.Filterable()
+	seen := map[string]bool{}
+	read := func(path string, v any) []string {
+		out := []string{}
+		for i, name := range d.nameList(line, path, v) {
+			at := index(path, i)
+			switch f := p.Field(name); {
+			case seen[name]:
+				d.addf(line, at, "%q is listed twice", name)
+			case slices.Contains(can, name):
+				seen[name] = true
+				out = append(out, name)
+			case name == "type":
+				d.addf(line, at, "the project has one type, so there's nothing to filter by")
+			case name == "parent":
+				d.addf(line, at, "no type has children, so there's nothing to filter by")
+			case f == nil:
+				d.addf(line, at, "no field named %q: use status, type, tags, parent or a field", name)
+			case slices.Contains(reserved, name):
+				d.addf(line, at, "can't filter by a field named %q: the page's address uses the name", name)
+			default:
+				d.addf(line, at, "can't filter by %s, a %s field", name, f.Kind)
+			}
+		}
+		return out
+	}
+	var main []any
+	for i := 1; o.has(strconv.Itoa(i)); i++ {
+		main = append(main, o.get(strconv.Itoa(i)))
+	}
+	by := &FilterBy{Main: read(path, main)}
+	if more := o.get("more"); more != nil {
+		by.More = read(o.at("more"), more)
+	}
+	o.done()
+	return by
 }
 
 // timestamps are the attributes a calendar can place work items by.
