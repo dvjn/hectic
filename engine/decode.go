@@ -80,6 +80,9 @@ type decoder struct {
 	// later are checks that need the whole project decoded first, such as
 	// queries naming statuses from fields declared before the workflows.
 	later []func()
+	// stored is a config saved earlier, which loads even when it says something a
+	// save now refuses: that part is left out.
+	stored bool
 }
 
 func (d *decoder) addf(line int, path, format string, args ...any) {
@@ -365,8 +368,8 @@ func (o *obj) list(key string, required bool) []any {
 	return list
 }
 
-func decodeProject(v any) (*Project, []Problem) {
-	d := &decoder{}
+func decodeProject(v any, stored bool) (*Project, []Problem) {
+	d := &decoder{stored: stored}
 	p := d.project(v)
 	sortProblems(d.problems)
 	return p, d.problems
@@ -425,6 +428,9 @@ func (d *decoder) project(v any) *Project {
 			p.Views = append(p.Views, view)
 		}
 	})
+	if len(p.Views) == 0 {
+		p.Views = builtInViews()
+	}
 	if p.Home = o.str("home", false); p.Home != "" && p.View(p.Home) == nil {
 		o.errf("home", "no view named %q", p.Home)
 	}

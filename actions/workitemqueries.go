@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -42,7 +43,13 @@ func FindWorkItemsBy(ctx context.Context, project *models.Project, q engine.Quer
 	for _, key := range opts.Sort {
 		desc := strings.HasPrefix(key, "-")
 		key = strings.TrimPrefix(key, "-")
-		expr, args, err := sortExpr(cfg.Project, key)
+		var expr string
+		var args []any
+		if f := cfg.Project.Field(key); f != nil && f.Kind == engine.Computed {
+			expr, args, err = computedSortExpr(ctx, project, q, key, viewer)
+		} else {
+			expr, args, err = sortExpr(cfg.Project, q, key)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -194,19 +201,34 @@ func SearchHeldTexts(ctx context.Context, project *models.Project, key, text str
 		slices.Concat(col.args, col.args, []any{project.ID, containing(text), limit})...)
 }
 
-// sortExpr is what a sort key orders by: select options in their declared
-// order, everything else by its value.
-func sortExpr(p *engine.Project, key string) (string, []any, error) {
-	if key == "key" {
-		return "prefix || lpad(number::text, 12, '0')", nil, nil
-	}
-	if f := p.Field(key); f != nil && f.Kind == engine.Select {
-		names := make([]string, len(f.Options))
-		for i, o := range f.Options {
-			names[i] = o.Name
+// keyOrder puts work items in the order of their keys, APP-9 before APP-10.
+const keyOrder = "prefix || lpad(number::text, 12, '0')"
+
+// sortExpr is what a sort key orders by: statuses in the order of the workflows
+// of q's types, types and select options in the config's, people by name, work
+// items by key, everything else by its value.
+func sortExpr(p *engine.Project, q engine.Query, key string) (string, []any, error) {
+	switch key {
+	case "key":
+		return keyOrder, nil, nil
+	case "status":
+		names := []string{}
+		for _, w := range p.WorkflowsOf(q) {
+			for _, s := range w.Statuses {
+				names = append(names, s.Name)
+			}
 		}
-		list, _ := json.Marshal(names)
-		return "array_position(array(select jsonb_array_elements_text(?::jsonb)), fields->>?)", []any{string(list), key}, nil
+		expr, args := placeAmong(names, "status")
+		return expr, args, nil
+	case "type":
+		names := make([]string, len(p.Types))
+		for i, t := range p.Types {
+			names[i] = t.Name
+		}
+		expr, args := placeAmong(names, "type")
+		return expr, args, nil
+	case "parent":
+		return linkedKey("parent_id"), nil, nil
 	}
 	col, err := columnFor(p, key)
 	if err != nil {
@@ -215,7 +237,111 @@ func sortExpr(p *engine.Project, key string) (string, []any, error) {
 	if col.multi {
 		return "", nil, fmt.Errorf("%s: lists can't be sorted", key)
 	}
-	return col.expr, col.args, nil
+	f := p.Field(key)
+	if f == nil {
+		return col.expr, col.args, nil
+	}
+	// A field that was of another kind may still hold a value of it, which a cast
+	// would fail on.
+	const id = "case jsonb_typeof(fields->?) when 'number' then (fields->>?)::bigint end"
+	switch f.Kind {
+	case engine.Select:
+		names := make([]string, len(f.Options))
+		for i, o := range f.Options {
+			names[i] = o.Name
+		}
+		expr, args := placeAmong(names, "fields->>?", key)
+		return expr, args, nil
+	case engine.UserKind:
+		return "(select array[name, handle] from users where users.id = " + id + ")", []any{key, key}, nil
+	case engine.WorkItemKind:
+		return linkedKey(id), []any{key, key}, nil
+	}
+	return "fields->?", []any{key}, nil
+}
+
+// placeAmong is the place of expr among names, null when it's none of them.
+func placeAmong(names []string, expr string, args ...any) (string, []any) {
+	list, _ := json.Marshal(names)
+	return "array_position(array(select jsonb_array_elements_text(?::jsonb)), " + expr + ")", append([]any{string(list)}, args...)
+}
+
+// linkedKey is the key, to sort by, of the work item whose id is id. The inner
+// query keeps its columns apart from the ones id names.
+func linkedKey(id string) string {
+	return "(select linked.sorts from (select id as linked_id, " + keyOrder + " as sorts from work_items) linked where linked_id = " + id + ")"
+}
+
+// computedSortExpr is what a computed field orders by: its value for each of
+// the work items q finds, calculated first. One without a value, or whose
+// function fails, has none to sort by.
+func computedSortExpr(ctx context.Context, project *models.Project, q engine.Query, name string, viewer *models.User) (string, []any, error) {
+	items, err := FindWorkItems(ctx, project, q, viewer)
+	if err != nil {
+		return "", nil, err
+	}
+	values, err := ComputedFields(ctx, project, items, viewer, name)
+	if err != nil {
+		return "", nil, err
+	}
+	type held struct {
+		id int64
+		by computedOrder
+	}
+	var all []held
+	for i, item := range items {
+		if c := values[i][name]; c.Err == nil {
+			if by, ok := orderOf(c.Value); ok {
+				all = append(all, held{item.ID, by})
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b held) int { return a.by.compare(b.by) })
+	places := make(map[int64]int, len(all))
+	place := 0
+	for i, h := range all {
+		if i > 0 && h.by != all[i-1].by {
+			place++
+		}
+		places[h.id] = place
+	}
+	list, _ := json.Marshal(places)
+	return "(?::jsonb->>id::text)::int", []any{string(list)}, nil
+}
+
+// computedOrder is where a computed value goes among others: by its kind, in
+// case a function returns several, then by its number or its text.
+type computedOrder struct {
+	kind   string
+	number float64
+	text   string
+}
+
+func (a computedOrder) compare(b computedOrder) int {
+	return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.number, b.number), cmp.Compare(a.text, b.text))
+}
+
+func orderOf(v any) (computedOrder, bool) {
+	o := computedOrder{kind: fmt.Sprintf("%T", v)}
+	switch x := v.(type) {
+	case string:
+		o.text = strings.ToLower(x)
+	case float64:
+		o.number = x
+	case bool:
+		if x {
+			o.number = 1
+		}
+	case date.Date:
+		o.text = x.String()
+	case time.Time:
+		o.number = float64(x.UnixMicro())
+	case time.Duration:
+		o.number = float64(x)
+	default:
+		return o, false
+	}
+	return o, true
 }
 
 func CountWorkItems(ctx context.Context, project *models.Project, q engine.Query, viewer *models.User) (int, error) {

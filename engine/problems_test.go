@@ -76,8 +76,8 @@ func TestProjectProblems(t *testing.T) {
 			wants: []want{{projectLine, "workflows", "is required"}},
 		},
 		"home": {
-			src:   config(`  home = "board",`),
-			wants: []want{{projectLine, "home", `no view named "board"`}},
+			src:   config(`  home = "plan",`),
+			wants: []want{{projectLine, "home", `no view named "plan"`}},
 		},
 	}
 	for name, tt := range tests {
@@ -437,6 +437,8 @@ func TestViewProblems(t *testing.T) {
     area = f.select { label = "Area", options = { { "api", label = "API" } } },
     notes = f.text { label = "Notes" },
     owner = f.user { label = "Owner" },
+    helpers = f.user { label = "Helpers", multiple = true },
+    labels = f.list { label = "Labels" },
     age = f.computed { label = "Age", value = function() return 1 end },
     starts_on = f.date { label = "Starts On" },
     ends_on = f.date { label = "Ends On" },
@@ -554,6 +556,15 @@ func TestViewProblems(t *testing.T) {
 			`v = h.view { label = "V", layout = "list", show = { "estimate" } },`,
 			[]want{{"v = h.view", "views.v.show", `no attribute or field named "estimate"`}},
 		},
+		"sort by what holds several values": {
+			`v = h.view { label = "V", layout = "list", sort = { "tags", "-helpers", "labels", "description", "status", "parent", "age" } },`,
+			[]want{
+				{"v = h.view", "views.v.sort", "can't sort by tags: it holds several values"},
+				{"v = h.view", "views.v.sort", "can't sort by helpers: it holds several values"},
+				{"v = h.view", "views.v.sort", "can't sort by labels: it holds several values"},
+				{"v = h.view", "views.v.sort", "can't sort by description"},
+			},
+		},
 		"sort unknown": {
 			`v = h.view { label = "V", layout = "list", sort = { "-due" } },`,
 			[]want{{"v = h.view", "views.v.sort", `no attribute or field named "due"`}},
@@ -577,6 +588,13 @@ func TestViewProblems(t *testing.T) {
 		"drop status": {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { status = "gone" } } } },`,
 			[]want{{"v = h.view", "views.v.columns[1].drop.status", "comes from the column's where"}},
+		},
+		"drop tags and parent": {
+			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { tags = { 1 }, parent = 2 } } } },`,
+			[]want{
+				{"v = h.view", "views.v.columns[1].drop.parent", "must be a work item's key"},
+				{"v = h.view", "views.v.columns[1].drop.tags", "must be a list of tags"},
+			},
 		},
 		"drop field": {
 			`v = h.view { label = "V", layout = "board", columns = { { label = "A", where = { status = "todo" }, drop = { fields = { age = 1, lane = 2 } } } } },`,

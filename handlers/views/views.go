@@ -246,13 +246,10 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	if view.Ordered() {
 		items, err = actions.FindWorkItemsInOrder(r, s.Project, query, user, view.Name)
 	} else {
-		items, err = actions.FindWorkItems(r, s.Project, query, user)
+		items, err = actions.FindWorkItemsBy(r, s.Project, query, user, engine.FindOptions{Sort: view.Sort})
 	}
 	if err != nil {
 		return nil, err
-	}
-	if view.Layout == engine.ListLayout {
-		sortWorkItems(p, items, view.Sort)
 	}
 
 	pg := &page{}
@@ -281,7 +278,7 @@ func loadPage(r *web.Request, s *scope.Project, view *engine.View, query engine.
 	if pg.rows, err = scope.WorkItems(r, s.Project, p, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -318,7 +315,7 @@ func loadCalendar(r *web.Request, s *scope.Project, view *engine.View, query eng
 	if pg.rows, err = scope.WorkItems(r, s.Project, s.Config.Project, sent); err != nil {
 		return nil, err
 	}
-	if err := addComputed(r, s, view, sent, pg.rows); err != nil {
+	if err := addComputed(r, s, view.Show, sent, pg.rows); err != nil {
 		return nil, err
 	}
 	return pg, nil
@@ -408,9 +405,10 @@ type cell struct {
 	Count     int     `json:"count"`
 }
 
-func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []models.WorkItem, rows []map[string]any) error {
+// addComputed puts the computed fields among show in the items' rows.
+func addComputed(r *web.Request, s *scope.Project, show []string, items []models.WorkItem, rows []map[string]any) error {
 	var computed []string
-	for _, name := range view.Show {
+	for _, name := range show {
 		if f := s.Config.Project.Field(name); f != nil && f.Kind == engine.Computed {
 			computed = append(computed, name)
 		}
@@ -418,15 +416,15 @@ func addComputed(r *web.Request, s *scope.Project, view *engine.View, items []mo
 	if len(computed) == 0 {
 		return nil
 	}
+	values, err := actions.ComputedFields(r, s.Project, items, models.CurrentUser(r), computed...)
+	if err != nil {
+		return err
+	}
 	for i := range items {
-		values, err := actions.ComputedFields(r, s.Project, &items[i], models.CurrentUser(r))
-		if err != nil {
-			return err
-		}
 		fields := rows[i]["fields"].(map[string]any)
-		for _, name := range computed {
-			if c, ok := values[name]; ok && c.Err == nil {
-				fields[name] = c.Value
+		for name, c := range values[i] {
+			if c.Err == nil {
+				fields[name] = scope.ComputedValue(c.Value)
 			}
 		}
 	}
@@ -560,7 +558,7 @@ func groups(r *web.Request, s *scope.Project, view *engine.View, query engine.Qu
 	case "status":
 		var out []group
 		seen := map[string]bool{}
-		for _, w := range orderedWorkflows(p, view) {
+		for _, w := range p.WorkflowsOf(view.Query) {
 			for _, st := range w.Statuses {
 				if seen[st.Name] {
 					continue
@@ -696,6 +694,9 @@ func targets(r *web.Request, s *scope.Project, g *engine.Grouping, held []int64,
 		if err != nil {
 			return nil, nil, err
 		}
+		if err := addComputed(r, s, g.Show, found, list); err != nil {
+			return nil, nil, err
+		}
 		for i, t := range found {
 			rows[t.ID] = list[i]
 		}
@@ -770,7 +771,11 @@ func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engin
 	}
 	out := make([]group, len(cols))
 	for i, c := range cols {
-		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: dropProps(c.Drop), match: func(t *models.WorkItem) bool {
+		drop, err := dropProps(r, s, c.Drop)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = group{Label: c.Label, Statuses: c.Statuses, Drop: drop, match: func(t *models.WorkItem) bool {
 			at, ok := first[t.ID]
 			return ok && at == i
 		}}
@@ -778,11 +783,31 @@ func declared(r *web.Request, s *scope.Project, query engine.Query, cols []engin
 	return out, nil
 }
 
-func dropProps(d *engine.Drop) map[string]any {
+// dropProps are what a declared column's drop sets, as a change to a work item
+// sends it, and the parent, to show it by in the form of a work item started in
+// the column. A parent that isn't there is 0, which the change refuses.
+func dropProps(r *web.Request, s *scope.Project, d *engine.Drop) (map[string]any, error) {
 	if d == nil {
-		return nil
+		return nil, nil
 	}
 	out := map[string]any{}
+	if tags, ok := d.Attrs["tags"]; ok {
+		out["tags"] = tags
+	}
+	if parent, ok := d.Attrs["parent"]; ok {
+		out["parent_id"] = nil
+		if key, ok := parent.(string); ok {
+			found, err := actions.FindWorkItemsByKey(r, s.Project, []string{key})
+			if err != nil {
+				return nil, err
+			}
+			item := found[key]
+			out["parent_id"] = item.ID
+			if item.ID != 0 {
+				out["parent"] = map[string]any{"id": item.ID, "key": key, "title": item.Title, "type": item.Type}
+			}
+		}
+	}
 	if len(d.Fields) > 0 {
 		fields := map[string]any{}
 		for k, v := range d.Fields {
@@ -797,7 +822,7 @@ func dropProps(d *engine.Drop) map[string]any {
 		}
 		out["fields"] = fields
 	}
-	return out
+	return out, nil
 }
 
 func ids(stored any) []int64 {
@@ -822,79 +847,6 @@ func holds(stored any, id int64) bool {
 		return slices.ContainsFunc(x, func(v any) bool { return holds(v, id) })
 	}
 	return false
-}
-
-// orderedWorkflows are the workflows of the types the view's query names, or
-// every workflow, with the default first.
-func orderedWorkflows(p *engine.Project, view *engine.View) []*engine.Workflow {
-	ws := slices.Clone(p.Workflows)
-	for _, c := range view.Query {
-		if c.Key != "type" || c.Op != "in" {
-			continue
-		}
-		ws = slices.DeleteFunc(ws, func(w *engine.Workflow) bool {
-			return !slices.ContainsFunc(c.Values, func(t any) bool {
-				name, _ := t.(string)
-				f := p.WorkflowFor(name)
-				return f != nil && f.Name == w.Name
-			})
-		})
-	}
-	slices.SortStableFunc(ws, func(a, b *engine.Workflow) int {
-		return cmp.Compare(scope.B2i(b.Name == "default"), scope.B2i(a.Name == "default"))
-	})
-	return ws
-}
-
-// sortWorkItems orders a list view by its sort keys; "-" sorts descending.
-func sortWorkItems(p *engine.Project, items []models.WorkItem, keys []string) {
-	slices.SortStableFunc(items, func(a, b models.WorkItem) int {
-		for _, k := range keys {
-			desc := strings.HasPrefix(k, "-")
-			k = strings.TrimPrefix(k, "-")
-			c := compare(p, k, &a, &b)
-			if desc {
-				c = -c
-			}
-			if c != 0 {
-				return c
-			}
-		}
-		return 0
-	})
-}
-
-func compare(p *engine.Project, key string, a, b *models.WorkItem) int {
-	switch key {
-	case "key":
-		return cmp.Or(cmp.Compare(a.Prefix, b.Prefix), cmp.Compare(a.Number, b.Number))
-	case "title":
-		return cmp.Compare(a.Title, b.Title)
-	case "created_at":
-		return a.CreatedAt.Compare(b.CreatedAt)
-	case "updated_at":
-		return a.UpdatedAt.Compare(b.UpdatedAt)
-	case "status_changed_at":
-		return a.StatusChangedAt.Compare(b.StatusChangedAt)
-	}
-	f := p.Field(key)
-	if f == nil {
-		return 0
-	}
-	av, bv := a.Fields.V[key], b.Fields.V[key]
-	if av == nil || bv == nil {
-		return cmp.Compare(scope.B2i(av == nil), scope.B2i(bv == nil))
-	}
-	if f.Kind == engine.Select {
-		at := slices.IndexFunc(f.Options, func(o engine.Option) bool { return o.Name == av })
-		bt := slices.IndexFunc(f.Options, func(o engine.Option) bool { return o.Name == bv })
-		return cmp.Compare(at, bt)
-	}
-	if x, ok := av.(float64); ok {
-		y, _ := bv.(float64)
-		return cmp.Compare(x, y)
-	}
-	return cmp.Compare(fmt.Sprint(av), fmt.Sprint(bv))
 }
 
 // withoutDates is query narrowed to the work items with none of the

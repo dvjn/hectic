@@ -206,6 +206,8 @@ type Column struct {
 }
 
 type Drop struct {
+	// Attrs are the tags it sets, a []string, and the parent, a work item's key,
+	// or nil to take the work item out of its parent.
 	Attrs  map[string]any
 	Fields map[string]any
 }
@@ -321,6 +323,15 @@ func (p *Project) View(name string) *View {
 	return nil
 }
 
+// builtInViews are the views of a project that declares none: a board by status
+// and a list.
+func builtInViews() []*View {
+	return []*View{
+		{Name: "board", Label: "Board", Layout: BoardLayout, Columns: &Grouping{By: "status"}, Show: []string{"tags"}},
+		{Name: "list", Label: "List", Layout: ListLayout, Show: []string{"type", "status"}},
+	}
+}
+
 // Applies reports whether a work item of the type, in the status, has this field.
 // Elsewhere it never holds a value.
 func (f *Field) Applies(typ, status string) bool {
@@ -332,6 +343,29 @@ func (p *Project) WorkflowFor(typ string) *Workflow {
 		return p.Workflow(t.Workflow)
 	}
 	return nil
+}
+
+// WorkflowsOf are the workflows of the types a query names, or every workflow,
+// with the default first.
+func (p *Project) WorkflowsOf(q Query) []*Workflow {
+	ws := slices.Clone(p.Workflows)
+	for _, c := range q {
+		if c.Key != "type" || c.Op != "in" {
+			continue
+		}
+		ws = slices.DeleteFunc(ws, func(w *Workflow) bool {
+			return !slices.ContainsFunc(c.Values, func(t any) bool {
+				name, _ := t.(string)
+				f := p.WorkflowFor(name)
+				return f != nil && f.Name == w.Name
+			})
+		})
+	}
+	if i := slices.IndexFunc(ws, func(w *Workflow) bool { return w.Name == "default" }); i > 0 {
+		first := ws[i]
+		ws = slices.Insert(slices.Delete(ws, i, i+1), 0, first)
+	}
+	return ws
 }
 
 func (w *Workflow) Status(name string) (Status, bool) {

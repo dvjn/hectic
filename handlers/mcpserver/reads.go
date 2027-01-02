@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.laravel.com/model"
@@ -238,14 +239,16 @@ func getWorkItem(ctx context.Context, _ *mcp.CallToolRequest, in workItemIn) (*m
 		return nil, nil, err
 	}
 
-	computed, err := actions.ComputedFields(ctx, p.project, item, models.CurrentUser(ctx))
+	computed, err := actions.ComputedFields(ctx, p.project, []models.WorkItem{*item}, models.CurrentUser(ctx))
 	if err != nil {
 		return nil, nil, err
 	}
 	values := result{}
-	for name, c := range computed {
+	for name, c := range computed[0] {
 		if c.Err != nil {
 			values[name] = result{"error": c.Err.Error()}
+		} else if d, ok := c.Value.(time.Duration); ok {
+			values[name] = d.String()
 		} else {
 			values[name] = c.Value
 		}

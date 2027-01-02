@@ -63,13 +63,13 @@ func Show(r *web.Request) *web.Response {
 		return rows[0], nil
 	})
 	props["computed"] = inertia.Lazy(func(ctx context.Context) (map[string]any, error) {
-		computed, err := actions.ComputedFields(ctx, s.Project, item, models.CurrentUser(r))
+		computed, err := actions.ComputedFields(ctx, s.Project, []models.WorkItem{*item}, models.CurrentUser(r))
 		if err != nil {
 			return nil, err
 		}
 		values := map[string]any{}
-		for name, c := range computed {
-			v := map[string]any{"value": c.Value}
+		for name, c := range computed[0] {
+			v := map[string]any{"value": scope.ComputedValue(c.Value)}
 			if c.Err != nil {
 				v["error"] = c.Err.Error()
 			}

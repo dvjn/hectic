@@ -305,6 +305,13 @@ func TestViewsDecode(t *testing.T) {
 	}
 }
 
+func TestAProjectThatDeclaresNoViewsHasABoardAndAList(t *testing.T) {
+	p := load(t, config(`  home = "list",`)).Project
+	if len(p.Views) != 2 || p.View("board").Layout != engine.BoardLayout || p.View("list").Layout != engine.ListLayout || p.Home != "list" {
+		t.Fatalf("views %+v, home %q", p.Views, p.Home)
+	}
+}
+
 func TestPresets(t *testing.T) {
 	src := configWith(`types = { story = { label = "Story" } },`, defaultWorkflows, `
   fields = {

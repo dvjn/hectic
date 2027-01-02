@@ -3,24 +3,29 @@ import { Link, router } from '@inertiajs/react';
 import { announce, keepFocus } from '@ui-sdk/core';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { refsOf, showValue } from '@/components/FieldInput';
+import { isDated, refsOf, showValue } from '@/components/FieldInput';
 import { statusLabel, typeLabel } from '@/components/schema';
 
 import { focusRing, heading } from '@/components/ui/styles';
 import { WorkItemLink } from '@/components/WorkItemLink';
 
-import type { Json, Schema, WorkItem, Transition, UserRef } from '@/types';
+import type { Json, Schema, WorkItem, WorkItemRef, Transition, UserRef } from '@/types';
 
 // What a drop sets besides status.
 export interface Drop {
     fields?: Record<string, Json>;
     // Null takes the work item out of its parent.
     parent_id?: number | null;
+    // The parent a declared column sets, to show it by.
+    parent?: WorkItemRef;
+    tags?: string[];
 }
 
-/** A drop's parent, as a change to a work item sends it. */
-export const parentIn = ({ parent_id }: Drop): Record<string, Json> =>
-    parent_id === undefined ? {} : parent_id === null ? { remove_parent: true } : { parent_id };
+/** A drop's tags and parent, as a change to a work item sends them. */
+export const attributesIn = ({ parent_id, tags }: Drop): Record<string, Json> => ({
+    ...(tags && { tags }),
+    ...(parent_id === undefined ? {} : parent_id === null ? { remove_parent: true } : { parent_id }),
+});
 
 export interface Group {
     label: string;
@@ -281,7 +286,7 @@ export interface Section extends Group {
 export function detail(schema: Schema, item: WorkItem, name: string): string {
     const v = attribute(schema, item, name);
     const field = schema.fields.find((f) => f.name === name);
-    return v && field?.kind === 'date' ? `${field.label} ${v}` : v;
+    return v && field && isDated(field, item.fields[name]) ? `${field.label} ${v}` : v;
 }
 
 export function attribute(schema: Schema, item: WorkItem, name: string): string {

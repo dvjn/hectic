@@ -162,6 +162,7 @@ func TestQueriesAreCheckedBeforeTheHost(t *testing.T) {
 		{`work_items.find { due = "tomorrow" }`, "work_items.find: due: must be a date, got a string"},
 		{`work_items.find { type = "task", status = {} }`, "work_items.find: status: an empty list matches nothing"},
 		{`work_items.find({}, { sort = { "colour" } })`, `work_items.find: sort: no attribute or stored field named "colour"`},
+		{`work_items.find({}, { sort = "tags" })`, "work_items.find: sort: can't sort by tags: it holds several values"},
 		{`work_items.find({}, { limit = 0 })`, "work_items.find: limit must be a whole number from 1"},
 		{`work_items.find(3)`, "work_items.find: must be a query table, got a number"},
 	}

@@ -41,10 +41,16 @@ func (d *decoder) view(p *Project, path string, line int, name string, v any) *V
 			o.errf("sort", "only list views are sorted; boards and backlogs keep the order people give them")
 		}
 	}
-	view.Sort = o.names("sort")
-	for _, n := range view.Sort {
-		if !isName(strings.TrimPrefix(n, "-")) {
-			o.errf("sort", "no attribute or field named %q", strings.TrimPrefix(n, "-"))
+	for _, n := range o.names("sort") {
+		name := strings.TrimPrefix(n, "-")
+		why := p.unsortable(name)
+		switch {
+		case !isName(name):
+			o.errf("sort", "no attribute or field named %q", name)
+		case why == "":
+			view.Sort = append(view.Sort, n)
+		case !d.stored:
+			o.errf("sort", "%s", why)
 		}
 	}
 	if c := o.get("columns"); c != nil {
@@ -299,6 +305,31 @@ func (d *decoder) grouping(p *Project, path string, line int, v any) *Grouping {
 
 var droppableAttributes = []string{"tags", "parent"}
 
+// dropped reads what a drop sets one of droppableAttributes to, false when it
+// can't be set to v.
+func dropped(name string, v any) (any, bool) {
+	_, none := v.(None)
+	text, isText := v.(string)
+	switch {
+	case name == "parent" && none:
+		return nil, true
+	case name == "parent":
+		return text, isText
+	case none:
+		return []string{}, true
+	case isText:
+		return []string{text}, true
+	}
+	list, ok := asList(v)
+	tags := make([]string, len(list))
+	for i, el := range list {
+		if tags[i], isText = el.(string); !isText {
+			return nil, false
+		}
+	}
+	return tags, ok
+}
+
 func (d *decoder) drop(p *Project, path string, line int, v any) *Drop {
 	o := d.object(path, line, v, "a table of what to set")
 	if o == nil {
@@ -310,11 +341,21 @@ func (d *decoder) drop(p *Project, path string, line int, v any) *Drop {
 		o.errf("status", "comes from the column's where: a drop can move a card into any status it names")
 	}
 	for _, a := range droppableAttributes {
-		if o.has(a) {
+		if !o.has(a) {
+			continue
+		}
+		v, ok := dropped(a, o.get(a))
+		switch {
+		case ok:
 			if drop.Attrs == nil {
 				drop.Attrs = map[string]any{}
 			}
-			drop.Attrs[a] = o.get(a)
+			drop.Attrs[a] = v
+		case d.stored:
+		case a == "parent":
+			o.errf(a, `must be a work item's key such as "APP-12", or q.none, got %s`, describe(o.m[a]))
+		default:
+			o.errf(a, "must be a list of tags, or q.none, got %s", describe(o.m[a]))
 		}
 	}
 	if fv := o.get("fields"); fv != nil {

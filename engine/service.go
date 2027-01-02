@@ -49,13 +49,16 @@ func New(s Settings) *Engine {
 	return &Engine{limits: s.Limits, capacity: capacity, workers: s.Workers, projects: map[string]*Workers{}, configs: map[string]loaded{}}
 }
 
+// Load loads a config to check or save it, and reports every problem. Config
+// loads the one in effect.
 func (e *Engine) Load(ctx context.Context, src string, host Backend) (*ProjectConfig, error) {
-	return load(ctx, src, host, e.limits)
+	return load(ctx, src, host, e.limits, false)
 }
 
 // Config is a project's config at version, loaded from source the first
 // time it is asked for and kept until a later version is asked for or the
-// project is forgotten.
+// project is forgotten. It was checked when it was saved, so what only a save
+// refuses is left out and not a problem.
 func (e *Engine) Config(ctx context.Context, key string, version int, source func(context.Context) (string, error)) (*ProjectConfig, error) {
 	e.mu.Lock()
 	l, ok := e.configs[key]
@@ -68,7 +71,7 @@ func (e *Engine) Config(ctx context.Context, key string, version int, source fun
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := e.Load(ctx, src, nil)
+	cfg, err := load(ctx, src, nil, e.limits, true)
 	if err != nil {
 		return nil, err
 	}

@@ -24,7 +24,7 @@ views = {
 home = "board",
 ```
 
-`home` names the view a project opens on.
+`home` names the view a project opens on. A project that declares no views has two: `board`, a board by status, and `list`.
 
 ## `h.view{...}`
 
@@ -34,7 +34,7 @@ home = "board",
 | `label` | string | required | Display name. |
 | `query` | query | every work item | Which work items are in the view. See [Queries](queries.md). |
 | `show` | list of names | title only | Attributes and fields shown on each row or card. Computed fields are allowed. |
-| `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. |
+| `sort` | list of names | creation order | `list` only. Prefix a name with `-` for descending: `{ "-due", "key" }`. See [Sorting](#sorting). |
 | `starts` | name | none | `calendar` only. The day each work item starts on. See [Calendars](#calendars). |
 | `ends` | name | none | `calendar` only. The day each work item ends on. A calendar needs `starts`, `ends` or both. |
 | `columns` | name or list | required for `board` | See [Columns](#columns). |
@@ -66,6 +66,17 @@ plan = h.view {
 - `calendar`: a month of days, each work item from its start to its end. See [Calendars](#calendars).
 
 Each view keeps its own order. Moving a work item in one backlog or board does not move it in another.
+
+## Sorting
+
+A list's `sort` takes attributes and fields. Work items equal by the first name are ordered by the next, and in the end by creation, oldest first. Those without a value come last, with `-` too.
+
+- `status` follows the workflow's order, and across several workflows the order of a board's [columns by status](#by-an-attribute-or-field). `type` and select fields follow the order they're listed in.
+- `f.user` fields go by the person's name. `parent` and `f.work_item` fields go by the work item's key.
+- Computed fields go by their value. Every work item in the view has it calculated, so a slow function makes a slow list.
+- `description`, `tags`, `f.list` fields, and fields with `multiple = true` can't be sorted by.
+
+[`work_items.find`](work-items.md#work_itemsfindquery-opts) sorts the same way, except that it doesn't take computed fields.
 
 ## Calendars
 
@@ -124,7 +135,7 @@ sections = { by = "sprint", show = { "status", "starts_on", "ends_on", "goal" },
 | Key | Meaning |
 | --- | --- |
 | `by` | The attribute or field to group by. |
-| `show` | What each heading shows of the work item it stands for. |
+| `show` | What each heading shows of the work item it stands for. Computed fields are allowed. |
 | `work_items` | A query choosing the target work items, in place of the open ones. Work items the view's work items point to are always kept, so none goes missing. |
 
 Dropping a card in a column sets that value: a transition for `status`, an update for the rest. The move goes through hooks, guards and `requires` like any other change, and is refused the same way.
@@ -143,7 +154,7 @@ columns = {
 | --- | --- | --- |
 | `label` | string | Column heading. |
 | `where` | query | Which of the view's work items go in this column. |
-| `drop` | table | Attributes or `fields` that dropping a card here sets, such as `fields = { area = "api" }`. |
+| `drop` | table | What dropping a card here sets: `fields`, `tags` and `parent`. See below. |
 
 A work item that matches no column is not shown. A work item that matches several shows in the first.
 
@@ -155,7 +166,18 @@ Statuses come from `where`. A card dropped on a column can move into any status 
 
 Dropping a card in its own column offers moves into the column's other statuses, so Doing → Review works within In Progress. A column that doesn't name statuses never changes a card's status.
 
-When `where` holds a single value for a field, `drop` can be left out: dropping sets that value. `drop` can't set `status`.
+When `where` holds a single value for a field, `drop` can be left out: dropping sets that value. Otherwise `drop` says what to set:
+
+```lua
+{ label = "Checkout", where = { parent = "APP-12" }, drop = { parent = "APP-12", tags = { "shop" }, fields = { area = "web" } } },
+```
+
+- `tags` replaces the card's tags.
+- `parent` takes a work item's key.
+- `q.none` clears either one.
+- `drop` can't set `status`.
+
+A work item created with a column's "+" starts with the same values.
 
 ### Rules for One Board
 

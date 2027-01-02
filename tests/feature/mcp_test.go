@@ -219,6 +219,31 @@ func TestAnAgentSeesACalendarAndSearchesIt(t *testing.T) {
 	}
 }
 
+func TestAnAgentReadsComputedFieldsOfEachKind(t *testing.T) {
+	tm := newAgentTeam(t)
+	v := tm.ok(t, "get_project_config", nil)["version"].(float64)
+	tm.ok(t, "edit_project_config", map[string]any{"version": v, "edits": []map[string]any{{"old": "  fields = {", "new": `  fields = {
+    day = f.computed { label = "Day", value = function(item) return require("hectic.query").today() end },
+    length = f.computed { label = "Length", value = function(item) return require("hectic.time").hours(36) end },`}}})
+	key := tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Cart"})["work_item"].(map[string]any)["key"]
+	computed := tm.ok(t, "get_work_item", map[string]any{"key": key})["computed"].(map[string]any)
+	if day, _ := computed["day"].(string); len(day) != len("2026-12-10") || computed["length"] != "36h0m0s" {
+		t.Fatalf("computed = %v", computed)
+	}
+}
+
+func TestAnAgentSearchesABuiltInView(t *testing.T) {
+	tm := newAgentTeam(t)
+	tm.ok(t, "create_work_item", map[string]any{"type": "task", "title": "Cart"})
+	for _, v := range tm.ok(t, "get_project", nil)["views"].([]any) {
+		name := v.(map[string]any)["name"]
+		if found := tm.ok(t, "search_work_items", map[string]any{"view": name})["work_items"].([]any); len(found) != 1 {
+			t.Fatalf("%s = %v", name, found)
+		}
+	}
+	tm.refused(t, "search_work_items", map[string]any{"view": "nope"}, `no view "nope"`)
+}
+
 func TestAnAgentSearchesByQuickFilters(t *testing.T) {
 	tm := newAgentTeam(t)
 	v := tm.ok(t, "get_project_config", nil)["version"].(float64)

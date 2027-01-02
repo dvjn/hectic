@@ -160,7 +160,8 @@ progress = f.computed {
 - Values are calculated when a work item is read. They are never stored.
 - Computed fields are read-only: assigning `item.fields.<name>` is an error.
 - Computed fields cannot be used in queries. A query naming one is an error.
-- Lists and boards can sort by computed fields; the sort happens after the values are calculated.
+- A list view can [sort](views.md#sorting) by computed fields.
+- A date shows as date fields do, a time with its day, and a duration in days, hours, minutes and seconds: `1d 12h`.
 - Keep computed functions free of side effects: they may run at any time, any number of times.
 
 ## Field Presets
