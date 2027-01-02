@@ -3,7 +3,7 @@ import { Box, ChevronDown, LayoutList, Menu as MenuIcon, Server, Settings, User 
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CommandPalette, openPalette, type PaletteGroup } from '@/components/shell/CommandPalette';
-import type { Section } from '@/components/shell/sections';
+import { projectSection, type Section } from '@/components/shell/sections';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { mod } from '@/components/keys';
 import { Kbd } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import type { SharedProps, Shell, WorkItemRef } from '@/types';
 /**
  * The frame of every signed-in page: the sidebar, the breadcrumb and the
  * footer's keys. The breadcrumb reads project / view / title, where each
- * crumb with a menu opens it: projects and Project Settings, the views,
+ * crumb with a menu opens it: projects and the open one's settings, the views,
  * `titleMenu`. A page of a `section`, one level of settings, takes the level
  * as its title, and gets the level's pages as tabs under the header. Below
  * `md` the sidebar is a drawer, opened from the header, and the header wraps
@@ -60,6 +60,14 @@ export function AppShell({
     const base = workspace ? `/w/${workspace.slug}` : '';
     const project = projects.find((p) => p.key === current);
     const at = `${base}/${current}`;
+    const settings =
+        workspace && project && role === 'maintainer'
+            ? projectSection({ workspace, current }).links.map((l) => ({
+                  label: l.label,
+                  icon: l.icon,
+                  onSelect: () => router.visit(l.href),
+              }))
+            : [];
     const viewLink = views.find((v) => v.name === view);
     const footer: [string, string][] = [
         ...keys,
@@ -86,9 +94,7 @@ export function AppShell({
         ...(workspace && workspace.role !== 'member'
             ? [{ label: 'Workspace Settings', icon: Settings, onSelect: () => router.visit(`${base}/settings`) }]
             : []),
-        ...(project && role === 'maintainer'
-            ? [{ label: 'Project Settings', icon: Settings, onSelect: () => router.visit(`${at}/config`) }]
-            : []),
+        ...settings.map((s) => ({ ...s, keywords: ['project settings'] })),
         ...(user ? [{ label: 'Account', icon: User, onSelect: () => router.visit('/account') }] : []),
         ...(user?.admin ? [{ label: 'Admin', icon: Server, onSelect: () => router.visit('/admin/users') }] : []),
     ];
@@ -141,16 +147,7 @@ export function AppShell({
                                         current: p.key === current,
                                         onSelect: () => router.visit(`${base}/${p.key}`),
                                     })),
-                                    ...(role === 'maintainer'
-                                        ? [
-                                              {
-                                                  label: 'Project Settings',
-                                                  icon: Settings,
-                                                  separated: true,
-                                                  onSelect: () => router.visit(`${at}/config`),
-                                              },
-                                          ]
-                                        : []),
+                                    ...settings.map((s, i) => ({ ...s, separated: i === 0 })),
                                 ]}
                             />
                         )}
